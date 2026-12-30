@@ -76,7 +76,7 @@ export async function passesBilledFeeCap(
   return more || owedCents + newFeeCents > BILLED_FEE_CAP_CENTS;
 }
 
-/** For an admin of the organization only: the caller has checked that. */
+/** Only for someone who may open the Payments page: the caller has checked that. */
 export async function feeLimitOf(ctx: Ctx, organizationId: Id<'organizations'>): Promise<FeeLimit> {
   const lift = await liftOf(ctx, organizationId);
   return { capCents: BILLED_FEE_CAP_CENTS, ...(lift !== null && { lift }) };

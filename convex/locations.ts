@@ -29,7 +29,7 @@ export const listForAdmin = query({
     v.object({ locationId: v.id('locations'), name: v.string(), address: v.string() }),
   ),
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
     const locations = await ctx.db
       .query('locations')
       .withIndex('by_organizationId_and_sortName', (q) => q.eq('organizationId', organizationId))
@@ -42,7 +42,7 @@ export const create = mutation({
   args: { organizationId: v.id('organizations'), name: v.string(), address: v.string() },
   returns: v.object({ locationId: v.id('locations') }),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     const input = checkedInput(args.name, args.address);
     const locationId = await insertLocation(ctx, args.organizationId, input);
     return { locationId };

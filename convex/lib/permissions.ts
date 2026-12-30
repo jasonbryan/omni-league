@@ -23,10 +23,17 @@ export type ProgramAction = (typeof PROGRAM_ACTIONS)[number];
 type Table<Action> = ReadonlyMap<string, readonly Action[]>;
 
 /** By the stored role. A role with no row here reaches only what is assigned to it. */
-const ORGANIZATION_ROLES: Table<OrganizationAction> = new Map([['admin', ORGANIZATION_ACTIONS]]);
+const ORGANIZATION_ROLES: Table<OrganizationAction> = new Map<
+  string,
+  readonly OrganizationAction[]
+>([
+  ['owner', ORGANIZATION_ACTIONS],
+  ['admin', ['manageOrganization', 'manageStaff', 'viewPayments']],
+]);
 
 /** By what `programRole` answers. */
 const PROGRAM_ROLES: Table<ProgramAction> = new Map([
+  ['owner', PROGRAM_ACTIONS],
   ['admin', PROGRAM_ACTIONS],
   ['manager', PROGRAM_ACTIONS],
 ]);

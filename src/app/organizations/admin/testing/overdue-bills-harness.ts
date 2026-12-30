@@ -71,10 +71,14 @@ export const OVERDUE_PAGES = [
 ] as const;
 
 /** Opens the page with its other queries unanswered. */
-export async function openOverduePage(url: string, overdueBills: OverdueBills) {
+export async function openOverduePage(
+  url: string,
+  overdueBills: OverdueBills,
+  role: AdminOrganization['role'] = 'owner',
+) {
   const o = await openAdmin(ROUTES, url);
   const answerContext = async (bills: OverdueBills) => {
-    o.subscription(GET_ADMIN_CONTEXT)!.emit({ ...COASTAL, overdueBills: bills });
+    o.subscription(GET_ADMIN_CONTEXT)!.emit({ ...COASTAL, role, overdueBills: bills });
     await o.flush();
   };
   o.acceptToken();

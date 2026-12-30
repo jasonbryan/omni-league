@@ -215,7 +215,12 @@ describe('a mark paid offline', () => {
       await owe(over.world, CAP - 1_999);
       const refused = limitOf(NEXT_BILL);
       expect(await over.quote()).toMatchObject({
-        ...{ priceCents: 40_000, feeCents: null, refusal: refused, viewerIsOrgAdmin: true },
+        ...{
+          priceCents: 40_000,
+          feeCents: null,
+          refusal: refused,
+          viewer: { viewsPayments: true, mayConnect: false, mayPay: false },
+        },
       });
       await expectRefused(over.world, () => over.mark(), refused);
       const { organizer } = over.world;

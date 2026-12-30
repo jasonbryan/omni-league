@@ -38,8 +38,17 @@ describe('the permission table', () => {
     expect(PROGRAM_ACTIONS).toEqual(['view', 'viewPaymentState', 'viewGuardianContact', 'manage']);
   });
 
-  test('gives an admin every action of the organization and of its programs', () => {
-    expect(allowedInOrganization('admin')).toEqual([...ORGANIZATION_ACTIONS]);
+  test('gives an owner every action of the organization and of its programs', () => {
+    expect(allowedInOrganization('owner')).toEqual([...ORGANIZATION_ACTIONS]);
+    expect(allowedInProgram('owner')).toEqual([...PROGRAM_ACTIONS]);
+  });
+
+  test('gives an admin every program action, and the organization without Stripe setup, bills, owners, and admins', () => {
+    expect(allowedInOrganization('admin')).toEqual([
+      'manageOrganization',
+      'manageStaff',
+      'viewPayments',
+    ]);
     expect(allowedInProgram('admin')).toEqual([...PROGRAM_ACTIONS]);
   });
 
@@ -62,6 +71,8 @@ describe('the permission table', () => {
 
 describe('programRole', () => {
   test.each([
+    ['owner', false, 'owner'],
+    ['owner', true, 'owner'],
     ['admin', false, 'admin'],
     ['admin', true, 'admin'],
     ['assigned', true, 'manager'],
@@ -79,7 +90,10 @@ describe('staffActionFor', () => {
     expect(staffActionFor('assigned', 'assigned')).toBe('manageStaff');
   });
 
-  test('asks for manageOwnersAndAdmins from or to admin', () => {
+  test('asks for manageOwnersAndAdmins from or to owner or admin', () => {
+    expect(staffActionFor('owner')).toBe('manageOwnersAndAdmins');
+    expect(staffActionFor('owner', 'assigned')).toBe('manageOwnersAndAdmins');
+    expect(staffActionFor('assigned', 'owner')).toBe('manageOwnersAndAdmins');
     expect(staffActionFor('admin')).toBe('manageOwnersAndAdmins');
     expect(staffActionFor('admin', 'assigned')).toBe('manageOwnersAndAdmins');
     expect(staffActionFor('assigned', 'admin')).toBe('manageOwnersAndAdmins');

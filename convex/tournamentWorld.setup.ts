@@ -4,6 +4,7 @@ import { convexTest } from 'convex-test';
 import { components } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { feesOf } from './lib/priceWrites';
+import type { Role } from './lib/roles';
 import {
   defaultDivision,
   insertDraftTournament,
@@ -121,7 +122,7 @@ export async function tournamentWorld({
       name: string,
       organizationId: Id<'organizations'>,
       membership: {
-        role: 'admin' | 'assigned';
+        role: Role;
         leagueIds?: Id<'leagues'>[];
         programIds?: Id<'programs'>[];
       },
@@ -174,6 +175,7 @@ export async function tournamentWorld({
       guardian: await person('guardian'),
       stranger: await person('stranger'),
       traveller: await person('traveller'),
+      owner: await staff('owner-a', a, { role: 'owner' }),
       admin: await staff('admin-a', a, { role: 'admin' }),
       foreignAdmin: await staff('admin-b', b, { role: 'admin' }),
       assignedOrganizer: await staff('organizer-assigned', a, {

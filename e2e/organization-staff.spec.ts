@@ -24,10 +24,10 @@ const LEAGUES: NonNullable<TenantSeed['leagues']> = [
 ];
 const DAY = 24 * 60 * 60 * 1000;
 
-type Role = 'admin' | 'assigned';
+type Role = 'owner' | 'admin' | 'assigned';
 
 async function memberOf(page: Page, role: Role | null, seed: TenantSeed = {}) {
-  const user = newUser('Admin');
+  const user = newUser('Owner');
   await signUp(page, user);
   const tenant = await seedTenant({ name: 'E2E Staff', ...seed });
   if (role) {
@@ -44,7 +44,7 @@ async function openStaff(
   page: Page,
   seed: TenantSeed = { locations: LOCATIONS, leagues: LEAGUES },
 ) {
-  const org = await memberOf(page, 'admin', seed);
+  const org = await memberOf(page, 'owner', seed);
   await page.goto(`${org.base}/staff`);
   await expect(main(page).getByRole('heading', { level: 1, name: 'Staff' })).toBeVisible();
   return org;
@@ -75,7 +75,7 @@ test.describe('Staff: inviting', () => {
     await expect(page).toHaveTitle(`Staff | ${tenant.name} | Omni League`);
     await expect(memberRows(page)).toHaveCount(1);
     await expect(memberRows(page).first()).toContainText('(you)');
-    await expect(memberRows(page).first().getByText('Admin', { exact: true })).toBeVisible();
+    await expect(memberRows(page).first().getByText('Owner', { exact: true })).toBeVisible();
     await expect(page.getByText('No pending invites')).toBeVisible();
     await expect(form(page)).toHaveCount(0);
     await screenshot(page, testInfo, '67-staff-empty');

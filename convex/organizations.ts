@@ -33,7 +33,7 @@ import {
   type LogoMimeType,
 } from './lib/logoFile';
 import { logoUrlField } from './lib/organizationLogo';
-import { insertOrgAdminMembership } from './lib/memberships';
+import { insertOwnerMembership } from './lib/memberships';
 import { isOrganizationWide, mayInOrganization } from './lib/permissions';
 import { assertMayCreateOrganization } from './lib/organizationLimits';
 import {
@@ -291,6 +291,8 @@ export const getAdminContext = query({
       organizationId: v.id('organizations'),
       name: v.string(),
       slug: v.string(),
+      /** The caller's own. */
+      role: roleValidator,
       cityState: v.optional(v.string()),
       logoUrl: v.optional(v.string()),
       overdueBills: v.optional(overdueBillsValidator),
@@ -300,12 +302,17 @@ export const getAdminContext = query({
     const organization = await findOrganizationBySlug(ctx, slug);
     // Null for any caller: the public page already shows whether the organization exists.
     if (!organization) return null;
-    const { membership } = await requireOrgAdminOrForbidden(ctx, organization._id);
+    const { membership } = await requireOrgAdminOrForbidden(
+      ctx,
+      organization._id,
+      'manageOrganization',
+    );
     const mayPay = mayInOrganization(membership.role, 'payPlatformBill');
     return {
       organizationId: organization._id,
       name: organization.name,
       slug: organization.slug,
+      role: membership.role,
       ...(organization.cityState !== undefined && { cityState: organization.cityState }),
       ...(await logoUrlField(ctx, organization)),
       ...(await overdueBillsField(ctx, organization._id, mayPay)),
@@ -317,7 +324,7 @@ export const getAttention = query({
   args: { organizationId: v.id('organizations') },
   returns: attentionValidator,
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
     return await readAttention(ctx, organizationId);
   },
 });
@@ -328,7 +335,7 @@ export const viewerIsOrgAdmin = query({
   handler: async (ctx, { slug }) => {
     const organization = await findOrganizationBySlug(ctx, slug);
     if (!organization) return false;
-    return await hasOrgAdminRole(ctx, organization._id);
+    return await hasOrgAdminRole(ctx, organization._id, 'manageOrganization');
   },
 });
 
@@ -485,7 +492,7 @@ export const create = mutation({
       cityState: cityState.value ?? undefined,
       createdByUserId: user._id,
     });
-    await insertOrgAdminMembership(ctx, user._id, organizationId);
+    await insertOwnerMembership(ctx, user._id, organizationId);
     return { slug: args.slug };
   },
 });
@@ -494,7 +501,7 @@ export const updateDetails = mutation({
   args: { organizationId: v.id('organizations'), cityState: v.union(v.string(), v.null()) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     const cityState = checkCityState(args.cityState ?? '');
     if (!cityState.ok) refuse(cityState.error);
     await updateOrganizationCityState(ctx, args.organizationId, cityState.value);
@@ -506,7 +513,7 @@ export const generateLogoUploadUrl = mutation({
   args: { organizationId: v.id('organizations') },
   returns: v.string(),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -559,7 +566,7 @@ export const checkLogoUpload = internalQuery({
   args: { organizationId: v.id('organizations'), storageId: v.id('_storage') },
   returns: logoCheckValidator,
   handler: async (ctx, args): Promise<LogoCheck> => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     if (await organizationHoldingFile(ctx, args.storageId)) {
       return { status: 'refused', error: logoError('logoInUse'), deleteFile: false };
     }
@@ -582,7 +589,7 @@ export const applyLogo = internalMutation({
   args: { organizationId: v.id('organizations'), storageId: v.id('_storage') },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     // Checked again here: another call may have taken or removed the file since the action's check.
     if (await organizationHoldingFile(ctx, args.storageId)) refuse(logoError('logoInUse'));
     if (!(await ctx.db.system.get('_storage', args.storageId))) refuse(logoError('logoMissing'));
@@ -627,7 +634,7 @@ export const removeLogo = mutation({
   args: { organizationId: v.id('organizations') },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     const organization = await ctx.db.get('organizations', args.organizationId);
     if (organization?.logoStorageId === undefined) return null;
     await ctx.db.patch('organizations', args.organizationId, { logoStorageId: undefined });

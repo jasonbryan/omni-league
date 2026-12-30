@@ -70,7 +70,7 @@ const TRAINING_ROW = {
 const ORGANIZATION = {
   name: 'Coastal Bend Rec Club',
   slug: 'coastal-bend-rec-club',
-  role: 'admin',
+  role: 'owner',
   leagues: [],
 };
 
@@ -458,7 +458,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         priceCents: 3_000,
         feeCents: null,
         refusal: { code: 'billing_unavailable' },
-        viewerIsOrgAdmin: true,
+        viewer: { viewsPayments: true, mayConnect: true, mayPay: true },
       },
       'teams:listForSeasonMember': {
         rows: [{ teamId: 'team_sharks', name: 'Sand Sharks', isViewerTeam: false }],

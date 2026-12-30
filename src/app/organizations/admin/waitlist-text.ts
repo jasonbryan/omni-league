@@ -4,6 +4,7 @@ import { TEAM_MESSAGES } from '../../../../convex/lib/teamInput';
 import type { AlertText } from './alert-text';
 import { feeLimitIn, feeLimitText } from './billed-fee-limit-text';
 import { disconnectedText, pastDueBillText } from './platform-bill-text';
+import type { PaymentsViewer } from './payments-viewer';
 
 export type WaitlistSubject = 'season' | 'tournament';
 
@@ -47,7 +48,7 @@ export function promoteFailureText(
   teamName: string,
   captainName: string,
   subject: WaitlistSubject,
-  payBillHref: string | null = null,
+  viewer: PaymentsViewer,
 ): AlertText {
   const title = `${teamName} could not be promoted.`;
   switch (failure.kind) {
@@ -68,11 +69,11 @@ export function promoteFailureText(
         description: `${failure.organizationName} isn't taking payments right now, so teams can't be moved into this ${subject}.`,
       };
     case 'billPastDue':
-      return { title, ...pastDueBillText(payBillHref) };
+      return { title, ...pastDueBillText(viewer) };
     case 'stripeDisconnected':
-      return { title, ...disconnectedText(payBillHref) };
+      return { title, ...disconnectedText(viewer) };
     case 'overFeeLimit':
-      return { title, ...feeLimitText(failure.feeLimit, payBillHref) };
+      return { title, ...feeLimitText(failure.feeLimit, viewer) };
     case 'failed':
       return { title, description: 'Check your connection and try again.' };
   }

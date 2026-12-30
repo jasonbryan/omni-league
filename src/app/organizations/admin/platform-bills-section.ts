@@ -47,7 +47,8 @@ const SKELETON_ROWS = [0, 1, 2];
         </div>
         <div class="px-4 py-4 md:px-5">
           <p class="text-sm text-muted-foreground">
-            Your organization's monthly bills for platform fees. You pay them on Stripe.
+            Your organization's monthly bills for platform fees.
+            {{ mayPay() ? 'You pay them on Stripe.' : 'An owner pays them on Stripe.' }}
           </p>
           @if (failed()) {
             <app-admin-alert
@@ -83,6 +84,8 @@ const SKELETON_ROWS = [0, 1, 2];
                         [href]="url"
                         [describedBy]="'bill-' + idOf(bill)"
                       />
+                    } @else if (bill.status === 'open' && !mayPay()) {
+                      <p class="mt-2 text-sm">Ask an owner to pay it.</p>
                     }
                   </li>
                 }
@@ -122,6 +125,7 @@ const SKELETON_ROWS = [0, 1, 2];
 })
 export class PlatformBillsSection {
   readonly organizationId = input.required<Id<'organizations'>>();
+  readonly mayPay = input.required<boolean>();
   readonly retryHref = input.required<string>();
   /** Whether the content above has its final height, so the section does not show and then move. */
   readonly ready = input.required<boolean>();

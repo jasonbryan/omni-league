@@ -6,6 +6,7 @@ import type { RegistrationRef } from '../../../convex/lib/registrationRef';
 import type { api } from '../core/data/convex';
 import type { AlertText } from '../organizations/admin/alert-text';
 import { overFeeLimitLine } from '../organizations/admin/billed-fee-limit-text';
+import type { PaymentsViewer } from '../organizations/admin/payments-viewer';
 import { billPastDueLine } from '../organizations/admin/platform-bill-text';
 
 export type OfflineQuote = FunctionReturnType<typeof api.payments.offlineQuote>;
@@ -55,7 +56,7 @@ export function offlineRefusalOf(error: unknown): OfflineRefusal | null {
 export function offlineRefusalText(
   { code, teamPayment, unconfirmed, feeLimit }: OfflineRefusal,
   subject: OfflineSubject,
-  viewerIsOrgAdmin: boolean,
+  viewer: Pick<PaymentsViewer, 'mayConnect' | 'mayPay'>,
   program: OfflineProgram,
 ): string {
   const { name } = subject;
@@ -82,13 +83,13 @@ export function offlineRefusalText(
       }
       return `${teamPayment === 'open' ? "The team's checkout" : `A checkout for ${name}`} is open. Try again once it closes, within an hour.`;
     case 'billing_unavailable': {
-      const next = viewerIsOrgAdmin ? '' : ' Ask an admin to finish it on the Payments page.';
+      const next = viewer.mayConnect ? '' : ' Ask an owner to finish it on the Payments page.';
       return `Your organization can't be billed until its Stripe account is set up.${next}`;
     }
     case 'platform_bill_past_due':
-      return billPastDueLine(viewerIsOrgAdmin);
+      return billPastDueLine(viewer);
     case 'billed_fee_cap':
-      return overFeeLimitLine(feeLimit ?? null, 'The price can still be paid online.');
+      return overFeeLimitLine(feeLimit ?? null, viewer, 'The price can still be paid online.');
     default:
       // A page left open can meet a code that is newer than it.
       return "It can't be marked paid offline right now.";

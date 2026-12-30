@@ -20,6 +20,7 @@ import { publishRefusalText } from '../prices/price-text';
 import type { AlertTexts } from './alert-text';
 import { confirmAlertView, ConfirmDialog, type ConfirmAlertView } from './confirm-dialog';
 import { billingPauseText, stripeNotActiveText } from './platform-bill-text';
+import type { PaymentsViewer } from './payments-viewer';
 
 export interface PublishTournamentTarget {
   tournamentId: Id<'tournaments'>;
@@ -73,8 +74,7 @@ const PRICED_TOURNAMENT = { noun: 'tournament', fields: teamPriceFields(1) };
 export class PublishTournamentDialog {
   private readonly publishTournament = injectMutation(api.tournaments.publish);
 
-  /** The Payments page; `null` for a viewer who is not an admin. */
-  readonly payBillHref = input.required<string | null>();
+  readonly paymentsViewer = input.required<PaymentsViewer>();
   readonly dismissed = output<PublishTournamentOutcome>();
 
   protected readonly online = injectOnline();
@@ -106,7 +106,7 @@ export class PublishTournamentDialog {
       await this.publishTournament.run({ tournamentId: target.tournamentId });
     } catch (failure) {
       this.publishing.set(false);
-      return this.fail(failureView(failure, this.payBillHref()));
+      return this.fail(failureView(failure, this.paymentsViewer()));
     }
     this.publishing.set(false);
     this.published = true;
@@ -125,13 +125,13 @@ export class PublishTournamentDialog {
   }
 }
 
-function failureView(failure: unknown, payBillHref: string | null): ConfirmAlertView {
+function failureView(failure: unknown, viewer: PaymentsViewer): ConfirmAlertView {
   if (failure instanceof ConvexOfflineError) return OFFLINE;
   if (isProgramTypeNotOpen(failure)) {
     return { kind: 'failed', ...PUBLISH_TOURNAMENT_ALERTS.notOpen };
   }
   const { title, description } = PUBLISH_TOURNAMENT_ALERTS.failed;
-  const refused = billingPauseText(failure, payBillHref) ?? stripeNotActiveText(failure);
+  const refused = billingPauseText(failure, viewer) ?? stripeNotActiveText(failure, viewer);
   if (refused !== null) return { kind: 'failed', title, ...refused };
   return {
     kind: 'failed',

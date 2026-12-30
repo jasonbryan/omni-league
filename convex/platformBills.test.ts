@@ -776,14 +776,14 @@ describe('the hourly check of unpaid bills', () => {
     expect(next.items.map(({ amountCents }) => amountCents)).toEqual([700]);
   });
 
-  test('gives an admin the past-due bill, as an open one that is past due, with its new link', async () => {
+  test('gives an owner the past-due bill, as an open one that is past due, with its new link, and an admin the same without a link', async () => {
     const world = await dueWorld();
-    const read = async () => {
+    const read = async (who = world.owner) => {
       const [bill] = await world
-        .as(world.admin)
+        .as(who)
         .query(api.billing.platformBills, { organizationId: world.a });
       const context = await world
-        .as(world.admin)
+        .as(who)
         .query(api.organizations.getAdminContext, { slug: 'org-a' });
       return { bill, overdue: context?.overdueBills };
     };
@@ -801,6 +801,13 @@ describe('the hourly check of unpaid bills', () => {
           ...{ platformBillId, dueAt, hostedInvoiceUrl },
         },
         overdue: { count: 1, amountCents: 1_200, hostedInvoiceUrl },
+      });
+      expect(await read(world.admin)).toEqual({
+        bill: {
+          ...{ period: PERIOD, amountCents: 1_200, status: 'open', pastDue: true },
+          ...{ platformBillId, dueAt, hostedInvoiceUrl: null },
+        },
+        overdue: { count: 1, amountCents: 1_200 },
       });
     }
   });
@@ -832,10 +839,14 @@ describe('the hourly check of unpaid bills', () => {
     ]);
     const context = (who: Parameters<BillWorld['as']>[0], slug: string) =>
       world.as(who).query(api.organizations.getAdminContext, { slug });
-    expect((await context(world.admin, 'org-a'))?.overdueBills).toEqual({
+    expect((await context(world.owner, 'org-a'))?.overdueBills).toEqual({
       count: 3,
       amountCents: 3_600,
       hostedInvoiceUrl: 'https://invoice.example.test/2030-03',
+    });
+    expect((await context(world.admin, 'org-a'))?.overdueBills).toEqual({
+      count: 3,
+      amountCents: 3_600,
     });
     expect((await context(world.foreignAdmin, 'org-b'))?.overdueBills).toEqual({
       count: 1,
@@ -1002,7 +1013,7 @@ describe('billing.platformBills', () => {
         error instanceof ConvexError ? (error.data as { code: string }).code : String(error),
     );
 
-  test('gives an admin the bills, newest first, with the link and due date of an open one only', async () => {
+  test('gives the bills, newest first, with the due date of an open one only, and its link to an owner only', async () => {
     const world = await billWorld();
     await world.runMonth();
     const { dueAt, hostedInvoiceUrl, ...open } = await world.onlyBill();
@@ -1020,16 +1031,19 @@ describe('billing.platformBills', () => {
     });
 
     const closed = { amountCents: 600, dueAt: null, hostedInvoiceUrl: null };
-    expect(await query(world, world.admin)).toEqual([
+    const shownTo = (link: string | null) => [
       { ...closed, platformBillId: uncollectible, period: '2030-09', status: 'uncollectible' },
       { ...closed, platformBillId: voided, period: '2030-08', status: 'void' },
       { ...closed, platformBillId: paid, period: '2030-07', status: 'paid' },
       { ...closed, platformBillId: draft, period: '2030-06', status: 'draft' },
       {
         ...{ platformBillId: open._id, period: PERIOD, amountCents: 600, status: 'open' },
-        ...{ dueAt, hostedInvoiceUrl },
+        ...{ dueAt, hostedInvoiceUrl: link },
       },
-    ]);
+    ];
+    expect(hostedInvoiceUrl).toBeDefined();
+    expect(await query(world, world.owner)).toEqual(shownTo(hostedInvoiceUrl!));
+    expect(await query(world, world.admin)).toEqual(shownTo(null));
     expect(await query(world, world.foreignAdmin, world.b)).toEqual([]);
   });
 

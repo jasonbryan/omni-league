@@ -8,6 +8,7 @@ import { formatUsd } from '../../../../convex/lib/price';
 import type { AdminOrganization } from './admin-context';
 import type { AlertText } from './alert-text';
 import { formatDay } from './format-day';
+import type { PaymentsViewer } from './payments-viewer';
 
 const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -53,54 +54,63 @@ export function overdueBillsText({
 }
 
 /** Billed additions wait for every overdue bill. */
-export function pausedUntilPaidText(count: number): string {
-  return `Pay ${count === 1 ? 'it' : 'them'} to publish seasons and tournaments, and to add people where joining is free.`;
+export function pausedUntilPaidText(count: number, mayPay: boolean): string {
+  const bills = count === 1 ? 'it' : 'them';
+  return mayPay
+    ? `Pay ${bills} to publish seasons and tournaments, and to add people where joining is free.`
+    : `Ask an owner to pay ${bills}. Until then, nobody can publish seasons and tournaments, or add people where joining is free.`;
 }
 
-/** An admin gets a link to the Payments page after it. */
-export function billPastDueLine(viewerIsOrgAdmin: boolean): string {
+export function billPastDueLine({ mayPay }: Pick<PaymentsViewer, 'mayPay'>): string {
   const pastDue = "Your organization's platform bill is past due.";
-  return viewerIsOrgAdmin ? pastDue : `${pastDue} Ask an admin to pay it.`;
+  return mayPay ? pastDue : `${pastDue} Ask an owner to pay it.`;
 }
 
-/** `paymentsHref` is the Payments page, or `null` for a viewer who is not an admin. */
+/** Someone who can't pay it still gets a link to the page, with no word of paying. */
 export function pastDueBillText(
-  paymentsHref: string | null,
-): Pick<AlertText, 'description' | 'payBillHref'> {
-  return { description: billPastDueLine(paymentsHref !== null), payBillHref: paymentsHref };
+  viewer: PaymentsViewer,
+): Pick<AlertText, 'description' | 'payBillHref' | 'paymentsHref'> {
+  return { description: billPastDueLine(viewer), ...payBillLink(viewer) };
 }
 
-export function disconnectedText(
-  paymentsHref: string | null,
-): Pick<AlertText, 'description' | 'connectHref'> {
+export function payBillLink({
+  href,
+  mayPay,
+}: PaymentsViewer): Pick<AlertText, 'payBillHref' | 'paymentsHref'> {
+  return mayPay ? { payBillHref: href } : { paymentsHref: href };
+}
+
+export function disconnectedText({
+  href,
+  mayConnect,
+}: PaymentsViewer): Pick<AlertText, 'description' | 'connectHref' | 'paymentsHref'> {
   const disconnected = "Your organization's Stripe account is disconnected.";
-  return {
-    description: paymentsHref ? disconnected : `${disconnected} Ask an admin to connect it.`,
-    connectHref: paymentsHref,
-  };
+  return mayConnect
+    ? { description: disconnected, connectHref: href }
+    : { description: `${disconnected} Ask an owner to connect it.`, paymentsHref: href };
 }
 
 /** `null` for any failure but a refusal of everything that is billed. */
 export function billingPauseText(
   failure: unknown,
-  paymentsHref: string | null,
+  viewer: PaymentsViewer,
 ): Omit<AlertText, 'title'> | null {
-  if (isPaymentRefusal(failure, 'platform_bill_past_due')) return pastDueBillText(paymentsHref);
-  if (isPaymentRefusal(failure, 'stripe_disconnected')) return disconnectedText(paymentsHref);
+  if (isPaymentRefusal(failure, 'platform_bill_past_due')) return pastDueBillText(viewer);
+  if (isPaymentRefusal(failure, 'stripe_disconnected')) return disconnectedText(viewer);
   return null;
 }
 
 /** `null` for any failure but a publish that waits for a Stripe account that can take payments. */
 export function stripeNotActiveText(
   failure: unknown,
+  { mayConnect }: Pick<PaymentsViewer, 'mayConnect'>,
 ): Pick<AlertText, 'description' | 'paymentsHref'> | null {
   const refusal = stripeNotActiveOf(failure);
   if (refusal === null) return null;
-  const { paymentsPath } = refusal;
   return {
-    description: paymentsPath
+    description: mayConnect
       ? STRIPE_NOT_ACTIVE_MESSAGE
-      : `${STRIPE_NOT_ACTIVE_MESSAGE} Ask an admin.`,
-    paymentsHref: paymentsPath,
+      : `${STRIPE_NOT_ACTIVE_MESSAGE} Ask an owner.`,
+    paymentsHref: refusal.paymentsPath,
   };
 }

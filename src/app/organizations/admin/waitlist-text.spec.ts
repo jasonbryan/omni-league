@@ -1,5 +1,6 @@
 import { ConvexError } from 'convex/values';
 import { feeLimit, overFeeLimitRefusal } from './testing/over-fee-limit';
+import { paymentsViewer } from './payments-viewer';
 import {
   promoteFailureOf,
   promoteFailureText,
@@ -8,6 +9,8 @@ import {
   waitlistEmptyText,
   waitlistNote,
 } from './waitlist-text';
+
+const VIEWER = paymentsViewer('owner', 'coastal-bend-rec-club');
 
 describe('waitlist text', () => {
   it('reads each refusal by its code, and anything else as a failure', () => {
@@ -52,7 +55,7 @@ describe('waitlist text', () => {
 
   it('says why a promotion was refused', () => {
     const text = (failure: Parameters<typeof promoteFailureText>[0]) =>
-      promoteFailureText(failure, 'Late Lobsters', 'Rosa Delgado', 'season');
+      promoteFailureText(failure, 'Late Lobsters', 'Rosa Delgado', 'season', VIEWER);
     expect(text({ kind: 'noRoom' })).toEqual({
       title: 'Late Lobsters could not be promoted.',
       description: 'The season is full. Raise the maximum teams first.',
@@ -98,7 +101,7 @@ describe('waitlist text', () => {
 
   it('names a tournament where the text names the season', () => {
     expect(
-      promoteFailureText({ kind: 'noRoom' }, 'Late Lobsters', 'Rosa Delgado', 'tournament'),
+      promoteFailureText({ kind: 'noRoom' }, 'Late Lobsters', 'Rosa Delgado', 'tournament', VIEWER),
     ).toEqual({
       title: 'Late Lobsters could not be promoted.',
       description: 'The tournament is full. Raise the maximum teams first.',
@@ -109,6 +112,7 @@ describe('waitlist text', () => {
         'Late Lobsters',
         'Rosa Delgado',
         'tournament',
+        VIEWER,
       ).description,
     ).toBe(
       "Coastal Bend Rec Club isn't taking payments right now, so teams can't be moved into this tournament.",

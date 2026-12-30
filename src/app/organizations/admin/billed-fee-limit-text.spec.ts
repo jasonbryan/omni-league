@@ -5,14 +5,18 @@ import {
   firstBillLimitText,
   overFeeLimitLine,
 } from './billed-fee-limit-text';
+import { paymentsViewer } from './payments-viewer';
 import {
-  ASK_AN_ADMIN_LINE,
+  ASK_AN_OWNER_LINE,
   FEE_LIMIT_LINE,
   feeLimit,
   overFeeLimitRefusal,
 } from './testing/over-fee-limit';
 
 const PAYMENTS = '/app/organizations/gulf-coast-sport-social/payments';
+const OWNER = paymentsViewer('owner', 'gulf-coast-sport-social');
+const ADMIN = paymentsViewer('admin', 'gulf-coast-sport-social');
+const MANAGER = paymentsViewer('assigned', 'gulf-coast-sport-social');
 
 describe('feeLimitIn', () => {
   it('reads what an admin is told, and nothing where the server left it out', () => {
@@ -32,33 +36,42 @@ describe('feeLimitText', () => {
     {
       lift: { by: 'pay_bill' } as const,
       ends: ' Your platform bill is open.',
-      links: { payBillHref: PAYMENTS, setUpHref: null },
+      asks: ' Ask an owner to pay it.',
+      links: { payBillHref: PAYMENTS },
+      adminLinks: { paymentsHref: PAYMENTS },
     },
     {
       lift: { by: 'set_up_stripe' } as const,
       ends: " Your first bill can't be sent until your Stripe account is set up.",
-      links: { payBillHref: null, setUpHref: PAYMENTS },
+      asks: ' Ask an owner to finish it.',
+      links: { setUpHref: PAYMENTS },
+      adminLinks: { paymentsHref: PAYMENTS },
     },
     {
       lift: { by: 'next_bill', sentAt } as const,
       ends: ' Your next bill is sent on Jun 1, 2030. Paying it lifts the limit.',
-      links: { payBillHref: null, setUpHref: null },
+      asks: '',
+      links: {},
+      adminLinks: {},
     },
-    { lift: undefined, ends: '', links: { payBillHref: null, setUpHref: null } },
-  ])('tells an admin the limit and what lifts it: $lift.by', ({ lift, ends, links }) => {
-    expect(feeLimitText(feeLimit(lift), PAYMENTS)).toEqual({
-      description: `${FEE_LIMIT_LINE}${ends}`,
-      ...links,
-    });
-  });
+    { lift: undefined, ends: '', asks: '', links: {}, adminLinks: {} },
+  ])(
+    'tells an owner and an admin the limit and what lifts it: $lift.by',
+    ({ lift, ends, asks, links, adminLinks }) => {
+      expect(feeLimitText(feeLimit(lift), OWNER)).toEqual({
+        description: `${FEE_LIMIT_LINE}${ends}`,
+        ...links,
+      });
+      expect(feeLimitText(feeLimit(lift), ADMIN)).toEqual({
+        description: `${FEE_LIMIT_LINE}${ends}${asks}`,
+        ...adminLinks,
+      });
+    },
+  );
 
-  it('sends anyone else to an admin, with no amount and no link', () => {
-    expect(feeLimitText(null, null)).toEqual({
-      description: ASK_AN_ADMIN_LINE,
-      payBillHref: null,
-      setUpHref: null,
-    });
-    expect(ASK_AN_ADMIN_LINE).not.toContain('$');
+  it('sends anyone else to an owner, with no amount and no link', () => {
+    expect(feeLimitText(null, MANAGER)).toEqual({ description: ASK_AN_OWNER_LINE });
+    expect(ASK_AN_OWNER_LINE).not.toContain('$');
   });
 });
 
@@ -66,9 +79,11 @@ describe('overFeeLimitLine', () => {
   const OTHERWISE = 'The price can still be paid online.';
 
   it('says what is left to do only where nothing lifts the limit yet', () => {
-    expect(overFeeLimitLine(feeLimit(), OTHERWISE)).toBe(`${FEE_LIMIT_LINE} ${OTHERWISE}`);
-    expect(overFeeLimitLine(feeLimit({ by: 'pay_bill' }), OTHERWISE)).not.toContain(OTHERWISE);
-    expect(overFeeLimitLine(null, OTHERWISE)).toBe(ASK_AN_ADMIN_LINE);
+    expect(overFeeLimitLine(feeLimit(), OWNER, OTHERWISE)).toBe(`${FEE_LIMIT_LINE} ${OTHERWISE}`);
+    expect(overFeeLimitLine(feeLimit({ by: 'pay_bill' }), OWNER, OTHERWISE)).not.toContain(
+      OTHERWISE,
+    );
+    expect(overFeeLimitLine(null, MANAGER, OTHERWISE)).toBe(ASK_AN_OWNER_LINE);
   });
 });
 

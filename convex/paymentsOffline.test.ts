@@ -604,14 +604,14 @@ describe.each(PARENTS)('payments.offlineQuote for a %s', (parent) => {
       priceCents: 850,
       feeCents: 800,
       refusal: null,
-      viewerIsOrgAdmin: false,
+      viewer: { viewsPayments: false, mayConnect: false, mayPay: false },
     });
 
     await accept(world, world.player);
 
     expect(await quote(world, team(world), world.admin)).toMatchObject({
       feeCents: 1_000,
-      viewerIsOrgAdmin: true,
+      viewer: { viewsPayments: true, mayConnect: false, mayPay: false },
     });
     expect(await mark(world)).toEqual({ feeCents: 1_000 });
   });

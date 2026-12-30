@@ -4,6 +4,7 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { deleteMembership, insertMembership } from './lib/memberships';
 import { CONNECTED_ACCOUNTS_PER_USER, ORGANIZATIONS_PER_USER } from './lib/organizationLimits';
+import type { Role } from './lib/roles';
 import { insertOrganization } from './lib/tenantWrites';
 import {
   addPlatformBill,
@@ -55,7 +56,7 @@ const join = (
   { t }: TournamentWorld,
   who: Person,
   organizationId: Id<'organizations'>,
-  role: 'admin' | 'assigned' = 'admin',
+  role: Role = 'owner',
 ) => t.run((ctx) => insertMembership(ctx, who.userId, organizationId, role));
 
 const leave = ({ t }: TournamentWorld, who: Person, organizationId: Id<'organizations'>) =>
@@ -195,15 +196,20 @@ describe.each(WAYS)('$way', ({ code, limit, add, prepare }) => {
     )();
   });
 
-  test.each(['past_due', 'uncollectible'] as const)(
-    'refused to an admin of an organization with a bill that is %s, which it names',
-    async (status) => {
+  test.each([
+    { role: 'owner', status: 'past_due', mayPay: true },
+    { role: 'owner', status: 'uncollectible', mayPay: true },
+    { role: 'admin', status: 'past_due', mayPay: false },
+    { role: 'admin', status: 'uncollectible', mayPay: false },
+  ] as const)(
+    'refused to an $role of an organization with a bill that is $status, which it names, with whether they may pay it',
+    async ({ role, status, mayPay }) => {
       const world = await tournamentWorld();
-      const press = await prepare(world, world.admin);
+      const press = await prepare(world, world[role]);
       await addPlatformBill(world, { status });
       expect(await refused(world, press)).toEqual({
         code: 'platform_bill_past_due',
-        organization: { name: 'Org A', slug: 'org-a' },
+        organization: { name: 'Org A', slug: 'org-a', mayPay },
       });
     },
   );
@@ -257,7 +263,7 @@ describe.each(WAYS)('$way', ({ code, limit, add, prepare }) => {
     expect(await refused(world, press)).toMatchObject({ organization: { name: 'alpha Club' } });
   });
 
-  test('a past-due bill holds back only the admins and the creator', async () => {
+  test('a past-due bill holds back only the owners, the admins, and the creator', async () => {
     const world = await tournamentWorld();
     await addPlatformBill(world);
     for (const who of [world.leagueOrganizer, world.foreignAdmin]) {
@@ -315,7 +321,7 @@ describe('what is stored', () => {
     });
   });
 
-  test('startOnboarding stores the admin whose press made the row, and Continue setup keeps them', async () => {
+  test('startOnboarding stores the owner whose press made the row, and Continue setup keeps them', async () => {
     const world = await tournamentWorld();
     const organizationId = await unconnected(world, world.stranger);
     await join(world, world.rival, organizationId);
@@ -383,7 +389,7 @@ test('two presses at once on two organizations open one account below the limit'
   expect(await callsTo(world, 'accounts.create')).toHaveLength(1);
 });
 
-test('nobody but an admin learns why Connect Stripe would be refused', async () => {
+test('nobody but an owner learns why Connect Stripe would be refused', async () => {
   const world = await tournamentWorld();
   const organizationId = await addOrganization(world, { by: world.stranger, createdAt: NOW });
   await addPlatformBill(world, { organizationId });
@@ -402,7 +408,7 @@ test('a user in more organizations than one check reads creates one, unless one 
     for (let at = 0; at < 250; at++) {
       const organization = { name: `Club ${at}`, slug: `many-${at}` };
       const organizationId = await insertOrganization(ctx, organization);
-      await insertMembership(ctx, by.userId, organizationId, 'admin');
+      await insertMembership(ctx, by.userId, organizationId, 'owner');
     }
   });
   await create(world, by, { name: 'Last Club', slug: 'last-club' });
@@ -410,6 +416,6 @@ test('a user in more organizations than one check reads creates one, unless one 
   await addPlatformBill(world, { organizationId: last._id });
   expect(await refused(world, () => create(world, by))).toEqual({
     code: 'platform_bill_past_due',
-    organization: { name: 'Last Club', slug: 'last-club' },
+    organization: { name: 'Last Club', slug: 'last-club', mayPay: true },
   });
 });

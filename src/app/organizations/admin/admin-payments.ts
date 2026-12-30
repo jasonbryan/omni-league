@@ -22,6 +22,7 @@ import {
   lucideRotateCw,
 } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 import {
   api,
   ConvexOfflineError,
@@ -79,11 +80,19 @@ const FAILURE_TEXT: Record<Step, { title: string; offline: string }> = {
 const CANNOT_TAKE_PAYMENTS =
   'This account cannot take payments right now. If you have finished setup, Stripe is reviewing your details, and this page updates when Stripe is done.';
 
-function statusText({ connected, disconnected, requirementsAreDue }: Account): string {
+function statusText(
+  { connected, disconnected, requirementsAreDue }: Account,
+  mayConnect: boolean,
+): string {
   if (disconnected) {
-    return "Stripe is disconnected, so your organization can't take payments. Connect Stripe to start again.";
+    const stopped = "Stripe is disconnected, so your organization can't take payments.";
+    return mayConnect ? `${stopped} Connect Stripe to start again.` : stopped;
   }
-  if (!connected) return 'Connect a Stripe account so players can pay your organization.';
+  if (!connected) {
+    return mayConnect
+      ? 'Connect a Stripe account so players can pay your organization.'
+      : "No Stripe account is connected, so players can't pay your organization yet.";
+  }
   return requirementsAreDue
     ? 'Stripe needs more details before you can take payments.'
     : CANNOT_TAKE_PAYMENTS;
@@ -125,7 +134,7 @@ function statusText({ connected, disconnected, requirementsAreDue }: Account): s
       <app-server-error-view [retryHref]="path()" />
     } @else if (organization(); as organization) {
       @if (organization.overdueBills; as bills) {
-        <app-overdue-bills-banner [bills]="bills" [heading]="heading" />
+        <app-overdue-bills-banner [bills]="bills" [role]="organization.role" [heading]="heading" />
       }
       <p class="text-sm font-medium text-muted-foreground">{{ organization.name }}</p>
       <h1
@@ -180,7 +189,7 @@ function statusText({ connected, disconnected, requirementsAreDue }: Account): s
                         />Ready to take payments
                       </p>
                     } @else {
-                      <p>{{ statusText(account) }}</p>
+                      <p>{{ statusText(account, mayConnect()) }}</p>
                     }
                   }
                 } @else {
@@ -205,22 +214,33 @@ function statusText({ connected, disconnected, requirementsAreDue }: Account): s
                   </app-admin-alert>
                 }
                 <ng-template #tryAgain>
-                  <div class="mt-2">
-                    <button
-                      type="button"
-                      data-slot="button"
-                      [class]="outlineButton"
-                      [class.opacity-50]="!online()"
-                      [attr.aria-disabled]="online() ? null : 'true'"
-                      (click)="retry(failure.step)"
-                    >
-                      Try again
-                    </button>
-                  </div>
+                  @if (failure.step === 'check' || mayConnect()) {
+                    <div class="mt-2">
+                      <button
+                        type="button"
+                        data-slot="button"
+                        [class]="outlineButton"
+                        [class.opacity-50]="!online()"
+                        [attr.aria-disabled]="online() ? null : 'true'"
+                        (click)="retry(failure.step)"
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  }
                 </ng-template>
               }
               @if (loaded(); as account) {
                 @if (!notConfigured()) {
+                  @if (account.status !== 'active' && !mayConnect()) {
+                    <p>
+                      {{
+                        account.connected
+                          ? 'Ask an owner to finish the setup.'
+                          : 'Ask an owner to connect Stripe.'
+                      }}
+                    </p>
+                  }
                   <div class="flex flex-wrap items-center gap-2 empty:hidden">
                     @if (hasDashboard()) {
                       <a
@@ -236,7 +256,7 @@ function statusText({ connected, disconnected, requirementsAreDue }: Account): s
                           aria-hidden="true"
                         />Open Stripe Dashboard (new tab)</a
                       >
-                    } @else if (account.status !== 'active') {
+                    } @else if (account.status !== 'active' && mayConnect()) {
                       <button
                         #startButton
                         type="button"
@@ -311,6 +331,7 @@ function statusText({ connected, disconnected, requirementsAreDue }: Account): s
       <app-platform-bills-section
         class="mt-6 max-w-xl"
         [organizationId]="organization.organizationId"
+        [mayPay]="mayPay()"
         [retryHref]="path()"
         [ready]="loaded() !== undefined && disputes.settled() && nextBill.settled()"
       />
@@ -334,6 +355,12 @@ export class AdminPayments {
   });
 
   protected readonly organization = this.context.organization;
+  protected readonly mayConnect = computed(() =>
+    mayInOrganization(this.organization()?.role, 'connectStripe'),
+  );
+  protected readonly mayPay = computed(() =>
+    mayInOrganization(this.organization()?.role, 'payPlatformBill'),
+  );
   protected readonly online = injectOnline();
   protected readonly offline = injectAdminTabOffline({
     section: 'payments',
@@ -386,7 +413,7 @@ export class AdminPayments {
   }
 
   protected async start({ pressed }: { pressed: boolean }): Promise<void> {
-    if (this.opening()) return;
+    if (this.opening() || !this.mayConnect()) return;
     this.opening.set(true);
     const opened = await this.run('start', pressed, async (organizationId) => {
       const { url } = await this.startOnboarding.run({ organizationId });

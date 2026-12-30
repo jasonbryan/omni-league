@@ -41,7 +41,7 @@ export async function membershipOf(
 export async function requireOrgAdmin(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
-  action: OrganizationAction = 'manageOrganization',
+  action: OrganizationAction,
 ): Promise<Authorized> {
   const user = await requireUser(ctx);
   const membership = await membershipOf(ctx, user._id, organizationId);
@@ -52,7 +52,7 @@ export async function requireOrgAdmin(
 export async function requireOrgAdminOrForbidden(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
-  action: OrganizationAction = 'manageOrganization',
+  action: OrganizationAction,
 ): Promise<Authorized> {
   const user = await getCurrentUser(ctx);
   if (!user) throw forbidden();
@@ -64,7 +64,7 @@ export async function requireOrgAdminOrForbidden(
 export async function hasOrgAdminRole(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
-  action: OrganizationAction = 'manageOrganization',
+  action: OrganizationAction,
 ): Promise<boolean> {
   const user = await getCurrentUser(ctx);
   if (!user) return false;
@@ -148,7 +148,7 @@ export async function requireTournamentTeamMemberOrAdmin(
   };
 }
 
-/** An admin of the organization, or an organizer assigned to the tournament's program. */
+/** An owner or admin of the organization, or a manager assigned to the tournament's program. */
 async function organizesTournamentTeam(
   ctx: Ctx,
   userId: Id<'users'>,

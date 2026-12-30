@@ -113,8 +113,8 @@ describe('AdminStaff: Make admin', () => {
       text(li.querySelector('h3'))?.startsWith(name),
     )!;
   const makeButton = (name: string) =>
-    [...rowOf(name).querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => !text(b)?.startsWith('Make manager'),
+    [...rowOf(name).querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      /^(Make admin|Saving…)/.test(text(b) ?? ''),
     );
   const statusBox = () => membersSection().querySelector<HTMLElement>('[data-slot="alert"]');
   const undoButton = () =>
@@ -184,7 +184,9 @@ describe('AdminStaff: Make admin', () => {
       expect(tokens(button.className)).toEqual(tokens(OUTLINE_BUTTON));
       expect(text(button)).toBe('Make admin for Priya Natarajan');
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Priya Natarajan');
-      expect(tokens(button.parentElement!.className)).toEqual(tokens('w-full ps-12 sm:w-auto'));
+      expect(tokens(button.parentElement!.className)).toEqual(
+        tokens('flex w-full flex-wrap gap-3 ps-12'),
+      );
       expect(rowOf('Priya').classList.contains('flex-wrap')).toBe(true);
     });
 
@@ -239,7 +241,7 @@ describe('AdminStaff: Make admin', () => {
         'Priya Natarajan is now an admin.',
       );
       expect(text(box.querySelector('[data-slot="alert-description"]'))).toBe(
-        `They can manage everything in ${COASTAL.name}, including staff. Undo making Priya Natarajan an admin`,
+        `They can manage everything in ${COASTAL.name} but Stripe, platform bills, owners, and admins. Undo making Priya Natarajan an admin`,
       );
       expect(document.activeElement).toBe(box);
       const list = membersSection().querySelector('ul')!;
@@ -451,12 +453,12 @@ describe('AdminStaff: Make admin', () => {
       [
         'assignmentGone',
         refusal('assignmentGone'),
-        ROLE_CHANGE_MESSAGES.assignmentGone('Priya Natarajan'),
+        ROLE_CHANGE_MESSAGES.assignmentGone('Priya Natarajan', 'an admin'),
       ],
       [
         'leaguesEmpty, which leaves nothing to put back',
         new ConvexError({ field: 'leagues', code: 'leaguesEmpty', message: 'x' }),
-        ROLE_CHANGE_MESSAGES.assignmentGone('Priya Natarajan'),
+        ROLE_CHANGE_MESSAGES.assignmentGone('Priya Natarajan', 'an admin'),
       ],
       [
         'any other failure',

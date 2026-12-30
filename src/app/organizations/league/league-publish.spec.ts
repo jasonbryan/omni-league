@@ -522,14 +522,14 @@ describe('LeagueManagement: publishing a season', () => {
       );
     });
 
-    it('a manager sees "Ask an admin to publish the league" with no link, and no Publish buttons', async () => {
+    it('a manager sees "Ask an owner or admin to publish the league" with no link, and no Publish buttons', async () => {
       await open({ ...COED_AS_ORGANIZER, status: 'draft' }, DRAFT_LIST);
       const note = page.querySelector<HTMLElement>(
         'section[aria-labelledby="seasons-heading"] [data-slot="alert"]',
       )!;
       expect(note.hasAttribute('role')).toBe(false);
       expect(text(note.querySelector('[data-slot="alert-title"]'))).toBe(
-        'Ask an admin to publish the league',
+        'Ask an owner or admin to publish the league',
       );
       expect(text(note.querySelector('[data-slot="alert-description"]'))).toBe(
         'Seasons of a draft league can’t be published. You can create and prepare seasons until the league is published.',

@@ -24,7 +24,7 @@ export function billingRefused(code: BillingRefusal): ConvexError<{ code: Billin
   return new ConvexError({ code });
 }
 
-/** For an admin of the organization. */
+/** For someone who may open the organization's Payments page. */
 export function billingRefusedOverLimit(
   feeLimit: FeeLimit,
 ): ConvexError<{ code: BillingRefusal; feeLimit: FeeLimit }> {
@@ -45,7 +45,7 @@ export function paymentsUnavailable(
 export const STRIPE_NOT_ACTIVE_MESSAGE =
   "Your organization's Stripe account must be able to take payments before you publish.";
 
-/** Holds the message too, for a page from an earlier release that shows it as it is. `paymentsPath` is for an admin of the organization only. */
+/** Holds the message too, for a page from an earlier release that shows it as it is. `paymentsPath` is only for someone who may open that page. */
 export function stripeNotActive(
   paymentsPath: string | null,
 ): ConvexError<{ code: 'stripe_not_active'; message: string; paymentsPath?: string }> {

@@ -112,7 +112,7 @@ export function isChecking({
   return checkedAt === undefined || checkRequestedAt > checkedAt;
 }
 
-/** What an admin may read: never the account id, the contact email, or a requirement. */
+/** What the Payments page may read: never the account id, the contact email, or a requirement. */
 export function connectedAccountView(row: Doc<'connectedAccounts'> | null): ConnectedAccountView {
   if (row === null || row.status === 'creating' || row.status === 'disconnected') {
     return {

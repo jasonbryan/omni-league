@@ -1223,7 +1223,7 @@ async function insertDemoConnectedAccounts(ctx: MutationCtx): Promise<number> {
     await ctx.db.insert('connectedAccounts', {
       organizationId: organization._id,
       stripeAccountId: account.id,
-      contactEmail: DEMO_ACCOUNTS.admin.email,
+      contactEmail: DEMO_ACCOUNTS.owner.email,
       status: account.cardPaymentsActive ? 'active' : 'restricted',
       requirementsDue: account.requirementsDue,
       linkAttempts: 1,
@@ -1379,6 +1379,7 @@ export const insertDemoData = internalMutation({
 export const DEMO_ACCOUNT_DOMAIN = 'demo.omni-league.test';
 
 const accountKeyValidator = v.union(
+  v.literal('owner'),
   v.literal('admin'),
   v.literal('organizer'),
   v.literal('player'),
@@ -1387,6 +1388,19 @@ const accountKeyValidator = v.union(
 );
 
 type AccountKey = Infer<typeof accountKeyValidator>;
+
+/** The organizations that `owner@` owns and `admin@` administers, each with a state worth seeing. */
+const STAFFED_ORGANIZATIONS = [
+  'gulf-coast-sport-social',
+  'port-aransas-beach-volleyball-club',
+  // The organization where the custom division level "D" (Rec) shows.
+  'saguaro-valley-softball',
+  // The organization with exactly one location, which the create-league form preselects.
+  'rockport-sand-volleyball',
+] as const;
+
+const inEveryStaffedOrganization = (role: 'owner' | 'admin'): DemoMembership[] =>
+  STAFFED_ORGANIZATIONS.map((organizationSlug) => ({ organizationSlug, role, leagueSlugs: [] }));
 
 interface DemoMembership {
   organizationSlug: string;
@@ -1403,21 +1417,15 @@ interface DemoMembership {
 export const DEMO_ACCOUNTS: Readonly<
   Record<AccountKey, { email: string; name: string; memberships: readonly DemoMembership[] }>
 > = {
+  owner: {
+    email: `owner@${DEMO_ACCOUNT_DOMAIN}`,
+    name: 'Demo Owner',
+    memberships: inEveryStaffedOrganization('owner'),
+  },
   admin: {
     email: `admin@${DEMO_ACCOUNT_DOMAIN}`,
     name: 'Demo Admin',
-    memberships: [
-      { organizationSlug: 'gulf-coast-sport-social', role: 'admin', leagueSlugs: [] },
-      {
-        organizationSlug: 'port-aransas-beach-volleyball-club',
-        role: 'admin',
-        leagueSlugs: [],
-      },
-      // The organization where the custom division level "D" (Rec) shows.
-      { organizationSlug: 'saguaro-valley-softball', role: 'admin', leagueSlugs: [] },
-      // The organization with exactly one location, which the create-league form preselects.
-      { organizationSlug: 'rockport-sand-volleyball', role: 'admin', leagueSlugs: [] },
-    ],
+    memberships: inEveryStaffedOrganization('admin'),
   },
   organizer: {
     email: `organizer@${DEMO_ACCOUNT_DOMAIN}`,
@@ -1436,7 +1444,7 @@ export const DEMO_ACCOUNTS: Readonly<
   guardian: { email: `guardian@${DEMO_ACCOUNT_DOMAIN}`, name: 'Demo Guardian', memberships: [] },
 };
 
-const ACCOUNT_KEYS = ['admin', 'organizer', 'player', 'captain', 'guardian'] as const;
+const ACCOUNT_KEYS = ['owner', 'admin', 'organizer', 'player', 'captain', 'guardian'] as const;
 
 export const DEMO_TEAM_SEASON = {
   orgSlug: 'gulf-coast-sport-social',
@@ -2213,6 +2221,7 @@ const demoResultValidator = v.object({
   trainingRegistrations: v.number(),
   trainingWaitlistEntries: v.number(),
   accounts: v.object({
+    owner: accountCodeValidator,
     admin: accountCodeValidator,
     organizer: accountCodeValidator,
     player: accountCodeValidator,
@@ -3911,6 +3920,7 @@ export const demo = internalAction({
 
     const password = env.DEMO_ACCOUNT_PASSWORD;
     const accounts: Record<AccountKey, AccountCode> = {
+      owner: 'skipped:unset',
       admin: 'skipped:unset',
       organizer: 'skipped:unset',
       player: 'skipped:unset',

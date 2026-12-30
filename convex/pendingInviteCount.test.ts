@@ -58,7 +58,7 @@ async function setup() {
       authUserId: string,
       membership: {
         organizationId: Id<'organizations'>;
-        role: 'admin' | 'assigned';
+        role: 'owner' | 'admin' | 'assigned';
       } | null,
     ) => {
       const now = Date.now();
@@ -87,12 +87,12 @@ async function setup() {
     return {
       organizationA,
       organizationB,
-      adminA: await person('admin-a', { organizationId: organizationA, role: 'admin' }),
+      ownerA: await person('owner-a', { organizationId: organizationA, role: 'owner' }),
       organizerA: await person('organizer-a', {
         organizationId: organizationA,
         role: 'assigned',
       }),
-      adminB: await person('admin-b', { organizationId: organizationB, role: 'admin' }),
+      ownerB: await person('owner-b', { organizationId: organizationB, role: 'owner' }),
       stranger: await person('stranger', null),
       dana: await person('dana', null),
     };
@@ -101,9 +101,9 @@ async function setup() {
   return {
     t,
     ...ids,
-    asAdminA: as(ids.adminA),
+    asOwnerA: as(ids.ownerA),
     asOrganizerA: as(ids.organizerA),
-    asAdminB: as(ids.adminB),
+    asOwnerB: as(ids.ownerB),
     asStranger: as(ids.stranger),
     asDana: as(ids.dana),
   };
@@ -144,7 +144,7 @@ const addPending = (s: Setup, email: string, expiresAt?: number) =>
   s.t.run((ctx) => insertPendingInvite(ctx, fields(s, email, expiresAt)));
 
 const create = (s: Setup, email: string) =>
-  s.asAdminA.action(api.invites.create, {
+  s.asOwnerA.action(api.invites.create, {
     organizationId: s.organizationA,
     email,
     role: 'admin',
@@ -152,9 +152,9 @@ const create = (s: Setup, email: string) =>
   });
 
 const revoke = (s: Setup, inviteId: Id<'invites'>) =>
-  s.asAdminA.mutation(api.invites.revoke, { inviteId });
+  s.asOwnerA.mutation(api.invites.revoke, { inviteId });
 const restore = (s: Setup, inviteId: Id<'invites'>) =>
-  s.asAdminA.mutation(api.invites.restore, { inviteId });
+  s.asOwnerA.mutation(api.invites.restore, { inviteId });
 
 describe('invites.pendingCount', () => {
   test('counts the pending invites, expired ones included, and not revoked or accepted ones', async () => {
@@ -169,10 +169,10 @@ describe('invites.pendingCount', () => {
       await setInviteStatus(ctx, accepted, { status: 'accepted' });
     });
     expect(
-      await s.asAdminA.query(api.invites.pendingCount, { organizationId: s.organizationA }),
+      await s.asOwnerA.query(api.invites.pendingCount, { organizationId: s.organizationA }),
     ).toBe(3);
     expect(
-      await s.asAdminB.query(api.invites.pendingCount, { organizationId: s.organizationB }),
+      await s.asOwnerB.query(api.invites.pendingCount, { organizationId: s.organizationB }),
     ).toBe(0);
   });
 
@@ -184,8 +184,8 @@ describe('invites.pendingCount', () => {
       }
     });
     const args = { organizationId: s.organizationA };
-    expect(await s.asAdminA.query(api.invites.pendingCount, args)).toBe(PENDING_INVITES_LIMIT + 5);
-    expect(await s.asAdminA.query(api.invites.listPending, args)).toHaveLength(
+    expect(await s.asOwnerA.query(api.invites.pendingCount, args)).toBe(PENDING_INVITES_LIMIT + 5);
+    expect(await s.asOwnerA.query(api.invites.listPending, args)).toHaveLength(
       PENDING_INVITES_LIMIT,
     );
   });
@@ -198,7 +198,7 @@ describe('invites.pendingCount', () => {
       /Not allowed/,
     );
     await expect(s.asStranger.query(api.invites.pendingCount, args)).rejects.toThrow(/Not allowed/);
-    await expect(s.asAdminB.query(api.invites.pendingCount, args)).rejects.toThrow(/Not allowed/);
+    await expect(s.asOwnerB.query(api.invites.pendingCount, args)).rejects.toThrow(/Not allowed/);
   });
 });
 
@@ -280,12 +280,12 @@ describe('the pending-invite counter', () => {
       });
     }
     const args = { organizationId: s.organizationA };
-    expect(await s.asAdminA.query(api.invites.pendingCount, args)).toBe(PENDING_INVITES_LIMIT + 5);
-    const [first] = await s.asAdminA.query(api.invites.listPending, args);
+    expect(await s.asOwnerA.query(api.invites.pendingCount, args)).toBe(PENDING_INVITES_LIMIT + 5);
+    const [first] = await s.asOwnerA.query(api.invites.listPending, args);
     await revoke(s, first.inviteId);
-    expect(await s.asAdminA.query(api.invites.pendingCount, args)).toBe(PENDING_INVITES_LIMIT + 4);
+    expect(await s.asOwnerA.query(api.invites.pendingCount, args)).toBe(PENDING_INVITES_LIMIT + 4);
     await restore(s, first.inviteId);
-    expect(await s.asAdminA.query(api.invites.pendingCount, args)).toBe(PENDING_INVITES_LIMIT + 5);
+    expect(await s.asOwnerA.query(api.invites.pendingCount, args)).toBe(PENDING_INVITES_LIMIT + 5);
     expect(await storedAndRecount(s, s.organizationA)).toEqual({
       stored: PENDING_INVITES_LIMIT + 5,
       recount: PENDING_INVITES_LIMIT + 5,

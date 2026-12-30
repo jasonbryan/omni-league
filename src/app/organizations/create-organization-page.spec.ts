@@ -114,7 +114,7 @@ describe('CreateOrganizationPage', () => {
       const form = page.querySelector('form');
       expect(form?.getAttribute('aria-labelledby')).toBe('create-heading');
       expect(form?.hasAttribute('novalidate')).toBe(true);
-      expect(page.textContent).toContain('You’ll be its first admin.');
+      expect(page.textContent).toContain('You’ll be its first owner.');
     });
 
     it('names the fields Name and Web address, with the attributes of the mockup', () => {
@@ -542,7 +542,7 @@ describe('CreateOrganizationPage', () => {
         failure: pastDueOfCreator(),
         shows: [
           'An organization you created has a past-due platform bill.',
-          'Ask its admin to pay it.',
+          'Ask an owner to pay it.',
         ],
       },
     ])('$refusal: the alert takes focus and every field keeps its value', async (row) => {

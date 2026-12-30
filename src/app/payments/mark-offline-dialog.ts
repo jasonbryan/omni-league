@@ -11,7 +11,6 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { provideIcons } from '@ng-icons/core';
 import { lucideBanknote } from '@ng-icons/lucide';
 import { isForbidden } from '../../../convex/lib/forbidden';
@@ -27,7 +26,10 @@ import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { adminPath } from '../organizations/admin/admin-path';
 import { ConfirmDialog, type ConfirmAlertView } from '../organizations/admin/confirm-dialog';
+import type { AlertText } from '../organizations/admin/alert-text';
 import { PayBillLine } from '../organizations/admin/pay-bill-line';
+import type { PaymentsViewer } from '../organizations/admin/payments-viewer';
+import { payBillLink } from '../organizations/admin/platform-bill-text';
 import { OUTLINE_BUTTON } from '../ui/button/button-classes';
 import { HlmSkeleton } from '../ui/skeleton';
 import { SupportContact } from '../verify-email/support-contact';
@@ -50,12 +52,20 @@ export interface MarkOfflineOutcome {
   feeCents: number | null;
 }
 
+type PaymentsLink = Pick<AlertText, 'payBillHref' | 'setUpHref' | 'paymentsHref'>;
+
+const NO_RIGHTS: OfflineQuote['viewer'] = {
+  viewsPayments: false,
+  mayConnect: false,
+  mayPay: false,
+};
+
 type Failure =
   { kind: 'offline' } | { kind: 'changed' } | { kind: 'failed'; refusal: OfflineRefusal | null };
 
 @Component({
   selector: 'app-mark-offline-dialog',
-  imports: [AdminAlert, ConfirmDialog, HlmSkeleton, PayBillLine, RouterLink, SupportContact],
+  imports: [AdminAlert, ConfirmDialog, HlmSkeleton, PayBillLine, SupportContact],
   providers: [provideIcons({ lucideBanknote })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -92,17 +102,12 @@ type Failure =
       @if (refusal()?.unconfirmed) {
         <app-support-contact class="mt-2" />
       }
-      @if (setUpHref(); as href) {
-        <p class="mt-2">
-          Finish it on the
-          <a [routerLink]="href" class="underline underline-offset-4 hover:text-foreground"
-            >Payments page</a
-          >.
-        </p>
+      @if (setUpLink(); as link) {
+        <p class="mt-2"><app-pay-bill-line [text]="link" /></p>
       }
-      @if (payBillHref(); as href) {
+      @if (billLink(); as link) {
         @if (!failureSaysWhy()) {
-          <p class="mt-2"><app-pay-bill-line [text]="{ payBillHref: href }" /></p>
+          <p class="mt-2"><app-pay-bill-line [text]="link" /></p>
         }
       }
       @if (quoteFailed()) {
@@ -173,13 +178,17 @@ export class MarkOfflineDialog {
   protected readonly whyOnlyCancel = computed(() =>
     this.changed() ? changedText(this.subject()) : this.textOf(this.refusal()),
   );
-  private readonly paymentsHref = computed(() =>
-    this.quote()?.viewerIsOrgAdmin ? adminPath(this.organizationSlug(), 'payments') : null,
-  );
-  protected readonly setUpHref = computed(() =>
-    this.refusal()?.code === 'billing_unavailable' ? this.paymentsHref() : null,
-  );
-  protected readonly payBillHref = computed(() => this.payBillHrefOf(this.refusal()));
+  private readonly paymentsViewer = computed<PaymentsViewer>(() => {
+    const { viewsPayments, mayConnect, mayPay } = this.quote()?.viewer ?? NO_RIGHTS;
+    const href = viewsPayments ? adminPath(this.organizationSlug(), 'payments') : null;
+    return { href, mayConnect, mayPay };
+  });
+  protected readonly setUpLink = computed<PaymentsLink | null>(() => {
+    const { href, mayConnect } = this.paymentsViewer();
+    if (href === null || this.refusal()?.code !== 'billing_unavailable') return null;
+    return mayConnect ? { setUpHref: href } : { paymentsHref: href };
+  });
+  protected readonly billLink = computed(() => this.billLinkOf(this.refusal()));
   /** The alert that holds focus says it already. */
   protected readonly failureSaysWhy = computed(() => {
     const failure = this.failure();
@@ -203,7 +212,7 @@ export class MarkOfflineDialog {
       kind: 'failed',
       title,
       description: this.textOf(failure.refusal) ?? 'Try again.',
-      payBillHref: this.payBillHrefOf(failure.refusal),
+      ...this.billLinkOf(failure.refusal),
     };
   });
 
@@ -254,14 +263,16 @@ export class MarkOfflineDialog {
   }
 
   private textOf(refusal: OfflineRefusal | null): string | null {
-    const viewerIsOrgAdmin = this.quote()?.viewerIsOrgAdmin === true;
-    return refusal && offlineRefusalText(refusal, this.subject(), viewerIsOrgAdmin, this.program());
+    return (
+      refusal && offlineRefusalText(refusal, this.subject(), this.paymentsViewer(), this.program())
+    );
   }
 
-  private payBillHrefOf(refusal: OfflineRefusal | null): string | null {
+  private billLinkOf(refusal: OfflineRefusal | null): PaymentsLink | null {
     const payingLifts =
       refusal?.code === 'platform_bill_past_due' || refusal?.feeLimit?.lift?.by === 'pay_bill';
-    return payingLifts ? this.paymentsHref() : null;
+    const viewer = this.paymentsViewer();
+    return payingLifts && viewer.href !== null ? payBillLink(viewer) : null;
   }
 
   private fail(failure: Failure): void {

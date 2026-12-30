@@ -594,11 +594,11 @@ export function disconnect(
   );
 }
 
-type AdminWorld = Pick<TournamentWorld, 't' | 'a' | 'as' | 'admin'>;
+type OwnerWorld = Pick<TournamentWorld, 't' | 'a' | 'as' | 'owner'>;
 
-/** An admin connects another Stripe account, which can take payments. Answers its id. */
-export async function connectAgain({ t, as, a, admin }: AdminWorld): Promise<string> {
-  await as(admin).action(api.stripeConnect.startOnboarding, { organizationId: a });
+/** An owner connects another Stripe account, which can take payments. Answers its id. */
+export async function connectAgain({ t, as, a, owner }: OwnerWorld): Promise<string> {
+  await as(owner).action(api.stripeConnect.startOnboarding, { organizationId: a });
   return t.run(async (ctx) => {
     const row = (await ctx.db.query('connectedAccounts').collect())
       .filter(({ organizationId }) => organizationId === a)

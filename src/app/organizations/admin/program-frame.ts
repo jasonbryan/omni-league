@@ -40,6 +40,7 @@ import { ProgramNoAccess } from './program-no-access';
 import { PROGRAM_NOUNS, type PlacesProgramType } from './program-nouns';
 import { PublishProgramDialog } from './publish-program-dialog';
 import type { ManagedTraining } from './training-context';
+import type { PaymentsViewer } from './payments-viewer';
 
 const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its page online.';
 
@@ -216,6 +217,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
           </div>
           <app-publish-program-dialog
             [programType]="programType()"
+            [paymentsViewer]="paymentsViewer()"
             (dismissed)="publishDismissed($event)"
           />
         }
@@ -268,6 +270,7 @@ export class ProgramFrame {
   /** True while the program has nothing to register for, so it cannot be published. */
   readonly unready = input.required<boolean>();
   readonly unreadyHint = input.required<string>();
+  readonly paymentsViewer = input.required<PaymentsViewer>();
   readonly publishProgram = input.required<(() => Promise<unknown>) | null>();
 
   protected readonly detailsBeforeAges = contentChild('detailsBeforeAges', { read: TemplateRef });

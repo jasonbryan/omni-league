@@ -42,7 +42,7 @@ const COUNT_LINK =
       <app-not-saved-view body="signedIn" [retryHref]="offline.retryHref()" />
     } @else if (organization(); as organization) {
       @if (organization.overdueBills; as bills) {
-        <app-overdue-bills-banner [bills]="bills" [heading]="heading" />
+        <app-overdue-bills-banner [bills]="bills" [role]="organization.role" [heading]="heading" />
       }
       <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div class="min-w-0">

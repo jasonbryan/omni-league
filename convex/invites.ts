@@ -88,7 +88,7 @@ async function checkInviteAllowed(
   const requestedProgramIds = [...new Set(args.programIds)];
   if (isOrganizationWide(args.role)) {
     if (leagueIds.length > 0 || requestedProgramIds.length > 0) {
-      throw new Error('An admin invite carries no leagues or programs');
+      throw new Error('An owner or admin invite carries no leagues or programs');
     }
   } else {
     // A caller that sends `programIds` offers the organization's programs, so its message names them.

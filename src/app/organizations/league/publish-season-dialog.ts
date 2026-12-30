@@ -17,6 +17,7 @@ import type { AlertText } from '../admin/alert-text';
 import { ConfirmDialog, type ConfirmAlertView } from '../admin/confirm-dialog';
 import { billingPauseText, stripeNotActiveText } from '../admin/platform-bill-text';
 import { publishRefusalText } from '../prices/price-text';
+import type { PaymentsViewer } from '../admin/payments-viewer';
 
 export interface PublishSeasonTarget {
   seasonId: Id<'seasons'>;
@@ -71,8 +72,7 @@ function alertText(failure: PublishFailure, name: string): ConfirmAlertView {
 export class PublishSeasonDialog {
   private readonly publishSeason = injectMutation(api.seasons.publish);
 
-  /** The Payments page; `null` for a viewer who is not an admin. */
-  readonly payBillHref = input.required<string | null>();
+  readonly paymentsViewer = input.required<PaymentsViewer>();
   readonly dismissed = output<PublishSeasonOutcome>();
 
   protected readonly online = injectOnline();
@@ -136,8 +136,8 @@ export class PublishSeasonDialog {
 
   private refusalText(error: unknown): Omit<AlertText, 'title'> {
     return (
-      billingPauseText(error, this.payBillHref()) ??
-      stripeNotActiveText(error) ?? {
+      billingPauseText(error, this.paymentsViewer()) ??
+      stripeNotActiveText(error, this.paymentsViewer()) ?? {
         description:
           publishRefusalText(error, PRICED_SEASON) ?? 'Check your connection and try again.',
       }

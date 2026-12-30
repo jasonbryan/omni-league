@@ -476,7 +476,7 @@ describe('LeaguePage', () => {
       await forbidden();
       expect(text(page.querySelector('h1'))).toBe('You can’t manage this league');
       expect(text(page.querySelector('main p'))).toBe(
-        'Only admins and the managers assigned to it can open it. If you should have access, ask an admin to assign it to you.',
+        'Only owners, admins, and the managers assigned to it can open it. If you should have access, ask an owner or admin to assign it to you.',
       );
       const link = page.querySelector<HTMLAnchorElement>('main a')!;
       expect(link.getAttribute('href')).toBe('/app');

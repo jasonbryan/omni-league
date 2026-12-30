@@ -31,7 +31,7 @@ export const CAMP = {
   campId: 'cp_junior',
   organizationId: COASTAL.organizationId,
   organization: { name: COASTAL.name, slug: COASTAL.slug },
-  role: 'admin',
+  role: 'owner',
   name: 'Junior Beach Volleyball Camp',
   slug: 'junior-beach-volleyball-camp',
   status: 'draft',

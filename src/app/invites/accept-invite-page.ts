@@ -23,6 +23,7 @@ import {
 } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
 import type { AcceptRefusal } from '../../../convex/invites';
+import { isOrganizationWide } from '../../../convex/lib/permissions';
 import type { Role } from '../../../convex/lib/roles';
 import { AuthService } from '../core/auth/auth.service';
 import {
@@ -43,6 +44,7 @@ import { ACCEPT_INVITE_PATH } from './capture-invite-token';
 import { InviteAlert } from './invite-alert';
 import { InviteOfflineAlert } from './invite-offline-alert';
 import type { AlertTexts } from '../organizations/admin/alert-text';
+import { ROLE_LABEL, ROLE_WITH_ARTICLE } from '../organizations/staff-roles';
 import { HlmCard } from '../ui/card';
 import { HlmSpinner } from '../ui/spinner';
 import { InviteTokenStore } from './invite-token-store';
@@ -205,7 +207,7 @@ function refusalCode(failure: unknown): AcceptRefusal | null {
                   This invite link can’t be used
                 </h1>
                 <p class="mt-3 text-balance text-muted-foreground">
-                  It may have expired, been revoked, or already been accepted. Ask the admin who
+                  It may have expired, been revoked, or already been accepted. Ask the person who
                   invited you for a new link.
                 </p>
                 <a routerLink="/" data-slot="button" [class]="primaryButton + ' mt-8'"
@@ -498,8 +500,8 @@ export class AcceptInvitePage {
 
   protected readonly lead = computed(() => {
     const invite = this.summary();
-    if (invite?.role === 'admin') {
-      return 'You’re invited to help manage the organization as an admin.';
+    if (invite && isOrganizationWide(invite.role)) {
+      return `You’re invited to help manage the organization as ${ROLE_WITH_ARTICLE[invite.role]}.`;
     }
     const what = runsWhat(
       invite?.leagueNames.length ?? 0,
@@ -522,7 +524,7 @@ export class AcceptInvitePage {
   });
   protected readonly acceptedLine = computed(() => {
     const done = this.accepted();
-    if (done?.role === 'admin') return 'You’re an admin.';
+    if (done && isOrganizationWide(done.role)) return `You’re ${ROLE_WITH_ARTICLE[done.role]}.`;
     const names = [
       ...(done?.leagueNames ?? []),
       ...(done?.tournaments ?? []).map((t) => t.name),
@@ -537,7 +539,7 @@ export class AcceptInvitePage {
     const done = this.accepted();
     const organization = done?.organizationSlug;
     if (done && organization) {
-      if (done.role === 'admin') {
+      if (isOrganizationWide(done.role)) {
         return {
           label: `Open ${done.organizationName}`,
           link: ['/app', 'organizations', organization],
@@ -601,7 +603,7 @@ export class AcceptInvitePage {
   }
 
   protected roleName(role: Role): string {
-    return role === 'admin' ? 'Admin' : 'Manager';
+    return ROLE_LABEL[role];
   }
 
   protected refusalTitle(refusal: Exclude<Refusal, 'offline'>, organizationName: string): string {
@@ -611,7 +613,7 @@ export class AcceptInvitePage {
 
   protected refusalDescription(refusal: Refusal): string {
     return refusal === 'alreadyMember'
-      ? 'This invite can’t change your role. Ask an admin if it should change.'
+      ? 'This invite can’t change your role. Ask an owner if it should change.'
       : REFUSALS[refusal].description;
   }
 

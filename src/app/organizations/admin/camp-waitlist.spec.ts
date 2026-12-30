@@ -11,9 +11,8 @@ import {
   FEE_LIMIT_READERS,
   overFeeLimitRefusal,
 } from './testing/over-fee-limit';
-import { BILLING_PAUSES } from './testing/billing-pauses';
+import { BILLING_PAUSES, billReaders } from './testing/billing-pauses';
 import {
-  AS_ORGANIZER,
   CAMP,
   CAMP_ROUTES,
   CAMP_URL,
@@ -597,27 +596,28 @@ describe('CampManagement waitlist', () => {
     });
 
     describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
-      it.each([
-        { camp: CAMP, reader: 'an admin', paymentsPath: PAYMENTS_URL },
-        { camp: AS_ORGANIZER, reader: 'a manager', paymentsPath: null },
-      ])('says what ends it to $reader, and keeps the row', async ({ camp, paymentsPath }) => {
-        await openWith(withPlace, camp);
-        promoteButtons()[0].click();
-        await o.flush();
-        promoteCalls()[0].reject(refusal());
-        await o.flush();
-        expectAlert(panel()!.querySelector('[role="alert"]'), {
-          title: 'Maya R. could not be given a place.',
-          paymentsPath,
-        });
-        expect(rows()).toHaveLength(2);
-      });
+      it.each(billReaders(PAYMENTS_URL))(
+        'says what ends it to $reader, and keeps the row',
+        async ({ role, paymentsPath, asksOwner }) => {
+          await openWith(withPlace, { ...CAMP, role });
+          promoteButtons()[0].click();
+          await o.flush();
+          promoteCalls()[0].reject(refusal());
+          await o.flush();
+          expectAlert(panel()!.querySelector('[role="alert"]'), {
+            title: 'Maya R. could not be given a place.',
+            paymentsPath,
+            asksOwner,
+          });
+          expect(rows()).toHaveLength(2);
+        },
+      );
     });
 
     it.each(FEE_LIMIT_READERS)(
       'over the billed fee cap, tells $reader what lifts it, and keeps the row',
       async ({ role, lift, says, linked }) => {
-        await openWith(withPlace, role === 'admin' ? CAMP : AS_ORGANIZER);
+        await openWith(withPlace, { ...CAMP, role });
         promoteButtons()[0].click();
         await o.flush();
         promoteCalls()[0].reject(overFeeLimitRefusal(lift));

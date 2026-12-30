@@ -260,7 +260,7 @@ describe('AdminArea', () => {
       const { page, convex } = await forbidden();
       expect(text(page.querySelector('h1'))).toBe('You can’t manage this organization');
       expect(text(page.querySelector('main p'))).toBe(
-        'Only its admins can open the admin area. If you should have access, ask one of them to invite you as an admin.',
+        'Only its owners and admins can open the admin area. If you should have access, ask an owner to invite you as an admin.',
       );
       const link = page.querySelector<HTMLAnchorElement>('main a');
       expect(link?.getAttribute('href')).toBe('/app');

@@ -57,7 +57,7 @@ function inputErrorOf(failure: unknown): InviteInputError | null {
   return { field: field as InviteField, code: code as InviteInputError['code'], message };
 }
 
-/** Role defaults to Manager, the least access; with no league, tournament, camp, or training program in the organization it is Admin and Manager is unavailable. */
+/** Role defaults to Manager, the least access; with no league, tournament, camp, or training program in the organization Manager is unavailable and it is Admin. Someone who may not choose the role invites managers only. */
 export class InviteForm {
   readonly model: WritableSignal<InviteTextModel> = signal({ email: '' });
   readonly fields: FieldTree<InviteTextModel>;
@@ -80,6 +80,7 @@ export class InviteForm {
     availableTournaments: () => readonly Id<'programs'>[],
     availableCamps: () => readonly Id<'programs'>[],
     availableTrainings: () => readonly Id<'programs'>[],
+    mayChooseRole: () => boolean,
   ) {
     // `required` puts the attribute on the input; the messages are ours (`inviteInput.ts`), so the
     // form and `invites.create` agree.
@@ -100,7 +101,11 @@ export class InviteForm {
         this.assignments.offers().camps ||
         this.assignments.offers().trainings,
     );
-    this.role = computed(() => (this.canChooseOrganizer() ? this.chosenRole() : 'admin'));
+    this.role = computed(() => {
+      if (!mayChooseRole()) return 'assigned';
+      const chosen = this.chosenRole();
+      return chosen === 'assigned' && !this.canChooseOrganizer() ? 'admin' : chosen;
+    });
     this.emailError = computed(() => {
       const checked = checkInviteEmail(this.model().email);
       return checked.ok ? null : checked.error.message;

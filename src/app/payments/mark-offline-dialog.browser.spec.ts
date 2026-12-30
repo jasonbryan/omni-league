@@ -11,7 +11,7 @@ import { pastDueRefusal } from '../organizations/admin/testing/billing-pauses';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import type { MarkOfflineTarget } from './mark-offline-text';
 import { openMarkOffline } from './testing/mark-offline-harness';
-import { OFFLINE_QUOTE, offlineQuote, refusedQuote } from './testing/offline-quote';
+import { OFFLINE_QUOTE, offlineQuote, OWNER, refusedQuote } from './testing/offline-quote';
 
 const NAME = 'The Extraordinarily Long Named Beach Volleyball Team';
 const TEAM: MarkOfflineTarget = { kind: 'team', teamId: 'team_1' as Id<'teams'>, name: NAME };
@@ -62,7 +62,7 @@ const refusedPastDue = () => refusedMark(pastDueRefusal());
 const refusedOverFeeLimit = () => refusedMark(overFeeLimitRefusal({ by: 'pay_bill' }));
 
 async function refusedMark(refusal: Error) {
-  const o = await openMarkOffline(TEAM, { ...QUOTE, viewerIsOrgAdmin: true });
+  const o = await openMarkOffline(TEAM, { ...QUOTE, viewer: OWNER });
   dialog().querySelectorAll('button')[1].click();
   await o.flush();
   o.convex.calls[0].reject(refusal);
@@ -79,7 +79,7 @@ const STATES = [
     open: () =>
       openMarkOffline(TEAM, {
         ...refusedQuote(NAME, { code: 'billing_unavailable' }),
-        viewerIsOrgAdmin: true,
+        viewer: OWNER,
       }),
   },
   {
@@ -87,7 +87,7 @@ const STATES = [
     open: () =>
       openMarkOffline(TEAM, {
         ...refusedQuote(NAME, { code: 'platform_bill_past_due' }),
-        viewerIsOrgAdmin: true,
+        viewer: OWNER,
       }),
   },
   {
@@ -103,7 +103,7 @@ const STATES = [
           code: 'billed_fee_cap',
           feeLimit: feeLimit({ by: 'pay_bill' }),
         }),
-        viewerIsOrgAdmin: true,
+        viewer: OWNER,
       }),
   },
   {
@@ -111,7 +111,7 @@ const STATES = [
     open: () =>
       openMarkOffline(TEAM, {
         ...refusedQuote(NAME, { code: 'billed_fee_cap', feeLimit: feeLimit() }),
-        viewerIsOrgAdmin: true,
+        viewer: OWNER,
       }),
   },
   {

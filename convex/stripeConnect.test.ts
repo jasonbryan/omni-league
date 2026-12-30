@@ -53,7 +53,7 @@ async function addMember(
   t: Test,
   name: string,
   organizationId: Id<'organizations'> | null,
-  role: Role = 'admin',
+  role: Role = 'owner',
 ) {
   const authUserId = await t.run(async (ctx) => {
     const account = (await ctx.runMutation(components.betterAuth.adapter.create, {
@@ -79,11 +79,11 @@ async function addMember(
   return t.withIdentity({ subject: authUserId, issuer: 'http://127.0.0.1:3211' });
 }
 
-async function organizationWithAdmin() {
+async function organizationWithOwner() {
   const t = setup();
   const organizationId = await addOrganization(t, 'Gulf Coast');
-  const admin = await addMember(t, 'maya', organizationId);
-  return { t, organizationId, admin };
+  const owner = await addMember(t, 'maya', organizationId);
+  return { t, organizationId, owner };
 }
 
 async function insertAccount(
@@ -198,9 +198,9 @@ afterEach(() => {
 
 describe('stripeConnect.startOnboarding', () => {
   test('creates the account, stores it, and returns a link back to the Payments page', async () => {
-    const { t, organizationId, admin } = await organizationWithAdmin();
+    const { t, organizationId, owner } = await organizationWithOwner();
 
-    const link = await admin.action(api.stripeConnect.startOnboarding, { organizationId });
+    const link = await owner.action(api.stripeConnect.startOnboarding, { organizationId });
 
     const [row] = await rows(t);
     const account = `acct_fake_${organizationId}`;
@@ -224,9 +224,9 @@ describe('stripeConnect.startOnboarding', () => {
 
   test('sends the organization, the return page, and the refresh page to Stripe', async () => {
     const gateway = mockGateway();
-    const { organizationId, admin } = await organizationWithAdmin();
+    const { organizationId, owner } = await organizationWithOwner();
 
-    await admin.action(api.stripeConnect.startOnboarding, { organizationId });
+    await owner.action(api.stripeConnect.startOnboarding, { organizationId });
 
     const page = `${SITE_URL}/app/organizations/gulf-coast/payments`;
     expect(gateway.createAccount.mock.calls[0]?.[0]).toEqual({
@@ -241,11 +241,11 @@ describe('stripeConnect.startOnboarding', () => {
   });
 
   test('makes a new link per press and no second account once one is stored', async () => {
-    const { t, organizationId, admin } = await organizationWithAdmin();
+    const { t, organizationId, owner } = await organizationWithOwner();
     const rowId = await insertAccount(t, organizationId, { linkAttempts: 0 });
 
-    await admin.action(api.stripeConnect.startOnboarding, { organizationId });
-    await admin.action(api.stripeConnect.startOnboarding, { organizationId });
+    await owner.action(api.stripeConnect.startOnboarding, { organizationId });
+    await owner.action(api.stripeConnect.startOnboarding, { organizationId });
 
     expect(
       (await calls(t)).map(({ operation, idempotencyKey }) => [operation, idempotencyKey]),
@@ -256,11 +256,11 @@ describe('stripeConnect.startOnboarding', () => {
   });
 
   test('keeps one row when two admins press at once', async () => {
-    const { t, organizationId, admin } = await organizationWithAdmin();
+    const { t, organizationId, owner } = await organizationWithOwner();
     const other = await addMember(t, 'noah', organizationId);
 
     await Promise.all([
-      admin.action(api.stripeConnect.startOnboarding, { organizationId }),
+      owner.action(api.stripeConnect.startOnboarding, { organizationId }),
       other.action(api.stripeConnect.startOnboarding, { organizationId }),
     ]);
 
@@ -269,14 +269,14 @@ describe('stripeConnect.startOnboarding', () => {
     ]);
   });
 
-  test('finishes a row another admin left without an account, with the first email and the same key', async () => {
+  test('finishes a row another owner left without an account, with the first email and the same key', async () => {
     const gateway = mockGateway();
-    const { t, organizationId, admin } = await organizationWithAdmin();
+    const { t, organizationId, owner } = await organizationWithOwner();
     const other = await addMember(t, 'noah', organizationId);
     gateway.createAccount.mockRejectedValueOnce(new Error('timeout'));
 
     await expect(
-      admin.action(api.stripeConnect.startOnboarding, { organizationId }),
+      owner.action(api.stripeConnect.startOnboarding, { organizationId }),
     ).rejects.toThrow('timeout');
     expect(await rows(t)).toMatchObject([{ status: 'creating' }]);
     await other.action(api.stripeConnect.startOnboarding, { organizationId });
@@ -288,11 +288,11 @@ describe('stripeConnect.startOnboarding', () => {
   });
 
   test('refuses `site_url_unset` before any write or Stripe call', async () => {
-    const { t, organizationId, admin } = await organizationWithAdmin();
+    const { t, organizationId, owner } = await organizationWithOwner();
     for (const value of [undefined, '']) {
       vi.stubEnv('SITE_URL', value);
       await expect(
-        admin.action(api.stripeConnect.startOnboarding, { organizationId }),
+        owner.action(api.stripeConnect.startOnboarding, { organizationId }),
       ).rejects.toMatchObject({ data: { code: 'site_url_unset' } });
     }
     expect(await rows(t)).toEqual([]);
@@ -302,7 +302,7 @@ describe('stripeConnect.startOnboarding', () => {
 
 describe('stripeConnect.storeAccountId', () => {
   test('refuses a different id and leaves the row unchanged; the same id changes nothing', async () => {
-    const { t, organizationId } = await organizationWithAdmin();
+    const { t, organizationId } = await organizationWithOwner();
     const connectedAccountId = await insertAccount(t, organizationId, { status: 'active' });
     const before = await rows(t);
     const store = (stripeAccountId: string) =>
@@ -315,7 +315,7 @@ describe('stripeConnect.storeAccountId', () => {
   });
 
   test('refuses an id another organization holds', async () => {
-    const { t, organizationId } = await organizationWithAdmin();
+    const { t, organizationId } = await organizationWithOwner();
     await insertAccount(t, organizationId);
     const otherOrganization = await addOrganization(t, 'Rockport');
     const connectedAccountId = await insertAccount(t, otherOrganization, creatingRow);
@@ -339,19 +339,19 @@ describe('stripeConnect.status', () => {
   };
 
   test('reads as not connected with no row and while the row is `creating`', async () => {
-    const { t, organizationId, admin } = await organizationWithAdmin();
-    expect(await admin.query(api.stripeConnect.status, { organizationId })).toEqual(NOT_CONNECTED);
+    const { t, organizationId, owner } = await organizationWithOwner();
+    expect(await owner.query(api.stripeConnect.status, { organizationId })).toEqual(NOT_CONNECTED);
     await insertAccount(t, organizationId, creatingRow);
-    expect(await admin.query(api.stripeConnect.status, { organizationId })).toEqual(NOT_CONNECTED);
+    expect(await owner.query(api.stripeConnect.status, { organizationId })).toEqual(NOT_CONNECTED);
   });
 
   test('returns only the status and four booleans, and no function takes more than an organization', async () => {
-    const { t, organizationId, admin } = await organizationWithAdmin();
+    const { t, organizationId, owner } = await organizationWithOwner();
     await insertAccount(t, organizationId, {
       status: 'restricted',
       requirementsDue: ['defaults.profile.business_url'],
     });
-    expect(await admin.query(api.stripeConnect.status, { organizationId })).toEqual({
+    expect(await owner.query(api.stripeConnect.status, { organizationId })).toEqual({
       connected: true,
       status: 'restricted',
       requirementsAreDue: true,
@@ -394,7 +394,7 @@ describe('a check of the account with Stripe', () => {
     'moves $from to $to when card payments active is $active',
     async ({ from, active, to }) => {
       const gateway = mockGateway();
-      const { t, organizationId, admin } = await organizationWithAdmin();
+      const { t, organizationId, owner } = await organizationWithOwner();
       const rowId = await insertAccount(t, organizationId, { status: from });
 
       for (const requirementsDue of [['defaults.profile.business_url'], []]) {
@@ -404,7 +404,7 @@ describe('a check of the account with Stripe', () => {
         expect(await rows(t)).toMatchObject([
           { status: to, requirementsDue, checkedAt: Date.now(), checkFailed: false },
         ]);
-        expect(await admin.query(api.stripeConnect.status, { organizationId })).toMatchObject({
+        expect(await owner.query(api.stripeConnect.status, { organizationId })).toMatchObject({
           status: to,
           requirementsAreDue: requirementsDue.length > 0,
         });
@@ -414,7 +414,7 @@ describe('a check of the account with Stripe', () => {
 
   test('keeps the result of the check that started last, whichever finishes last', async () => {
     const gateway = mockGateway();
-    const { t, organizationId } = await organizationWithAdmin();
+    const { t, organizationId } = await organizationWithOwner();
     const rowId = await insertAccount(t, organizationId);
     const answers: ((status: StripeAccountStatus) => void)[] = [];
     gateway.retrieve.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
@@ -432,7 +432,7 @@ describe('a check of the account with Stripe', () => {
   });
 
   test('drops a failure that is older than the stored result', async () => {
-    const { t, organizationId } = await organizationWithAdmin();
+    const { t, organizationId } = await organizationWithOwner();
     const connectedAccountId = await insertAccount(t, organizationId, { checkedAt: NOW });
     await t.mutation(internal.stripeConnect.storeFailedCheck, {
       connectedAccountId,
@@ -443,18 +443,18 @@ describe('a check of the account with Stripe', () => {
 
   test('a failed check keeps the status and ends `checking`; the next good one clears it', async () => {
     const gateway = mockGateway();
-    const { t, organizationId, admin } = await organizationWithAdmin();
+    const { t, organizationId, owner } = await organizationWithOwner();
     await insertAccount(t, organizationId, { status: 'active' });
-    const view = () => admin.query(api.stripeConnect.status, { organizationId });
+    const view = () => owner.query(api.stripeConnect.status, { organizationId });
     gateway.retrieve.mockRejectedValueOnce(new StripeGatewayError('resource_missing'));
 
-    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    await owner.mutation(api.stripeConnect.checkStatus, { organizationId });
     expect(await view()).toMatchObject({ checking: true, checkFailed: false });
     await runScheduled(t);
     expect(await view()).toMatchObject({ status: 'active', checking: false, checkFailed: true });
 
     gateway.retrieve.mockResolvedValueOnce(answer(true));
-    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    await owner.mutation(api.stripeConnect.checkStatus, { organizationId });
     expect(await view()).toMatchObject({ checking: true, checkFailed: false });
     await runScheduled(t);
     expect(await view()).toMatchObject({ status: 'active', checking: false, checkFailed: false });
@@ -462,12 +462,12 @@ describe('a check of the account with Stripe', () => {
 
   test('a check that never records a result ends as failed, and Check again starts another', async () => {
     const gateway = mockGateway();
-    const { t, organizationId, admin } = await organizationWithAdmin();
+    const { t, organizationId, owner } = await organizationWithOwner();
     await insertAccount(t, organizationId, { status: 'active' });
-    const view = () => admin.query(api.stripeConnect.status, { organizationId });
+    const view = () => owner.query(api.stripeConnect.status, { organizationId });
     gateway.retrieve.mockReturnValueOnce(new Promise(() => undefined));
 
-    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    await owner.mutation(api.stripeConnect.checkStatus, { organizationId });
     await vi.advanceTimersByTimeAsync(CHECK_WINDOW_MS - 1);
     expect(await view()).toMatchObject({ checking: true, checkFailed: false });
     await vi.advanceTimersByTimeAsync(1);
@@ -475,14 +475,14 @@ describe('a check of the account with Stripe', () => {
       expect(await view()).toMatchObject({ status: 'active', checking: false, checkFailed: true }),
     );
 
-    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    await owner.mutation(api.stripeConnect.checkStatus, { organizationId });
     expect(await view()).toMatchObject({ checking: true, checkFailed: false });
     expect(await scheduledChecks(t)).toBe(2);
   });
 
   test('an earlier check that succeeds after the requested one failed does not bring `checking` back', async () => {
     const gateway = mockGateway();
-    const { t, organizationId, admin } = await organizationWithAdmin();
+    const { t, organizationId, owner } = await organizationWithOwner();
     const rowId = await insertAccount(t, organizationId);
     let answerEarlier: (status: StripeAccountStatus) => void = () => undefined;
     gateway.retrieve.mockReturnValueOnce(new Promise((resolve) => (answerEarlier = resolve)));
@@ -491,12 +491,12 @@ describe('a check of the account with Stripe', () => {
 
     vi.setSystemTime(NOW + 1000);
     gateway.retrieve.mockRejectedValueOnce(new Error('timeout'));
-    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    await owner.mutation(api.stripeConnect.checkStatus, { organizationId });
     await runScheduled(t);
     answerEarlier(answer(true));
     await earlier;
 
-    expect(await admin.query(api.stripeConnect.status, { organizationId })).toMatchObject({
+    expect(await owner.query(api.stripeConnect.status, { organizationId })).toMatchObject({
       status: 'active',
       checking: false,
       checkFailed: true,
@@ -504,7 +504,7 @@ describe('a check of the account with Stripe', () => {
   });
 
   test('the end of an old request leaves a newer check and a stored result alone', async () => {
-    const { t, organizationId } = await organizationWithAdmin();
+    const { t, organizationId } = await organizationWithOwner();
     const connectedAccountId = await insertAccount(t, organizationId, {
       checkRequestedAt: NOW + 1000,
     });
@@ -523,7 +523,7 @@ describe('a check of the account with Stripe', () => {
 
   test('a failed check never logs what Stripe said', async () => {
     const gateway = mockGateway();
-    const { t, organizationId } = await organizationWithAdmin();
+    const { t, organizationId } = await organizationWithOwner();
     gateway.retrieve.mockRejectedValueOnce(new Error('Invalid API Key provided: marker'));
     await sync(t, await insertAccount(t, organizationId));
     expect(vi.mocked(console.error).mock.calls.flat().join(' ')).toMatch(/check failed.*Error$/);
@@ -533,9 +533,9 @@ describe('a check of the account with Stripe', () => {
 
 describe('stripeConnect.checkStatus', () => {
   test('schedules one check in 10 seconds, unless the last one failed', async () => {
-    const { t, organizationId, admin } = await organizationWithAdmin();
+    const { t, organizationId, owner } = await organizationWithOwner();
     const rowId = await insertAccount(t, organizationId);
-    const check = () => admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    const check = () => owner.mutation(api.stripeConnect.checkStatus, { organizationId });
 
     await check();
     vi.setSystemTime(NOW + 9_000);
@@ -552,11 +552,11 @@ describe('stripeConnect.checkStatus', () => {
   });
 
   test('schedules nothing with no row or a row with no account', async () => {
-    const { t, organizationId, admin } = await organizationWithAdmin();
-    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    const { t, organizationId, owner } = await organizationWithOwner();
+    await owner.mutation(api.stripeConnect.checkStatus, { organizationId });
     await insertAccount(t, organizationId, creatingRow);
     const before = await rows(t);
-    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    await owner.mutation(api.stripeConnect.checkStatus, { organizationId });
     expect(await scheduledCount(t)).toBe(0);
     expect(await rows(t)).toEqual(before);
   });
@@ -578,23 +578,23 @@ describe('on staging, with no key', () => {
     vi.unstubAllGlobals();
   });
 
-  test('an admin connects, comes back to the page, and the account can take payments', async () => {
-    const { t, organizationId, admin } = await organizationWithAdmin();
+  test('an owner connects, comes back to the page, and the account can take payments', async () => {
+    const { t, organizationId, owner } = await organizationWithOwner();
 
-    expect(await admin.action(api.stripeConnect.startOnboarding, { organizationId })).toEqual({
+    expect(await owner.action(api.stripeConnect.startOnboarding, { organizationId })).toEqual({
       url: `${STAGING_ORIGIN}/app/organizations/gulf-coast/payments?stripe=return`,
     });
-    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    await owner.mutation(api.stripeConnect.checkStatus, { organizationId });
     await runScheduled(t);
 
-    expect(await admin.query(api.stripeConnect.status, { organizationId })).toEqual({
+    expect(await owner.query(api.stripeConnect.status, { organizationId })).toEqual({
       connected: true,
       status: 'active',
       requirementsAreDue: false,
       checking: false,
       checkFailed: false,
     });
-    expect(await admin.query(api.payments.configured, {})).toEqual({
+    expect(await owner.query(api.payments.configured, {})).toEqual({
       configured: true,
       simulated: true,
     });
@@ -629,7 +629,7 @@ describe('on staging, with no key', () => {
   });
 
   test('a stored account that nothing created fails its check, whatever its row says', async () => {
-    const { t, organizationId } = await organizationWithAdmin();
+    const { t, organizationId } = await organizationWithOwner();
     const connectedAccountId = await insertAccount(t, organizationId, {
       stripeAccountId: 'acct_demo_unknown',
       status: 'active',
@@ -642,8 +642,8 @@ describe('on staging, with no key', () => {
 
 describe('account.updated', () => {
   test('on the Connect route checks the account of its organization once per event', async () => {
-    const { t, organizationId, admin } = await organizationWithAdmin();
-    await admin.action(api.stripeConnect.startOnboarding, { organizationId });
+    const { t, organizationId, owner } = await organizationWithOwner();
+    await owner.action(api.stripeConnect.startOnboarding, { organizationId });
     const account = `acct_fake_${organizationId}`;
     vi.setSystemTime(NOW + 1000);
 
@@ -666,7 +666,7 @@ describe('account.updated', () => {
   ] as const)(
     'on the $route route for the account $account is $outcome and changes nothing',
     async ({ route, account, outcome }) => {
-      const { t, organizationId } = await organizationWithAdmin();
+      const { t, organizationId } = await organizationWithOwner();
       await insertAccount(t, organizationId);
       const before = await rows(t);
 
@@ -680,8 +680,8 @@ describe('account.updated', () => {
 });
 
 describe('who may use them', () => {
-  test('a manager, another organization’s admin, and a signed-out caller are refused', async () => {
-    const { t, organizationId } = await organizationWithAdmin();
+  test('a manager, another organization’s owner, and a signed-out caller are refused', async () => {
+    const { t, organizationId } = await organizationWithOwner();
     await insertAccount(t, organizationId);
     const before = await rows(t);
     const callers = [

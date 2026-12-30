@@ -60,7 +60,7 @@ describe('requireOrgAdminOrForbidden', () => {
     const { t, organizationA, adminA } = await setup();
     const result = await t
       .withIdentity(identity('admin-a'))
-      .run((ctx) => requireOrgAdminOrForbidden(ctx, organizationA));
+      .run((ctx) => requireOrgAdminOrForbidden(ctx, organizationA, 'manageOrganization'));
     expect(result.user._id).toBe(adminA);
     expect(result.membership.role).toBe('admin');
   });
@@ -71,7 +71,7 @@ describe('requireOrgAdminOrForbidden', () => {
     for (const caller of callers) {
       const run = caller ? t.withIdentity(identity(caller)) : t;
       const error = await run
-        .run((ctx) => requireOrgAdminOrForbidden(ctx, organizationA))
+        .run((ctx) => requireOrgAdminOrForbidden(ctx, organizationA, 'manageOrganization'))
         .then(
           () => null,
           (e: unknown) => e,

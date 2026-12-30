@@ -359,7 +359,7 @@ describe.each(PARENTS)('while disconnected, in a free %s', (parent) => {
       await expectRefused(world, press, PAST_DUE);
       await sendBillEvent(world, platformBillId, 'paid');
 
-      await world.as(world.admin).action(api.stripeConnect.startOnboarding, {
+      await world.as(world.owner).action(api.stripeConnect.startOnboarding, {
         organizationId: world.a,
       });
       await expectRefused(world, press);
@@ -507,7 +507,7 @@ describe('connecting again', () => {
     (await world.calls())
       .filter(({ operation }) => operation === 'accounts.create')
       .map(({ idempotencyKey }) => idempotencyKey);
-  const press = ({ as, a, admin }: TournamentWorld, who: Person = admin) =>
+  const press = ({ as, a, owner }: TournamentWorld, who: Person = owner) =>
     as(who).action(api.stripeConnect.startOnboarding, { organizationId: a });
 
   test('makes one new account however many press, and old payments and bills keep theirs', async () => {
@@ -534,9 +534,9 @@ describe('connecting again', () => {
     expect((await creates(world)).at(-1)).toBe(`account-create:${world.a}:3`);
   });
 
-  test('counts for the admin who presses, and takes nothing off the count of the first one', async () => {
+  test('counts for the owner who presses, and takes nothing off the count of the first one', async () => {
     const world = await owingWorld();
-    const { t, a, admin, stranger } = world;
+    const { t, a, owner, stranger } = world;
     await t.run(async (ctx) => {
       const [first] = await ctx.db.query('connectedAccounts').collect();
       await ctx.db.patch('connectedAccounts', first._id, {
@@ -547,7 +547,7 @@ describe('connecting again', () => {
     await press(world);
     const countOf = async ({ userId }: Person) =>
       (await accounts({ t, a })).filter(({ createdByUserId }) => createdByUserId === userId).length;
-    expect([await countOf(stranger), await countOf(admin)]).toEqual([1, 1]);
+    expect([await countOf(stranger), await countOf(owner)]).toEqual([1, 1]);
   });
 
   test('is refused over a past-due bill, with nothing written', async () => {
@@ -557,13 +557,13 @@ describe('connecting again', () => {
     const before = await accounts(world);
     expect(await refusal(press(world))).toEqual({
       ...PAST_DUE,
-      organization: { name: 'Org A', slug: 'org-a' },
+      organization: { name: 'Org A', slug: 'org-a', mayPay: true },
     });
     expect(await accounts(world)).toEqual(before);
     expect(await creates(world)).toEqual([]);
   });
 
-  test('is for the organization’s own admins', async () => {
+  test('is for the organization’s own owners, and its status for its admins too', async () => {
     const world = await owingWorld();
     await disconnect(world);
     const args = { organizationId: world.a };
@@ -575,6 +575,8 @@ describe('connecting again', () => {
       );
       expect(await refusal(caller.query(api.stripeConnect.status, args))).toMatchObject(refused);
     }
+    expect(await refusal(press(world, world.admin))).toEqual({ code: 'FORBIDDEN' });
+    expect(await status(world)).toMatchObject({ disconnected: true });
     expect(await accounts(world)).toHaveLength(1);
   });
 
@@ -635,7 +637,7 @@ describe('billing.platformBills', () => {
     await add('https://invoice.example.test/first');
     await add('https://invoice.example.test/second');
     const context = await world
-      .as(world.admin)
+      .as(world.owner)
       .query(api.organizations.getAdminContext, { slug: 'org-a' });
     expect(context!.overdueBills).toMatchObject({
       ...{ count: 2, hostedInvoiceUrl: 'https://invoice.example.test/first' },

@@ -32,6 +32,7 @@ import {
   SHRUNK_COLUMN,
 } from './detail-row-classes';
 import { PINNED_CELL, PINNED_SKELETON_CELL } from './pinned-column-classes';
+import type { PaymentsViewer } from './payments-viewer';
 
 const SHORT_DAY = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -391,8 +392,7 @@ export class TrainingWaitlist {
   readonly trainingId = input.required<Id<'trainings'>>();
   readonly trainingName = input.required<string>();
   readonly retryHref = input.required<string>();
-  /** The Payments page; `null` for a viewer who is not an admin. */
-  readonly payBillHref = input.required<string | null>();
+  readonly paymentsViewer = input.required<PaymentsViewer>();
   /** The entries that wait, known before the list answers, so its skeleton takes the room of the rows. */
   readonly waitlistCount = input.required<number>();
 
@@ -428,7 +428,7 @@ export class TrainingWaitlist {
     refusalCodes: REFUSAL_CODES,
     resultAlert: this.resultAlert,
     headingSelector: 'h2',
-    payBillHref: this.payBillHref,
+    paymentsViewer: this.paymentsViewer,
   });
   protected readonly online = this.promotion.online;
   protected readonly promoting = this.promotion.promoting;

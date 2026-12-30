@@ -1,7 +1,7 @@
 import { ConvexError, v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
-import { mutation, query, type QueryCtx } from './_generated/server';
-import { requireOrgAdmin, requireUser } from './lib/access';
+import { internalMutation, mutation, query, type QueryCtx } from './_generated/server';
+import { membershipOf, requireOrgAdmin, requireUser } from './lib/access';
 import { assignablePrograms, programsOfType, programsOffered } from './lib/assignedPrograms';
 import { authEmailsOf } from './lib/authUsers';
 import { checkInviteAssignments } from './lib/inviteInput';
@@ -143,10 +143,10 @@ export const setRole = mutation({
       organizationId,
       staffActionFor(membership.role, args.role),
     );
-    // The caller stays an admin, so no role change leaves an organization without one.
+    // An owner who changes another's role stays one, so no role change leaves an organization without an owner.
     if (membership._id === callerMembership._id) refuseRoleChange('ownRole');
     if (membership.role !== args.fromRole) refuseRoleChange('roleChanged');
-    // With the role unchanged, only the assignments show that another admin saved since the page read them.
+    // With the role unchanged, only the assignments show that someone else saved since the page read them.
     if (args.fromAssignments) {
       const stored = await liveAssignmentIds(ctx, organizationId, membership);
       const read = await liveAssignmentIds(ctx, organizationId, args.fromAssignments);
@@ -157,7 +157,7 @@ export const setRole = mutation({
     const programIds = [...new Set(args.programIds)];
     if (isOrganizationWide(args.role)) {
       if (leagueIds.length > 0 || programIds.length > 0) {
-        throw new Error('An admin carries no leagues or programs');
+        throw new Error('An owner or admin carries no leagues or programs');
       }
     } else {
       if (leagueIds.length + programIds.length === 0) {
@@ -175,6 +175,18 @@ export const setRole = mutation({
     }
 
     await updateMembershipRole(ctx, membership, args.role, leagueIds, programIds);
+    return null;
+  },
+});
+
+/** For the platform's owner, from the Convex dashboard: names an owner for an organization that has none (`organization_without_owner` in the logs). */
+export const appointOwner = internalMutation({
+  args: { organizationId: v.id('organizations'), userId: v.id('users') },
+  returns: v.null(),
+  handler: async (ctx, { organizationId, userId }) => {
+    const membership = await membershipOf(ctx, userId, organizationId);
+    if (!membership) throw new Error('Only a member of the organization can become its owner');
+    await updateMembershipRole(ctx, membership, 'owner', [], []);
     return null;
   },
 });

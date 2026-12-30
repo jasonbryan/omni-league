@@ -32,7 +32,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organization: typeof a | null,
-      role: 'admin' | 'assigned',
+      role: 'owner' | 'admin' | 'assigned',
     ) => {
       const userId = await ctx.db.insert('users', {
         authUserId,
@@ -48,6 +48,7 @@ async function setup() {
         });
       }
     };
+    await member('owner-a', a, 'owner');
     await member('admin-a', a, 'admin');
     await member('organizer-a', a, 'assigned');
     await member('admin-b', b, 'admin');
@@ -65,14 +66,17 @@ async function failure(call: Promise<unknown>): Promise<unknown> {
 }
 
 describe('organizations.getAdminContext', () => {
-  test('gives an admin the organization id, name, and slug', async () => {
-    const { t, organizationId } = await setup();
-    await expect(
-      t.withIdentity(identity('admin-a')).query(api.organizations.getAdminContext, {
-        slug: 'org-a',
-      }),
-    ).resolves.toEqual({ organizationId, name: 'Org A', slug: 'org-a' });
-  });
+  test.each(['owner', 'admin'])(
+    'gives an %s the organization id, name, and slug, and their own role',
+    async (role) => {
+      const { t, organizationId } = await setup();
+      await expect(
+        t.withIdentity(identity(`${role}-a`)).query(api.organizations.getAdminContext, {
+          slug: 'org-a',
+        }),
+      ).resolves.toEqual({ organizationId, name: 'Org A', slug: 'org-a', role });
+    },
+  );
 
   test('throws FORBIDDEN for a manager, an admin of another organization, a non-member, an identity with no users row, and the unauthenticated', async () => {
     const { t } = await setup();

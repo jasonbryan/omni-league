@@ -106,7 +106,7 @@ export async function assertFreeRegistrationBillable(
   await assertFeeBillable(ctx, program.organizationId, freeRegistrationFeeCents(program));
 }
 
-/** Tells an admin what lifts the cap that refuses `act`. Everyone else gets the code only. */
+/** Tells someone who may open the Payments page what lifts the cap that refuses `act`. Everyone else gets the code only. */
 export async function withFeeLimit<T>(
   ctx: Ctx,
   membership: Doc<'memberships'> | null,

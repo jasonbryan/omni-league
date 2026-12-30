@@ -14,7 +14,6 @@ import {
   type QueryCtx,
 } from './_generated/server';
 import {
-  hasOrgAdminRole,
   membershipOf,
   organizesTeam,
   requireCaptainOrForbidden,
@@ -66,6 +65,7 @@ import {
   type CheckoutResult,
   type PaymentPayer,
 } from './lib/paymentWrites';
+import { mayInOrganization } from './lib/permissions';
 import { playerCharge, pricedPlayers } from './lib/playerCharge';
 import type { Priced } from './lib/priced';
 import {
@@ -581,15 +581,20 @@ export const offlineQuote = query({
   args: offlineTargetArgs,
   returns: offlineQuoteValidator,
   handler: async (ctx, args): Promise<OfflineQuote> => {
-    const { target } = await requireOfflineTarget(ctx, args);
+    const { user, target } = await requireOfflineTarget(ctx, args);
     const organizationId = organizationOf(target);
-    const viewerIsOrgAdmin = await hasOrgAdminRole(ctx, organizationId, 'viewPayments');
+    const role = (await membershipOf(ctx, user._id, organizationId))?.role;
+    const viewer = {
+      viewsPayments: mayInOrganization(role, 'viewPayments'),
+      mayConnect: mayInOrganization(role, 'connectStripe'),
+      mayPay: mayInOrganization(role, 'payPlatformBill'),
+    };
     const quote = await quoteOffline(ctx, target);
-    if (!viewerIsOrgAdmin || quote.refusal?.code !== 'billed_fee_cap') {
-      return { ...quote, viewerIsOrgAdmin };
+    if (!viewer.viewsPayments || quote.refusal?.code !== 'billed_fee_cap') {
+      return { ...quote, viewer };
     }
     const refusal = { ...quote.refusal, feeLimit: await feeLimitOf(ctx, organizationId) };
-    return { ...quote, refusal, viewerIsOrgAdmin };
+    return { ...quote, refusal, viewer };
   },
 });
 

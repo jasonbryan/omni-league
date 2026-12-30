@@ -30,7 +30,7 @@ const identity = (authUserId: string) => ({
   sessionId: 's1',
 });
 
-type Role = 'admin' | 'assigned';
+type Role = 'owner' | 'admin' | 'assigned';
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -127,13 +127,13 @@ async function setup() {
       winter: await insertTournamentProgram(ctx, organizationA, 'Winter Classic', 'winter-classic'),
       tournamentB: await insertTournamentProgram(ctx, organizationB, 'B Open', 'b-open'),
       coedProgram: (await ctx.db.get('leagues', coed))!.programId,
-      adminA: await person('admin-a', { organizationId: organizationA, role: 'admin' }),
+      ownerA: await person('owner-a', { organizationId: organizationA, role: 'owner' }),
       organizerA: await person('organizer-a', {
         organizationId: organizationA,
         role: 'assigned',
         leagueIds: [coed],
       }),
-      adminB: await person('admin-b', { organizationId: organizationB, role: 'admin' }),
+      ownerB: await person('owner-b', { organizationId: organizationB, role: 'owner' }),
       stranger: await person('stranger', null),
     };
   });
@@ -141,9 +141,9 @@ async function setup() {
   return {
     t,
     ...ids,
-    asAdminA: as(ids.adminA),
+    asOwnerA: as(ids.ownerA),
     asOrganizerA: as(ids.organizerA),
-    asAdminB: as(ids.adminB),
+    asOwnerB: as(ids.ownerB),
     asStranger: as(ids.stranger),
   };
 }
@@ -212,7 +212,7 @@ const invite = (
   leagueIds: Id<'leagues'>[] = [],
   programIds?: Id<'programs'>[],
 ) =>
-  s.asAdminA.action(api.invites.create, {
+  s.asOwnerA.action(api.invites.create, {
     organizationId: s.organizationA,
     email,
     role,
@@ -380,7 +380,7 @@ describe('invites.create', () => {
       await expect(s.t.action(api.invites.create, args)).rejects.toThrow(/Sign in required/);
       await expect(s.asOrganizerA.action(api.invites.create, args)).rejects.toThrow(/Not allowed/);
       await expect(s.asStranger.action(api.invites.create, args)).rejects.toThrow(/Not allowed/);
-      await expect(s.asAdminB.action(api.invites.create, args)).rejects.toThrow(/Not allowed/);
+      await expect(s.asOwnerB.action(api.invites.create, args)).rejects.toThrow(/Not allowed/);
       expect(await allInvites(s)).toEqual([]);
     });
   });
@@ -412,7 +412,7 @@ describe('invites.create', () => {
 
   test('invites a member of another organization, and an account with no membership', async () => {
     const s = await setup();
-    await invite(s, 'admin-b@example.test');
+    await invite(s, 'owner-b@example.test');
     await invite(s, 'stranger@example.test');
     expect(await allInvites(s)).toHaveLength(2);
   });
@@ -429,7 +429,7 @@ describe('invites.create', () => {
     });
     expect(await allInvites(s)).toHaveLength(1);
 
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId: first.inviteId });
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId: first.inviteId });
     const second = await invite(s, 'dana@example.com');
     expect(second.inviteId).not.toBe(first.inviteId);
     expect(await allInvites(s)).toHaveLength(2);
@@ -438,7 +438,7 @@ describe('invites.create', () => {
   test('another organization may invite the same address', async () => {
     const s = await setup();
     await invite(s, 'dana@example.com');
-    await s.asAdminB.action(api.invites.create, {
+    await s.asOwnerB.action(api.invites.create, {
       organizationId: s.organizationB,
       email: 'dana@example.com',
       role: 'admin',
@@ -454,7 +454,7 @@ describe('invites.create', () => {
     await expect(invite(s, 'dana@example.com')).rejects.toMatchObject({
       data: { code: 'alreadyInvited' },
     });
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId: first.inviteId });
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId: first.inviteId });
     await expect(invite(s, 'dana@example.com')).resolves.toMatchObject({
       expiresAt: NOW + INVITE_LIFETIME_MS + 1 + INVITE_LIFETIME_MS,
     });
@@ -471,7 +471,7 @@ describe('invites.create', () => {
     await expect(s.t.action(api.invites.create, args)).rejects.toThrow(/Sign in required/);
     await expect(s.asOrganizerA.action(api.invites.create, args)).rejects.toThrow(/Not allowed/);
     await expect(s.asStranger.action(api.invites.create, args)).rejects.toThrow(/Not allowed/);
-    await expect(s.asAdminB.action(api.invites.create, args)).rejects.toThrow(/Not allowed/);
+    await expect(s.asOwnerB.action(api.invites.create, args)).rejects.toThrow(/Not allowed/);
     expect(await allInvites(s)).toEqual([]);
   });
 
@@ -485,11 +485,11 @@ describe('invites.revoke', () => {
     const s = await setup();
     const { inviteId } = await invite(s, 'dana@example.com');
     expect(
-      await s.asAdminA.query(api.invites.listPending, { organizationId: s.organizationA }),
+      await s.asOwnerA.query(api.invites.listPending, { organizationId: s.organizationA }),
     ).toHaveLength(1);
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId });
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId });
     expect(
-      await s.asAdminA.query(api.invites.listPending, { organizationId: s.organizationA }),
+      await s.asOwnerA.query(api.invites.listPending, { organizationId: s.organizationA }),
     ).toEqual([]);
     expect((await allInvites(s))[0].status).toBe('revoked');
   });
@@ -497,14 +497,14 @@ describe('invites.revoke', () => {
   test('refuses an invite that is revoked or accepted already', async () => {
     const s = await setup();
     const { inviteId } = await invite(s, 'dana@example.com');
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId });
-    await expect(s.asAdminA.mutation(api.invites.revoke, { inviteId })).rejects.toMatchObject({
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId });
+    await expect(s.asOwnerA.mutation(api.invites.revoke, { inviteId })).rejects.toMatchObject({
       data: { code: 'notPending', message: INVITE_MESSAGES.revokeNotPending },
     });
     const accepted = await invite(s, 'erin@example.com');
     await s.t.run((ctx) => ctx.db.patch('invites', accepted.inviteId, { status: 'accepted' }));
     await expect(
-      s.asAdminA.mutation(api.invites.revoke, { inviteId: accepted.inviteId }),
+      s.asOwnerA.mutation(api.invites.revoke, { inviteId: accepted.inviteId }),
     ).rejects.toMatchObject({ data: { code: 'notPending' } });
   });
 
@@ -512,14 +512,14 @@ describe('invites.revoke', () => {
     const s = await setup();
     const { inviteId } = await invite(s, 'dana@example.com');
     vi.setSystemTime(NOW + INVITE_LIFETIME_MS + 1);
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId });
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId });
     expect((await allInvites(s))[0].status).toBe('revoked');
   });
 
   test('takes the organization from the stored invite, not from the caller', async () => {
     const s = await setup();
     const { inviteId } = await invite(s, 'dana@example.com');
-    await expect(s.asAdminB.mutation(api.invites.revoke, { inviteId })).rejects.toThrow(
+    await expect(s.asOwnerB.mutation(api.invites.revoke, { inviteId })).rejects.toThrow(
       /Not allowed/,
     );
     expect((await allInvites(s))[0].status).toBe('pending');
@@ -549,12 +549,12 @@ async function revokedInvite(
   programIds?: Id<'programs'>[],
 ) {
   const created = await invite(s, email, role, leagueIds, programIds);
-  await s.asAdminA.mutation(api.invites.revoke, { inviteId: created.inviteId });
+  await s.asOwnerA.mutation(api.invites.revoke, { inviteId: created.inviteId });
   return created;
 }
 
 const restore = (s: Setup, inviteId: Id<'invites'>) =>
-  s.asAdminA.mutation(api.invites.restore, { inviteId });
+  s.asOwnerA.mutation(api.invites.restore, { inviteId });
 
 const storedInvite = async (s: Setup, inviteId: Id<'invites'>) =>
   (await allInvites(s)).find((row) => row._id === inviteId);
@@ -593,7 +593,7 @@ describe('invites.restore', () => {
     expect(after.tokenHash).toBe(await hashInviteToken(token));
     expect(after.revokedAt).toBeUndefined();
     expect(await s.t.query(api.invites.getByToken, { token })).toMatchObject({ status: 'valid' });
-    const rows = await s.asAdminA.query(api.invites.listPending, {
+    const rows = await s.asOwnerA.query(api.invites.listPending, {
       organizationId: s.organizationA,
     });
     expect(rows.map((row) => row.inviteId)).toEqual([inviteId]);
@@ -633,7 +633,7 @@ describe('invites.restore', () => {
     const s = await setup();
     const { inviteId } = await invite(s, 'dana@example.com');
     vi.setSystemTime(NOW + INVITE_LIFETIME_MS - 1000);
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId });
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId });
     vi.setSystemTime(NOW + INVITE_LIFETIME_MS + 1000);
     const before = await allInvites(s);
     await expect(restore(s, inviteId)).rejects.toMatchObject({
@@ -759,7 +759,7 @@ describe('invites.restore', () => {
     const { inviteId } = await revokedInvite(s, 'dana@example.com');
     await restore(s, inviteId);
     vi.setSystemTime(NOW + 3 * INVITE_RESTORE_WINDOW_MS);
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId });
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId });
     expect((await allInvites(s))[0].revokedAt).toBe(NOW + 3 * INVITE_RESTORE_WINDOW_MS);
     await restore(s, inviteId);
     expect((await allInvites(s))[0].status).toBe('pending');
@@ -772,7 +772,7 @@ describe('invites.restore', () => {
     await expect(s.t.mutation(api.invites.restore, args)).rejects.toThrow(/Sign in required/);
     await expect(s.asOrganizerA.mutation(api.invites.restore, args)).rejects.toThrow(/Not allowed/);
     await expect(s.asStranger.mutation(api.invites.restore, args)).rejects.toThrow(/Not allowed/);
-    await expect(s.asAdminB.mutation(api.invites.restore, args)).rejects.toThrow(/Not allowed/);
+    await expect(s.asOwnerB.mutation(api.invites.restore, args)).rejects.toThrow(/Not allowed/);
     const gone = await revokedInvite(s, 'erin@example.com');
     await s.t.run((ctx) => ctx.db.delete('invites', gone.inviteId));
     await expect(restore(s, gone.inviteId)).rejects.toThrow(/Not allowed/);
@@ -840,7 +840,7 @@ describe('invites.restore: edge cases', () => {
     await expect(restore(s, inviteId)).rejects.toMatchObject({ data: { code: 'notRevoked' } });
     const secondRevokeAt = NOW + 5 * 60 * 1000;
     vi.setSystemTime(secondRevokeAt);
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId });
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId });
     await invite(s, 'dana@example.com');
     const before = await allInvites(s);
     await expect(restore(s, inviteId)).rejects.toMatchObject({ data: { code: 'alreadyInvited' } });
@@ -855,7 +855,7 @@ describe('invites.restore: edge cases', () => {
     await s.t.run((ctx) => ctx.db.delete('invites', gone.inviteId));
     const failure = async (id: Id<'invites'>): Promise<{ message: string; data?: unknown }> => {
       try {
-        await s.asAdminB.mutation(api.invites.restore, { inviteId: id });
+        await s.asOwnerB.mutation(api.invites.restore, { inviteId: id });
       } catch (error) {
         return error as { message: string; data?: unknown };
       }
@@ -898,15 +898,15 @@ describe('invites.listPending', () => {
     const first = await invite(s, 'dana@example.com', 'assigned', [s.sand, s.coed]);
     const second = await invite(s, 'boss@example.com', 'admin');
     const revoked = await invite(s, 'gone@example.com');
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId: revoked.inviteId });
-    await s.asAdminB.action(api.invites.create, {
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId: revoked.inviteId });
+    await s.asOwnerB.action(api.invites.create, {
       organizationId: s.organizationB,
       email: 'b-only@example.com',
       role: 'admin',
       leagueIds: [],
     });
 
-    const rows = await s.asAdminA.query(api.invites.listPending, {
+    const rows = await s.asOwnerA.query(api.invites.listPending, {
       organizationId: s.organizationA,
     });
     expect(rows).toEqual([
@@ -935,7 +935,7 @@ describe('invites.listPending', () => {
     const both = await invite(s, 'dana@example.com', 'assigned', [s.coed], [s.gulf, s.winter]);
     const only = await invite(s, 'eli@example.com', 'assigned', [], [s.winter]);
     const none = await invite(s, 'fran@example.com', 'assigned', [s.coed]);
-    const rows = await s.asAdminA.query(api.invites.listPending, {
+    const rows = await s.asOwnerA.query(api.invites.listPending, {
       organizationId: s.organizationA,
     });
     const row = (inviteId: Id<'invites'>) => rows.find((r) => r.inviteId === inviteId)!;
@@ -960,7 +960,7 @@ describe('invites.listPending', () => {
         programIds: [...row.programIds!, s.tournamentB, s.coedProgram],
       });
     });
-    const [row] = await s.asAdminA.query(api.invites.listPending, {
+    const [row] = await s.asOwnerA.query(api.invites.listPending, {
       organizationId: s.organizationA,
     });
     expect(row.tournamentNames).toEqual(['Gulf Coast Beach Open']);
@@ -970,7 +970,7 @@ describe('invites.listPending', () => {
     const s = await setup();
     await invite(s, 'dana@example.com');
     vi.setSystemTime(NOW + INVITE_LIFETIME_MS + 1);
-    const rows = await s.asAdminA.query(api.invites.listPending, {
+    const rows = await s.asOwnerA.query(api.invites.listPending, {
       organizationId: s.organizationA,
     });
     expect(rows).toHaveLength(1);
@@ -986,14 +986,14 @@ describe('invites.listPending', () => {
       /Not allowed/,
     );
     await expect(s.asStranger.query(api.invites.listPending, args)).rejects.toThrow(/Not allowed/);
-    await expect(s.asAdminB.query(api.invites.listPending, args)).rejects.toThrow(/Not allowed/);
+    await expect(s.asOwnerB.query(api.invites.listPending, args)).rejects.toThrow(/Not allowed/);
   });
 });
 
 describe('memberships.listForOrganization', () => {
   test('lists the organization’s members with name, email, role, and league names and ids', async () => {
     const s = await setup();
-    const rows = await s.asAdminA.query(api.memberships.listForOrganization, {
+    const rows = await s.asOwnerA.query(api.memberships.listForOrganization, {
       organizationId: s.organizationA,
     });
     const membershipOf = (userId: Id<'users'>) =>
@@ -1008,14 +1008,6 @@ describe('memberships.listForOrganization', () => {
       });
     expect(rows).toEqual([
       {
-        membershipId: await membershipOf(s.adminA.userId),
-        name: 'admin-a',
-        email: 'admin-a@example.test',
-        role: 'admin',
-        leagueNames: [],
-        isYou: true,
-      },
-      {
         membershipId: await membershipOf(s.organizerA.userId),
         name: 'organizer-a',
         email: 'organizer-a@example.test',
@@ -1023,6 +1015,14 @@ describe('memberships.listForOrganization', () => {
         leagueNames: ['Coed 7v7'],
         leagueIds: [s.coed],
         isYou: false,
+      },
+      {
+        membershipId: await membershipOf(s.ownerA.userId),
+        name: 'owner-a',
+        email: 'owner-a@example.test',
+        role: 'owner',
+        leagueNames: [],
+        isYou: true,
       },
     ]);
   });
@@ -1038,13 +1038,13 @@ describe('memberships.listForOrganization', () => {
         programIds: [s.winter, s.gulf, s.tournamentB],
       });
     });
-    const rows = await s.asAdminA.query(api.memberships.listForOrganization, {
+    const rows = await s.asOwnerA.query(api.memberships.listForOrganization, {
       organizationId: s.organizationA,
     });
     const organizer = rows.find((row) => row.name === 'organizer-a')!;
     expect(organizer.tournamentNames).toEqual(['Winter Classic', 'Gulf Coast Beach Open']);
     expect(organizer.leagueNames).toEqual(['Coed 7v7']);
-    expect('tournamentNames' in rows.find((row) => row.name === 'admin-a')!).toBe(false);
+    expect('tournamentNames' in rows.find((row) => row.name === 'owner-a')!).toBe(false);
   });
 
   test('gives a member whose auth user is deleted an empty email, and the others their own', async () => {
@@ -1094,24 +1094,24 @@ describe('memberships.listForOrganization', () => {
     await s.t.run(async (ctx) => {
       for (const name of extra) await addStaff(ctx, s.organizationA, name, 'assigned');
     });
-    const rows = await s.asAdminA.query(api.memberships.listForOrganization, {
+    const rows = await s.asOwnerA.query(api.memberships.listForOrganization, {
       organizationId: s.organizationA,
     });
-    const expected = ['admin-a', ...extra.slice(0, 198), 'organizer-a'];
+    const expected = [...extra.slice(0, 198), 'organizer-a', 'owner-a'];
     expect(rows.map((row) => row.name)).toEqual(expected);
     expect(rows.map((row) => row.email)).toEqual(expected.map((name) => `${name}@example.test`));
   });
 
   test('carries the membership id, which stays distinct for members with no auth user', async () => {
     const s = await setup();
-    for (const who of [s.adminA, s.organizerA]) {
+    for (const who of [s.ownerA, s.organizerA]) {
       await s.t.run((ctx) =>
         ctx.runMutation(components.betterAuth.adapter.deleteOne, {
           input: { model: 'user', where: [{ field: '_id', value: who.authUserId }] },
         } as never),
       );
     }
-    const rows = await s.asAdminA.query(api.memberships.listForOrganization, {
+    const rows = await s.asOwnerA.query(api.memberships.listForOrganization, {
       organizationId: s.organizationA,
     });
     expect(rows.map((row) => row.email)).toEqual(['', '']);
@@ -1127,10 +1127,10 @@ describe('memberships.listForOrganization', () => {
 
   test('never lists another organization’s members', async () => {
     const s = await setup();
-    const rows = await s.asAdminB.query(api.memberships.listForOrganization, {
+    const rows = await s.asOwnerB.query(api.memberships.listForOrganization, {
       organizationId: s.organizationB,
     });
-    expect(rows.map((row) => row.name)).toEqual(['admin-b']);
+    expect(rows.map((row) => row.name)).toEqual(['owner-b']);
   });
 
   test('refuses the unauthenticated, a manager, a non-member, and another organization’s admin', async () => {
@@ -1145,7 +1145,7 @@ describe('memberships.listForOrganization', () => {
     await expect(s.asStranger.query(api.memberships.listForOrganization, args)).rejects.toThrow(
       /Not allowed/,
     );
-    await expect(s.asAdminB.query(api.memberships.listForOrganization, args)).rejects.toThrow(
+    await expect(s.asOwnerB.query(api.memberships.listForOrganization, args)).rejects.toThrow(
       /Not allowed/,
     );
   });

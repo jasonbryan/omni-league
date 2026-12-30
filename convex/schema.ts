@@ -104,7 +104,10 @@ export default defineSchema({
     /** Programs of a type other than league that the organizer runs; absent means none. */
     programIds: v.optional(v.array(v.id('programs'))),
   })
+    // The capped staff list keeps the earliest members; sorted by role, it would cut owners first.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index('by_organizationId', ['organizationId'])
+    .index('by_organizationId_and_role', ['organizationId', 'role'])
     .index('by_userId_and_organizationId', ['userId', 'organizationId']),
 
   // Written only through `convex/lib/inviteWrites.ts`, which keeps the organization's `pendingInviteCount`; the one exception is `testing:resetSchemaBatch`, which empties every table, organizations included.

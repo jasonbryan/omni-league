@@ -25,6 +25,7 @@ import {
   ROLE_CHANGE_MESSAGES,
   type RoleChangeRefusal,
 } from '../../../../convex/lib/roleChange';
+import type { Role } from '../../../../convex/lib/roles';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { MainFocusRecord } from '../../core/replaced-focus';
@@ -46,10 +47,12 @@ import {
 } from './staff-assignment-picker';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
+import { ROLE_WITH_ARTICLE } from '../staff-roles';
 
 export interface OrganizerMember {
   membershipId: Id<'memberships'>;
   name: string;
+  role: Role;
   leagueIds?: Id<'leagues'>[] | undefined;
   programIds?: Id<'programs'>[] | undefined;
   leagueNames?: string[] | undefined;
@@ -315,10 +318,11 @@ export class StaffOrganizerForm {
     }),
   );
   protected readonly leaguesPath = computed(() => adminPath(this.organizationSlug(), 'leagues'));
+  private readonly currentRole = computed(() => ROLE_WITH_ARTICLE[this.member().role]);
   protected readonly offlineText = computed(() =>
     this.mode() === 'change'
       ? ASSIGNMENT_CHANGE_MESSAGES.offline(this.member().name)
-      : `${this.member().name} is still an admin. Try again when you're connected.`,
+      : `${this.member().name} is still ${this.currentRole()}. Try again when you're connected.`,
   );
   protected readonly alertTitle = computed(() =>
     this.mode() === 'change'
@@ -355,7 +359,7 @@ export class StaffOrganizerForm {
     if (alert.kind === 'failed')
       return `${name}'s role is unchanged. Reload the page and try again.`;
     return alert.reason === 'assignmentGone'
-      ? chosenAssignmentGone(name)
+      ? chosenAssignmentGone(name, this.currentRole())
       : ROLE_CHANGE_MESSAGES[alert.reason](name);
   }
 
@@ -386,7 +390,7 @@ export class StaffOrganizerForm {
     try {
       await this.setRole.run({
         membershipId: member.membershipId,
-        fromRole: 'admin',
+        fromRole: member.role,
         role: 'assigned',
         ...this.choice.ids(),
       });

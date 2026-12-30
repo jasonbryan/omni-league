@@ -9,34 +9,50 @@ export const pastDueRefusal = () =>
 export const disconnectedRefusal = () =>
   new ConvexError({ code: 'stripe_disconnected', message: 'secret' });
 
-/** The server gives the Payments page to an admin only. */
+/** The server gives the Payments page to owners and admins only. */
 export const notActiveRefusal = (paymentsPath: string | null) => stripeNotActive(paymentsPath);
 
 interface PauseAlert {
   title: string;
-  /** The Payments page an admin is linked to; `null` for a manager. */
+  /** The Payments page an owner or admin is linked to; `null` for a manager. */
   paymentsPath: string | null;
+  /** For an admin, who can read the page and not act there. */
+  asksOwner?: boolean;
 }
+
+/** Who reads a refusal over billing, and what each may do about it. */
+export const billReaders = (paymentsPath: string) => [
+  { role: 'owner', reader: 'an owner', paymentsPath, asksOwner: false },
+  { role: 'admin', reader: 'an admin', paymentsPath, asksOwner: true },
+  { role: 'assigned', reader: 'a manager', paymentsPath: null, asksOwner: true },
+];
+
+const GO_TO_PAYMENTS = 'Go to Payments';
 
 const alertThatSays =
   ({
     what,
-    admin,
-    organizer,
+    owner,
+    others,
     link = 'Payments page',
-  }: Record<'what' | 'admin' | 'organizer', string> & { link?: string }) =>
-  (alert: HTMLElement | null, { title, paymentsPath }: PauseAlert): void => {
-    expect(text(alert)).toBe(`${title} ${what} ${paymentsPath ? admin : organizer}`);
+  }: Record<'what' | 'owner' | 'others', string> & { link?: string }) =>
+  (
+    alert: HTMLElement | null,
+    { title, paymentsPath, asksOwner = paymentsPath === null }: PauseAlert,
+  ): void => {
+    const shownLink = asksOwner ? GO_TO_PAYMENTS : link;
+    const next = asksOwner ? [others, paymentsPath && GO_TO_PAYMENTS].filter(Boolean) : [owner];
+    expect(text(alert)).toBe([title, what, ...next].join(' '));
     expect(
       [...alert!.querySelectorAll('a')].map((link) => [text(link), link.getAttribute('href')]),
-    ).toEqual(paymentsPath ? [[link, paymentsPath]] : []);
+    ).toEqual(paymentsPath ? [[shownLink, paymentsPath]] : []);
     expect(document.activeElement).toBe(alert);
   };
 
 export const expectPastDueAlert = alertThatSays({
   what: "Your organization's platform bill is past due.",
-  admin: 'Pay it on the Payments page to continue.',
-  organizer: 'Ask an admin to pay it.',
+  owner: 'Pay it on the Payments page to continue.',
+  others: 'Ask an owner to pay it.',
 });
 
 /** What stops every new billed fee, and publishing. */
@@ -51,8 +67,8 @@ export const BILLING_PAUSES = [
     refusal: disconnectedRefusal,
     expectAlert: alertThatSays({
       what: "Your organization's Stripe account is disconnected.",
-      admin: 'Connect it on the Payments page to continue.',
-      organizer: 'Ask an admin to connect it.',
+      owner: 'Connect it on the Payments page to continue.',
+      others: 'Ask an owner to connect it.',
     }),
   },
 ];
@@ -60,7 +76,7 @@ export const BILLING_PAUSES = [
 /** What a publish says until the organization's Stripe account can take payments. */
 export const expectNotActiveAlert = alertThatSays({
   what: "Your organization's Stripe account must be able to take payments before you publish.",
-  admin: 'Go to Payments',
-  organizer: 'Ask an admin.',
-  link: 'Go to Payments',
+  owner: GO_TO_PAYMENTS,
+  others: 'Ask an owner.',
+  link: GO_TO_PAYMENTS,
 });

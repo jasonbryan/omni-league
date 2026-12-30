@@ -12,7 +12,12 @@ export const overLimit = (
   retryAt = RETRY_AT,
 ) => refusal({ code, limit: 3, windowDays: 30, retryAt });
 
-export const PAST_DUE = { name: 'Rockport Sand Volleyball', slug: 'rockport-sand-volleyball' };
+/** As its owner is told. */
+export const PAST_DUE = {
+  name: 'Rockport Sand Volleyball',
+  slug: 'rockport-sand-volleyball',
+  mayPay: true,
+};
 export const PAST_DUE_PAYMENTS = `/app/organizations/${PAST_DUE.slug}/payments`;
 
 export const pastDueOf = (organization = PAST_DUE) =>
@@ -21,7 +26,7 @@ export const pastDueOf = (organization = PAST_DUE) =>
 export const pastDueOfCreator = () => refusal({ code: 'platform_bill_past_due' });
 
 /** The longest name an organization can have, with nowhere to break it. */
-export const LONGEST_NAME = { name: 'W'.repeat(100), slug: 'w'.repeat(60) };
+export const LONGEST_NAME = { name: 'W'.repeat(100), slug: 'w'.repeat(60), mayPay: true };
 
 /** The alert's title, its description, and its link, each with its address. */
 export const linesOf = (alert: HTMLElement | null) =>

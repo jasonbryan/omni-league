@@ -54,7 +54,7 @@ const refusalValidator = v.object({
   teamPayment: v.optional(v.union(v.literal('open'), v.literal('processing'))),
   /** Set when the payment the mark waits for can't be confirmed, so it does not end by itself. */
   ...unconfirmedField,
-  /** Set with `billed_fee_cap` for an admin. */
+  /** Set with `billed_fee_cap` for a viewer who may open the Payments page. */
   feeLimit: v.optional(feeLimitValidator),
 });
 
@@ -67,8 +67,12 @@ export const offlineQuoteValidator = v.object({
   /** `null` when the mark is refused. */
   feeCents: v.union(v.null(), v.number()),
   refusal: v.union(v.null(), refusalValidator),
-  /** Whether the viewer may open the Payments page, where an account that can't be billed is set up. */
-  viewerIsOrgAdmin: v.boolean(),
+  /** Whether the viewer may open the Payments page, and what they may do there about a refusal. */
+  viewer: v.object({
+    viewsPayments: v.boolean(),
+    mayConnect: v.boolean(),
+    mayPay: v.boolean(),
+  }),
 });
 
 export type OfflineQuote = Infer<typeof offlineQuoteValidator>;
@@ -256,7 +260,7 @@ async function registrationSubject(
 export async function quoteOffline(
   ctx: Ctx,
   target: OfflineTarget,
-): Promise<Omit<OfflineQuote, 'viewerIsOrgAdmin'>> {
+): Promise<Omit<OfflineQuote, 'viewer'>> {
   const name = await nameOf(ctx, target);
   const assessed = await assessMark(ctx, target);
   if (assessed.refusal !== null) return { name, ...assessed, feeCents: null };

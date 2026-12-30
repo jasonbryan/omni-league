@@ -12,7 +12,7 @@ import {
   FEE_LIMIT_READERS,
   overFeeLimitRefusal,
 } from './testing/over-fee-limit';
-import { BILLING_PAUSES } from './testing/billing-pauses';
+import { BILLING_PAUSES, billReaders } from './testing/billing-pauses';
 import {
   CLASSES,
   GET_TRAINING,
@@ -589,22 +589,23 @@ describe('TrainingManagement waitlist', () => {
 
   describe('promoting while billing is paused', () => {
     describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
-      it.each([
-        { role: 'admin', reader: 'an admin', paymentsPath: PAYMENTS_URL },
-        { role: 'assigned', reader: 'a manager', paymentsPath: null },
-      ])('says what ends it to $reader, and keeps the row', async ({ role, paymentsPath }) => {
-        await open({ ...PUBLISHED_TRAINING, role, waitlistCount: 1 });
-        await answer([MAYA]);
-        promoteButton().click();
-        await o.flush();
-        promoteCalls()[0].reject(refusal());
-        await o.flush();
-        expectAlert(panel()!.querySelector('[role="alert"]'), {
-          title: 'Maya R. could not be given a place.',
-          paymentsPath,
-        });
-        expect(rows()).toHaveLength(1);
-      });
+      it.each(billReaders(PAYMENTS_URL))(
+        'says what ends it to $reader, and keeps the row',
+        async ({ role, paymentsPath, asksOwner }) => {
+          await open({ ...PUBLISHED_TRAINING, role, waitlistCount: 1 });
+          await answer([MAYA]);
+          promoteButton().click();
+          await o.flush();
+          promoteCalls()[0].reject(refusal());
+          await o.flush();
+          expectAlert(panel()!.querySelector('[role="alert"]'), {
+            title: 'Maya R. could not be given a place.',
+            paymentsPath,
+            asksOwner,
+          });
+          expect(rows()).toHaveLength(1);
+        },
+      );
     });
   });
 

@@ -1,5 +1,6 @@
 import { ConvexError } from 'convex/values';
-import { disconnectedRefusal, pastDueRefusal } from './testing/billing-pauses';
+import { disconnectedRefusal, notActiveRefusal, pastDueRefusal } from './testing/billing-pauses';
+import { paymentsViewer } from './payments-viewer';
 import {
   billingPauseText,
   billMonthText,
@@ -9,6 +10,11 @@ import {
   pausedUntilPaidText,
   stripeNotActiveText,
 } from './platform-bill-text';
+
+const PAYMENTS = '/app/organizations/gulf-coast-sport-social/payments';
+const OWNER = paymentsViewer('owner', 'gulf-coast-sport-social');
+const ADMIN = paymentsViewer('admin', 'gulf-coast-sport-social');
+const MANAGER = paymentsViewer('assigned', 'gulf-coast-sport-social');
 
 describe('billMonthText', () => {
   it.each([
@@ -57,8 +63,11 @@ describe('pausedUntilPaidText', () => {
     { count: 1, them: 'it' },
     { count: 2, them: 'them' },
   ])('says what paying $count starts again', ({ count, them }) => {
-    expect(pausedUntilPaidText(count)).toBe(
+    expect(pausedUntilPaidText(count, true)).toBe(
       `Pay ${them} to publish seasons and tournaments, and to add people where joining is free.`,
+    );
+    expect(pausedUntilPaidText(count, false)).toBe(
+      `Ask an owner to pay ${them}. Until then, nobody can publish seasons and tournaments, or add people where joining is free.`,
     );
   });
 });
@@ -68,25 +77,26 @@ describe('billingPauseText', () => {
     {
       refusal: pastDueRefusal(),
       what: "Your organization's platform bill is past due.",
-      ask: 'Ask an admin to pay it.',
+      ask: 'Ask an owner to pay it.',
       link: 'payBillHref',
     },
     {
       refusal: disconnectedRefusal(),
       what: "Your organization's Stripe account is disconnected.",
-      ask: 'Ask an admin to connect it.',
+      ask: 'Ask an owner to connect it.',
       link: 'connectHref',
     },
   ])(
-    '$refusal.data.code: links an admin to the Payments page, and sends anyone else to an admin',
+    '$refusal.data.code: an owner acts on the Payments page, an admin gets the link and asks an owner, a manager only asks',
     ({ refusal, what, ask, link }) => {
-      expect(billingPauseText(refusal, '/payments')).toEqual({
-        description: what,
-        [link]: '/payments',
-      });
-      expect(billingPauseText(refusal, null)).toEqual({
+      expect(billingPauseText(refusal, OWNER)).toEqual({ description: what, [link]: PAYMENTS });
+      expect(billingPauseText(refusal, ADMIN)).toEqual({
         description: `${what} ${ask}`,
-        [link]: null,
+        paymentsHref: PAYMENTS,
+      });
+      expect(billingPauseText(refusal, MANAGER)).toEqual({
+        description: `${what} ${ask}`,
+        paymentsHref: null,
       });
     },
   );
@@ -94,15 +104,32 @@ describe('billingPauseText', () => {
   it.each([new Error('Server Error'), new ConvexError({ code: 'billed_fee_cap' })])(
     'says nothing for %s',
     (failure) => {
-      expect(billingPauseText(failure, '/payments')).toBeNull();
+      expect(billingPauseText(failure, OWNER)).toBeNull();
     },
   );
 });
 
 describe('stripeNotActiveText', () => {
+  it('keeps the link for an admin, and sends everyone but an owner to an owner', () => {
+    const description =
+      "Your organization's Stripe account must be able to take payments before you publish.";
+    expect(stripeNotActiveText(notActiveRefusal(PAYMENTS), OWNER)).toEqual({
+      description,
+      paymentsHref: PAYMENTS,
+    });
+    expect(stripeNotActiveText(notActiveRefusal(PAYMENTS), ADMIN)).toEqual({
+      description: `${description} Ask an owner.`,
+      paymentsHref: PAYMENTS,
+    });
+    expect(stripeNotActiveText(notActiveRefusal(null), MANAGER)).toEqual({
+      description: `${description} Ask an owner.`,
+      paymentsHref: null,
+    });
+  });
+
   it('says nothing for another refusal, which has words of its own', () => {
     for (const failure of [new Error('Server Error'), pastDueRefusal(), disconnectedRefusal()]) {
-      expect(stripeNotActiveText(failure)).toBeNull();
+      expect(stripeNotActiveText(failure, OWNER)).toBeNull();
     }
   });
 });

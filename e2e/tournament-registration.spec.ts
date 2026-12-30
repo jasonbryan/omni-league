@@ -177,7 +177,7 @@ test('a captain registers a team for a tournament with a team price and pays it 
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: admin.email,
-    role: 'admin',
+    role: 'owner',
   });
   const stripeCalls = async () =>
     (await convexRun('testing:readOrganizationStripeCalls', {

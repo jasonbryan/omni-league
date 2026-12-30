@@ -48,7 +48,6 @@ import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
 import { AdminAlert } from './admin-alert';
-import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { CampAddSessionLanding } from './camp-add-session-landing';
 import { CampContext, type CampSessionRow } from './camp-context';
@@ -68,7 +67,7 @@ import { RegistrantMarks } from './registrant-marks';
 import { SavedNotice, type SavedChange } from './saved-notice';
 import { SessionPriceEditor, type SessionPriceSave } from './session-price-editor';
 import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
-import { mayInOrganization } from '../../../../convex/lib/permissions';
+import { paymentsViewer } from './payments-viewer';
 
 const DELETE_FAILED = 'Check your connection and try again.';
 const RESTORE_FAILED = 'could not be restored. Try again.';
@@ -118,6 +117,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
       [publishClosed]="context.publishClosed()"
       [unready]="noSessions()"
       unreadyHint="Add a session first."
+      [paymentsViewer]="paymentsViewer()"
       [publishProgram]="publishProgram()"
     >
       <ng-template #sections>
@@ -315,7 +315,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                               [freePlaces]="row.places - row.registeredCount"
                               [waitlistCount]="row.waitlistCount"
                               [retryHref]="retryHref()"
-                              [payBillHref]="payBillHref()"
+                              [paymentsViewer]="paymentsViewer()"
                             />
                           </div>
                         }
@@ -501,10 +501,8 @@ export class CampManagement {
   protected readonly retryHref = computed(() =>
     campPath(this.context.orgSlug(), this.context.campSlug()),
   );
-  protected readonly payBillHref = computed(() =>
-    mayInOrganization(this.camp()?.role, 'viewPayments')
-      ? adminPath(this.context.orgSlug(), 'payments')
-      : null,
+  protected readonly paymentsViewer = computed(() =>
+    paymentsViewer(this.camp()?.role, this.context.orgSlug()),
   );
 
   private readonly openSessions = openRows<CampSessionRow>({

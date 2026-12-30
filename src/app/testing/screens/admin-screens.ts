@@ -64,7 +64,7 @@ const ADMIN = {
   'users:me': { name: 'Maya Okafor', email: 'maya.okafor@example.com', emailVerified: true },
   'programs:publishableTypes': ALL_PROGRAM_TYPES,
   'organizations:getAdminContext': COASTAL,
-  'organizations:listMine': [{ ...COASTAL, role: 'admin', leagues: [] }],
+  'organizations:listMine': [{ ...COASTAL, leagues: [] }],
   'leagues:publishedCount': 1,
   'leagues:draftCount': 1,
   'locations:listForAdmin': COASTAL_LOCATIONS,
@@ -105,7 +105,7 @@ const OVERVIEW = {
 const TOURNAMENT = {
   tournamentId: 'tn_winter',
   organizationId: COASTAL.organizationId,
-  role: 'admin',
+  role: 'owner',
   status: 'draft',
   organization: { name: COASTAL.name, slug: COASTAL.slug },
   name: 'Winter Doubles Classic',
@@ -188,7 +188,7 @@ const TOURNAMENT_ANSWERS = {
     priceCents: 8000,
     feeCents: 400,
     refusal: null,
-    viewerIsOrgAdmin: true,
+    viewer: { viewsPayments: true, mayConnect: true, mayPay: true },
   },
   'tournamentGames:getSetup': {
     seeds: TEAMS.map(({ teamId, name, rosterCount }) => ({ teamId, name, rosterCount })),
@@ -234,7 +234,7 @@ const offlineQuoteOf = (name: string, priceCents: number, feeCents: number) => (
   'payments:offlineQuote': {
     ...{ name, priceCents, feeCents },
     refusal: null,
-    viewerIsOrgAdmin: true,
+    viewer: { viewsPayments: true, mayConnect: true, mayPay: true },
   },
 });
 
@@ -318,6 +318,120 @@ const LEAGUE_ANSWERS = {
   'customLevels:listForSport': [],
 };
 
+const PAYMENTS = {
+  ...ADMIN,
+  'payments:configured': { configured: true, simulated: false },
+  'stripeConnect:status': {
+    connected: true,
+    status: 'restricted',
+    requirementsAreDue: true,
+    checking: false,
+    checkFailed: true,
+  },
+  'payments:openDisputes': {
+    disputes: [
+      {
+        paymentId: 'pay_team',
+        name: 'Net Results',
+        details: ['Coed 4s', 'Winter 2027', 'Team price'],
+        amountCents: 24_000,
+        needsResponse: true,
+        respondBy: Date.parse('2099-01-11T18:00:00Z'),
+      },
+      {
+        paymentId: 'pay_camp',
+        name: 'Junior Beach Volleyball Camp',
+        details: ['Registration: Maya T.'],
+        amountCents: 9_500,
+        needsResponse: false,
+      },
+    ],
+    capped: false,
+  },
+  'billing:nextBill': {
+    groups: [
+      {
+        leagueName: 'Coed 7v7 Rec',
+        seasonName: 'Spring 2027',
+        reason: 'free_season',
+        count: 3,
+        amountCents: 600,
+      },
+    ],
+    totalCents: 600,
+    more: false,
+    firstBillLimit: { capCents: 10_000, owedCents: 3_450 },
+  },
+  'billing:platformBills': [
+    {
+      period: '2026-12',
+      amountCents: 2_850,
+      status: 'open',
+      dueAt: Date.parse('2027-01-15T18:00:00Z'),
+      hostedInvoiceUrl: 'https://invoice.example.test/in_december',
+    },
+    {
+      period: '2026-11',
+      amountCents: 1_200,
+      status: 'void',
+      dueAt: null,
+      hostedInvoiceUrl: null,
+    },
+  ],
+};
+
+const STAFF = {
+  ...ADMIN,
+  'invites:pendingCount': 1,
+  'invites:listPending': [
+    {
+      inviteId: 'inv_dana',
+      email: 'dana.whitlock@example.com',
+      role: 'assigned',
+      leagueNames: ['Coed 7v7 Rec'],
+      expiresAt: NOW + 12 * DAY,
+    },
+  ],
+  'memberships:listForOrganization': [
+    {
+      membershipId: 'mem_2',
+      name: 'Maya Okafor',
+      email: 'maya.okafor@example.com',
+      role: 'owner',
+      leagueNames: [],
+      isYou: true,
+    },
+    {
+      membershipId: 'mem_4',
+      name: 'Luis Herrera',
+      email: 'luis.herrera@example.com',
+      role: 'admin',
+      leagueNames: [],
+      isYou: false,
+    },
+    {
+      membershipId: 'mem_3',
+      name: 'Priya Natarajan',
+      email: 'priya.natarajan@example.com',
+      role: 'assigned',
+      leagueNames: ['Sunday Reverse Coed 4s'],
+      isYou: false,
+    },
+  ],
+  'leagues:listForAdmin': LEAGUES,
+  'tournaments:listForOrganization': [TOURNAMENT_ROW],
+  'camps:listForOrganization': [CAMP_ROW],
+  'trainings:listForOrganization': [TRAINING_ROW],
+};
+
+const AS_ADMIN = { 'organizations:getAdminContext': { ...COASTAL, role: 'admin' } };
+const BILLS_AS_ADMIN = {
+  'billing:platformBills': PAYMENTS['billing:platformBills'].map((bill) => ({
+    ...bill,
+    hostedInvoiceUrl: null,
+  })),
+};
+
 const admin = (
   name: string,
   url: string,
@@ -344,71 +458,12 @@ export const ADMIN_SCREENS: NamedScreen[] = [
       'organizations:getAdminContext': { ...COASTAL, logoUrl: LOGO },
     },
   ),
+  admin('the admin payments tab', `${BASE}/payments`, { phone: 5, desktop: 5 }, PAYMENTS),
   admin(
-    'the admin payments tab',
+    'the admin payments tab as an admin sees it',
     `${BASE}/payments`,
-    { phone: 5, desktop: 5 },
-    {
-      ...ADMIN,
-      'payments:configured': { configured: true, simulated: false },
-      'stripeConnect:status': {
-        connected: true,
-        status: 'restricted',
-        requirementsAreDue: true,
-        checking: false,
-        checkFailed: true,
-      },
-      'payments:openDisputes': {
-        disputes: [
-          {
-            paymentId: 'pay_team',
-            name: 'Net Results',
-            details: ['Coed 4s', 'Winter 2027', 'Team price'],
-            amountCents: 24_000,
-            needsResponse: true,
-            respondBy: Date.parse('2099-01-11T18:00:00Z'),
-          },
-          {
-            paymentId: 'pay_camp',
-            name: 'Junior Beach Volleyball Camp',
-            details: ['Registration: Maya T.'],
-            amountCents: 9_500,
-            needsResponse: false,
-          },
-        ],
-        capped: false,
-      },
-      'billing:nextBill': {
-        groups: [
-          {
-            leagueName: 'Coed 7v7 Rec',
-            seasonName: 'Spring 2027',
-            reason: 'free_season',
-            count: 3,
-            amountCents: 600,
-          },
-        ],
-        totalCents: 600,
-        more: false,
-        firstBillLimit: { capCents: 10_000, owedCents: 3_450 },
-      },
-      'billing:platformBills': [
-        {
-          period: '2026-12',
-          amountCents: 2_850,
-          status: 'open',
-          dueAt: Date.parse('2027-01-15T18:00:00Z'),
-          hostedInvoiceUrl: 'https://invoice.example.test/in_december',
-        },
-        {
-          period: '2026-11',
-          amountCents: 1_200,
-          status: 'void',
-          dueAt: null,
-          hostedInvoiceUrl: null,
-        },
-      ],
-    },
+    { phone: 3, desktop: 3 },
+    { ...PAYMENTS, ...AS_ADMIN, ...BILLS_AS_ADMIN },
   ),
   admin(
     'the admin leagues tab',
@@ -452,45 +507,12 @@ export const ADMIN_SCREENS: NamedScreen[] = [
       'trainings:isSlugAvailable': true,
     },
   ),
+  admin('the admin staff tab', `${BASE}/staff`, { phone: 7, desktop: 7 }, STAFF),
   admin(
-    'the admin staff tab',
+    'the admin staff tab as an admin sees it',
     `${BASE}/staff`,
-    { phone: 4, desktop: 4 },
-    {
-      ...ADMIN,
-      'invites:pendingCount': 1,
-      'invites:listPending': [
-        {
-          inviteId: 'inv_dana',
-          email: 'dana.whitlock@example.com',
-          role: 'assigned',
-          leagueNames: ['Coed 7v7 Rec'],
-          expiresAt: NOW + 12 * DAY,
-        },
-      ],
-      'memberships:listForOrganization': [
-        {
-          membershipId: 'mem_2',
-          name: 'Maya Okafor',
-          email: 'maya.okafor@example.com',
-          role: 'admin',
-          leagueNames: [],
-          isYou: true,
-        },
-        {
-          membershipId: 'mem_3',
-          name: 'Priya Natarajan',
-          email: 'priya.natarajan@example.com',
-          role: 'assigned',
-          leagueNames: ['Sunday Reverse Coed 4s'],
-          isYou: false,
-        },
-      ],
-      'leagues:listForAdmin': LEAGUES,
-      'tournaments:listForOrganization': [TOURNAMENT_ROW],
-      'camps:listForOrganization': [CAMP_ROW],
-      'trainings:listForOrganization': [TRAINING_ROW],
-    },
+    { phone: 3, desktop: 3 },
+    { ...STAFF, ...AS_ADMIN },
   ),
   admin('the league management page', LEAGUE_URL, { phone: 8, desktop: 8 }, LEAGUE_ANSWERS),
   admin(
@@ -504,7 +526,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         priceCents: 40_000,
         feeCents: 2_000,
         refusal: null,
-        viewerIsOrgAdmin: true,
+        viewer: { viewsPayments: true, mayConnect: true, mayPay: true },
       },
       'seasons:getOrganizerView': {
         seasonId: 'se_summer27',

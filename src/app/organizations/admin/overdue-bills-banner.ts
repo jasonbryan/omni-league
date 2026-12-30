@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleAlert } from '@ng-icons/lucide';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '../../ui/alert';
 import type { AdminOrganization } from './admin-context';
 import { PayLink } from './pay-link';
@@ -31,9 +32,12 @@ import { overdueBillsText, pausedUntilPaidText } from './platform-bill-text';
 })
 export class OverdueBillsBanner {
   readonly bills = input.required<NonNullable<AdminOrganization['overdueBills']>>();
+  readonly role = input.required<AdminOrganization['role']>();
   /** The page's heading, which takes focus from the link when the bill is paid. */
   readonly heading = input.required<HTMLElement>();
 
   protected readonly text = computed(() => overdueBillsText(this.bills()));
-  protected readonly pausedText = computed(() => pausedUntilPaidText(this.bills().count));
+  protected readonly pausedText = computed(() =>
+    pausedUntilPaidText(this.bills().count, mayInOrganization(this.role(), 'payPlatformBill')),
+  );
 }

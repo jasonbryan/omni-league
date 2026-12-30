@@ -23,6 +23,7 @@ import {
   notActiveRefusal,
   pastDueRefusal,
 } from '../../organizations/admin/testing/billing-pauses';
+import type { NamedScreen } from './screen';
 import { screenNamed } from './screen-list';
 
 const PAST_DUE = {
@@ -40,10 +41,17 @@ const NOT_ACTIVE = {
   refusal: () => notActiveRefusal('/app/organizations/gulf-coast-sport-social/payments'),
   says: 'Go to Payments',
 };
-const NOT_ACTIVE_FOR_AN_ORGANIZER = {
-  over: 'a Stripe account an admin must set up',
+const NOT_ACTIVE_FOR_A_MANAGER = {
+  over: 'a Stripe account an owner must set up',
   refusal: () => notActiveRefusal(null),
-  says: 'Ask an admin.',
+  says: 'Ask an owner.',
+  role: 'assigned',
+};
+const PAST_DUE_FOR_AN_ADMIN = {
+  over: 'a past-due bill an owner must pay',
+  refusal: pastDueRefusal,
+  says: 'Ask an owner to pay it.',
+  role: 'admin',
 };
 const FEE_CAP = {
   over: 'the billed fee cap',
@@ -67,7 +75,7 @@ const PUBLISHING_PLACES = [
 ];
 const PUBLISHING_ANYTHING = [...PUBLISHING, ...PUBLISHING_PLACES];
 
-/** The buttons an admin presses to add a billed fee. */
+/** The buttons that add a billed fee. */
 const BILLING = [
   { screen: 'the season management page', press: [/^Place on team/, /^Place on team$/] },
   {
@@ -85,12 +93,13 @@ const REFUSED = [
     [FEE_CAP, FEE_CAP_WITHOUT_STRIPE].map((refused) => ({ ...action, ...refused })),
   ),
   ...PUBLISHING_ANYTHING.map((action) => ({ ...action, ...NOT_ACTIVE })),
+  ...PUBLISHING.map((action) => ({ ...action, ...PAST_DUE_FOR_AN_ADMIN })),
 ];
 const REFUSED_WITHOUT_LINK = PUBLISHING_ANYTHING.map((action) => ({
   ...action,
-  ...NOT_ACTIVE_FOR_AN_ORGANIZER,
+  ...NOT_ACTIVE_FOR_A_MANAGER,
 }));
-type Refused = (typeof REFUSED)[number];
+type Refused = (typeof REFUSED)[number] & { role?: string };
 
 const nameOf = (element: HTMLElement) => (element.textContent ?? '').replace(/\s+/g, ' ').trim();
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]');
@@ -104,8 +113,20 @@ async function press(root: HTMLElement, name: RegExp) {
   await settleLayout();
 }
 
-async function refuse({ screen, press: names, refusal, says }: Refused) {
-  const root = await openScreen(screenNamed(screen));
+/** The screen as someone with that role sees it. */
+function screenAs(name: string, role: string): NamedScreen {
+  const screen = screenNamed(name);
+  const answers = Object.entries(screen.answers).map(([query, answer]) => [
+    query,
+    typeof answer === 'object' && answer !== null && 'role' in answer
+      ? { ...answer, role }
+      : answer,
+  ]);
+  return { ...screen, answers: Object.fromEntries(answers) as NamedScreen['answers'] };
+}
+
+async function refuse({ screen, press: names, refusal, says, role = 'owner' }: Refused) {
+  const root = await openScreen(screenAs(screen, role));
   for (const name of names) {
     const team = dialog()?.querySelector<HTMLElement>('input[type="radio"]:not(:disabled)');
     if (team) await userEvent.click(team);
