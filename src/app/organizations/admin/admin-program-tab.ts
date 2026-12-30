@@ -34,7 +34,11 @@ import { adminPath } from './admin-path';
 import { PRIMARY_BUTTON } from './button-classes';
 import { CreatePanel, type CreatedProgram } from './create-panel';
 import { ProgramCreateForm } from './program-create-form';
-import { ProgramFilterBar, injectProgramFilters } from './program-filter-bar';
+import {
+  ProgramFilterBar,
+  ProgramFilterBarSkeleton,
+  injectProgramFilters,
+} from './program-filter-bar';
 import { PROGRAM_NOUNS } from './program-nouns';
 import { ProgramStatusBadge } from './program-status-badge';
 import { ProgramTab } from './program-tab';
@@ -48,6 +52,7 @@ import { NOTICE_LINK, ROW_TITLE_LINK } from './link-classes';
     CreatePanel,
     ProgramCreateForm,
     ProgramFilterBar,
+    ProgramFilterBarSkeleton,
     ProgramStatusBadge,
     HlmCard,
     HlmSkeleton,
@@ -190,6 +195,7 @@ import { NOTICE_LINK, ROW_TITLE_LINK } from './link-classes';
           }
         } @else {
           <p role="status" class="sr-only">Loading the {{ nouns.many }}.</p>
+          <app-program-filter-bar-skeleton />
           <div aria-hidden="true" class="divide-y divide-border">
             @for (placeholder of placeholders; track placeholder) {
               <div class="flex gap-3 px-4 py-3.5 md:px-5">

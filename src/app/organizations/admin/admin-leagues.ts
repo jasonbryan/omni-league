@@ -25,7 +25,11 @@ import { CreatePanel, type CreatedProgram } from './create-panel';
 import { HlmBadge } from '../../ui/badge';
 import { LeagueCreateForm } from './league-create-form';
 import { NOTICE_LINK } from './link-classes';
-import { ProgramFilterBar, injectProgramFilters } from './program-filter-bar';
+import {
+  ProgramFilterBar,
+  ProgramFilterBarSkeleton,
+  injectProgramFilters,
+} from './program-filter-bar';
 import { ProgramStatusBadge } from './program-status-badge';
 import {
   PublishLeagueDialog,
@@ -47,6 +51,7 @@ import { HlmSkeleton } from '../../ui/skeleton';
     LeagueCreateForm,
     NgIcon,
     ProgramFilterBar,
+    ProgramFilterBarSkeleton,
     ProgramStatusBadge,
     PublishLeagueDialog,
     RouterLink,
@@ -199,6 +204,7 @@ import { HlmSkeleton } from '../../ui/skeleton';
           }
         } @else {
           <p role="status" class="sr-only">Loading the leagues.</p>
+          <app-program-filter-bar-skeleton />
           <div aria-hidden="true" class="divide-y divide-border">
             @for (placeholder of placeholders; track placeholder) {
               <div class="flex gap-3 px-4 py-3.5 md:px-5">

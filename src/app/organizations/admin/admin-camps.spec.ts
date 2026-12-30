@@ -195,7 +195,7 @@ describe('AdminCamps', () => {
       expect(text(panel.querySelector('[role="status"]'))).toBe('Loading the camps.');
       expect(panel.querySelector('ul')).toBeNull();
       expect(panel.querySelectorAll('[aria-hidden="true"].divide-y > div')).toHaveLength(3);
-      expectSkeletonBoxes(panel, { 'rounded-md': 6 });
+      expectSkeletonBoxes(panel, { 'rounded-full': 5, 'rounded-lg': 2, 'rounded-md': 6 });
     });
 
     it('empty: says what will appear and what to do next', async () => {

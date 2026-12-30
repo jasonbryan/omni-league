@@ -21,6 +21,7 @@ import { coachNamesOf } from './lib/programCoaches';
 import { DEMO_ORGANIZATION_SLUGS, isReservedSlug, isSlug } from './lib/slugs';
 import { sportName } from './lib/sports';
 import { insertLeague, insertLocation, insertTenant, defaultDivision } from './lib/tenantWrites';
+import { programStatus } from '../src/app/organizations/admin/program-filters';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import schema from './schema';
 import * as seed from './seed';
@@ -41,7 +42,7 @@ const ROWS = {
   organizations: 7,
   locations: 25,
   customLevels: 1,
-  leagues: 46,
+  leagues: 47,
   seasons: 10,
   tournaments: 8,
   camps: 5,
@@ -101,7 +102,9 @@ async function sportRecount(t: T) {
       { leagues: Record<string, number>; locations: Record<string, number>; rows: string[] }
     > = {};
     for (const organization of await ctx.db.query('organizations').collect()) {
-      const own = leagues.filter((league) => league.organizationId === organization._id);
+      const own = leagues.filter(
+        (league) => league.organizationId === organization._id && league.status === 'published',
+      );
       const leagueCounts: Record<string, number> = {};
       const locationCounts: Record<string, number> = {};
       const rows: string[] = [];
@@ -843,6 +846,7 @@ describe('seed:demo', () => {
     expect(gulf).toEqual({
       ...before.organizations[0],
       leagueCount: 5,
+      draftLeagueCount: 1,
       locationCount: 3,
       sportLeagueCounts: { beachVolleyball: 2, soccer: 2, softball: 1 },
       sportLocationCounts: { beachVolleyball: 1, soccer: 1, softball: 2 },
@@ -900,9 +904,16 @@ describe('seed:demo', () => {
 
     const { organizations, locations, leagues } = await snapshot(t);
     for (const organization of organizations) {
-      expect([organization.slug, organization.leagueCount, organization.locationCount]).toEqual([
+      const held = leagues.filter((league) => league.organizationId === organization._id);
+      expect([
         organization.slug,
-        leagues.filter((league) => league.organizationId === organization._id).length,
+        organization.leagueCount,
+        organization.draftLeagueCount,
+        organization.locationCount,
+      ]).toEqual([
+        organization.slug,
+        held.filter((league) => league.status === 'published').length,
+        held.filter((league) => league.status === 'draft').length,
         locations.filter((location) => location.organizationId === organization._id).length,
       ]);
     }
@@ -1314,6 +1325,31 @@ describe('seed:demo tournaments', () => {
 });
 
 describe('seed:demo program statuses', () => {
+  test('gives the Gulf Coast league list a draft, a published league between seasons, and one in progress', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+    const statuses = await t.run(async (ctx) => {
+      const organization = await ctx.db
+        .query('organizations')
+        .withIndex('by_slug', (q) => q.eq('slug', 'gulf-coast-sport-social'))
+        .unique();
+      const leagues = await ctx.db.query('leagues').collect();
+      const seasons = await ctx.db.query('seasons').collect();
+      return leagues
+        .filter((league) => league.organizationId === organization!._id)
+        .map((league) =>
+          programStatus(
+            league.status,
+            seasons.filter(
+              (season) => season.leagueId === league._id && season.status === 'published',
+            ),
+            Date.now(),
+          ),
+        );
+    });
+    expect(new Set(statuses)).toEqual(new Set(['draft', 'published', 'inProgress']));
+  });
+
   test('gives each Gulf Coast tournament, camp, and training list a draft, a published program still to come, and an ended one', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});

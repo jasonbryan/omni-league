@@ -15,6 +15,7 @@ import { sportName, sportSegment } from '../../../../convex/lib/sports';
 import { injectNow } from '../../core/now';
 import { OUTLINE_BUTTON } from '../../ui/button/button-classes';
 import { HlmSelectImports } from '../../ui/select';
+import { HlmSkeleton } from '../../ui/skeleton';
 import {
   NO_PROGRAM_FILTERS,
   PROGRAM_STATUSES,
@@ -54,7 +55,39 @@ const OTHER_CHIP = `${CHIP} border-border hover:bg-muted`;
 
 const EVERY = 'all';
 
+const BAR = 'flex flex-col gap-3 border-b border-border px-4 py-3 md:px-5';
+const CHIP_ROW = 'flex flex-wrap gap-2';
+const SELECT_ROW = 'flex flex-col gap-2 sm:flex-row';
+
 type SelectName = 'sport' | 'location';
+
+/** Sized for a bar with both selects: which of them a list offers is known only once it arrives. */
+@Component({
+  selector: 'app-program-filter-bar-skeleton',
+  imports: [HlmSkeleton],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block', 'aria-hidden': 'true' },
+  template: `
+    <div [class]="barClass">
+      <div [class]="chipRow">
+        @for (width of chipWidths; track $index) {
+          <div hlmSkeleton class="h-9 rounded-full pointer-coarse:h-11" [class]="width"></div>
+        }
+      </div>
+      <div [class]="selectRow">
+        <div hlmSkeleton class="h-9 rounded-lg pointer-coarse:h-11 sm:w-64"></div>
+        <div hlmSkeleton class="h-9 rounded-lg pointer-coarse:h-11 sm:w-64"></div>
+      </div>
+    </div>
+  `,
+})
+export class ProgramFilterBarSkeleton {
+  protected readonly barClass = BAR;
+  protected readonly chipRow = CHIP_ROW;
+  protected readonly selectRow = SELECT_ROW;
+  // The chips' widths, so the placeholders wrap onto the same number of lines.
+  protected readonly chipWidths = ['w-16', 'w-20', 'w-28', 'w-32', 'w-20'];
+}
 
 @Component({
   selector: 'app-program-filter-bar',
@@ -62,9 +95,9 @@ type SelectName = 'sport' | 'location';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
-    <div class="flex flex-col gap-3 border-b border-border px-4 py-3 md:px-5">
+    <div [class]="barClass">
       <nav aria-label="Status">
-        <ul role="list" class="flex flex-wrap gap-2">
+        <ul role="list" [class]="chipRow">
           @for (chip of chips(); track chip.param) {
             <li>
               <a
@@ -85,7 +118,7 @@ type SelectName = 'sport' | 'location';
         </ul>
       </nav>
       @if (selects().length > 0) {
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div [class]="selectRow">
           @for (select of selects(); track select.name) {
             <div class="min-w-0 sm:w-64">
               <label [for]="'filter-' + select.name" class="sr-only">{{ select.label }}</label>
@@ -139,6 +172,9 @@ export class ProgramFilterBar {
   private readonly route = inject(ActivatedRoute);
   private readonly chipLinks = viewChild<ElementRef<HTMLAnchorElement>>('chipLink');
 
+  protected readonly barClass = BAR;
+  protected readonly chipRow = CHIP_ROW;
+  protected readonly selectRow = SELECT_ROW;
   protected readonly currentChip = CURRENT_CHIP;
   protected readonly otherChip = OTHER_CHIP;
   protected readonly outlineButton = OUTLINE_BUTTON;

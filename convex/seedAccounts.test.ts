@@ -328,7 +328,7 @@ const DATA = {
   organizations: 7,
   locations: 25,
   customLevels: 1,
-  leagues: 46,
+  leagues: 47,
   seasons: 10,
   tournaments: 8,
   camps: 5,
@@ -559,7 +559,7 @@ describe('seed:demo accounts: a new deployment', () => {
       const portAransas = organizations.find((o) => o.slug === PORT_ARANSAS);
       if (!gulfCoast || !portAransas) throw new Error('demo organizations missing');
       const gulfCoastLeagues = leagues.filter((l) => l.organizationId === gulfCoast._id);
-      expect(gulfCoastLeagues).toHaveLength(5);
+      expect(gulfCoastLeagues).toHaveLength(6);
 
       const admin = await as(t, EMAILS.admin);
       expect((await admin.query(api.organizations.listMine, {})).map((o) => o.slug)).toEqual([
@@ -572,7 +572,7 @@ describe('seed:demo accounts: a new deployment', () => {
         (await admin.query(api.leagues.listForAdmin, { organizationId: gulfCoast._id })).map(
           (l) => l.slug,
         ),
-      ).toHaveLength(5);
+      ).toHaveLength(6);
       const staff = await admin.query(api.memberships.listForOrganization, {
         organizationId: gulfCoast._id,
       });

@@ -201,6 +201,13 @@ export const DEMO: readonly Tenant[] = [
         locations: ['Flour Bluff Softball Park', 'Bayside Athletic Complex'],
         division: division('coed', 10, 'rec'),
       },
+      {
+        name: 'Sunday Coed 5v5',
+        sport: 'soccer',
+        locations: ['Bayside Athletic Complex'],
+        division: division('coed', 5, 'rec'),
+        status: 'draft',
+      },
     ],
   },
   {

@@ -165,7 +165,7 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-async function open(tab: Tab, query = '', programs = PROGRAMS) {
+async function open(tab: Tab, query = '', programs: Program[] | null = PROGRAMS) {
   const o = await openAdmin(
     adminRoutes(AdminArea, [{ path: tab.path, component: tab.component }]),
     urlOf(tab, query),
@@ -180,7 +180,8 @@ async function open(tab: Tab, query = '', programs = PROGRAMS) {
     await o.flush();
   };
   o.subscription(LIST_FOR_ADMIN)!.emit(COASTAL_LOCATIONS);
-  await emit(programs);
+  if (programs) await emit(programs);
+  else await o.flush();
   const main = () => document.querySelector('main')!;
   const chips = () => [...main().querySelectorAll<HTMLAnchorElement>('nav[aria-label="Status"] a')];
   const chip = (label: string) => chips().find((a) => text(a)!.startsWith(label))!;
@@ -201,6 +202,15 @@ async function open(tab: Tab, query = '', programs = PROGRAMS) {
 }
 
 describe.each(TABS)('the filter bar on the $path tab', (tab) => {
+  it('holds a place for the bar while the list loads', async () => {
+    const o = await open(tab, '', null);
+    const placeholder = () => o.main().querySelector('app-program-filter-bar-skeleton');
+    expect(placeholder()?.getAttribute('aria-hidden')).toBe('true');
+    await o.emit(PROGRAMS);
+    expect(placeholder()).toBeNull();
+    expect(o.main().querySelector('app-program-filter-bar')).not.toBeNull();
+  });
+
   it('offers each status with its count, All current, above rows that show their status', async () => {
     const o = await open(tab);
     expect(o.chips().map((a) => text(a))).toEqual([

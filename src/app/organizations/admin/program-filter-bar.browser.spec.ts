@@ -53,12 +53,12 @@ const LEAGUES = [
   },
 ];
 
-async function open(query = '') {
+async function open(query = '', { answered = true } = {}) {
   const o = await openAdmin(ROUTES, `${URL}${query}`);
   o.acceptToken();
   o.subscription(GET_ADMIN_CONTEXT)!.emit(COASTAL);
   await o.flush();
-  o.subscription('leagues:listForAdmin')!.emit(LEAGUES);
+  if (answered) o.subscription('leagues:listForAdmin')!.emit(LEAGUES);
   o.subscription(LIST_FOR_ADMIN)!.emit(COASTAL_LOCATIONS);
   await o.flush();
   await settleLayout();
@@ -75,6 +75,21 @@ const announced = (main: HTMLElement) =>
   text(main.querySelector('app-program-filter-bar p[role="status"]'));
 
 describe('the program filter bar', () => {
+  it.each([
+    ['a phone', PHONE, true],
+    ['a desktop', DESKTOP, false],
+  ])('does not move the first row when the list arrives on %s', async (_on, screen, touch) => {
+    await setScreen(screen);
+    if (touch) await useTouch();
+    const o = await open('', { answered: false });
+    const top = (selector: string) => o.main.querySelector(selector)!.getBoundingClientRect().top;
+    const loading = top('section .divide-y > div');
+    o.subscription('leagues:listForAdmin')!.emit(LEAGUES);
+    await o.flush();
+    await settleLayout();
+    expect(Math.abs(top('#leagues-list > li') - loading)).toBeLessThanOrEqual(1);
+  });
+
   it('keeps focus on the status chip and on the select used, by keyboard', async () => {
     await setScreen(DESKTOP);
     const o = await open();
