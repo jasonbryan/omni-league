@@ -239,6 +239,7 @@ describe('the staff assignment picker', () => {
       convex.activeSubscriptions[0].emit(SEASONS);
       await settle();
       expect(boxesIn(panel)).toHaveLength(2);
+      panel.remove();
     });
 
     it('says when the seasons show while offline with no answer', async () => {
