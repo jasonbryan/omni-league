@@ -91,20 +91,11 @@ export async function requireLocationAdmin(
   return { user, membership, location };
 }
 
-export function mayOrganizeLeague(
+function mayOrganizeLeague(
   { role, leagueIds }: Doc<'memberships'>,
   leagueId: Id<'leagues'>,
 ): boolean {
   return mayInProgram(programRole(role, leagueIds.includes(leagueId)), 'manage');
-}
-
-/** A manager of the league runs each of its seasons; a manager of one season runs that season alone. */
-export function mayOrganizeSeason(
-  { role, leagueIds, seasonIds = [] }: Doc<'memberships'>,
-  season: Doc<'seasons'>,
-): boolean {
-  const isAssigned = leagueIds.includes(season.leagueId) || seasonIds.includes(season._id);
-  return mayInProgram(programRole(role, isAssigned), 'manage');
 }
 
 async function organizesSeason(
@@ -113,7 +104,7 @@ async function organizesSeason(
   season: Doc<'seasons'>,
 ): Promise<boolean> {
   const membership = await membershipOf(ctx, userId, season.organizationId);
-  return membership !== null && mayOrganizeSeason(membership, season);
+  return membership !== null && mayOrganizeLeague(membership, season.leagueId);
 }
 
 export interface TeamReader {
@@ -332,7 +323,7 @@ export async function requireSeasonOrganizerOrForbidden(
     ctx,
     season.organizationId,
     league.status !== 'published' || season.status !== 'published',
-    (membership) => mayOrganizeSeason(membership, season),
+    (membership) => mayOrganizeLeague(membership, season.leagueId),
   );
 }
 
@@ -364,7 +355,9 @@ export async function requireSeasonOrganizer(
   const league = await ctx.db.get('leagues', season.leagueId);
   if (league?.organizationId !== season.organizationId) throw new Error('Not allowed');
   const membership = await membershipOf(ctx, user._id, season.organizationId);
-  if (!membership || !mayOrganizeSeason(membership, season)) throw new Error('Not allowed');
+  if (!membership || !mayOrganizeLeague(membership, season.leagueId)) {
+    throw new Error('Not allowed');
+  }
   return { user, membership, league, season };
 }
 

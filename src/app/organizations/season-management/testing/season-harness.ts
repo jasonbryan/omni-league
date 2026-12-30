@@ -20,9 +20,6 @@ const SEASON_ROUTES: Routes = [
   { path: '**', component: Elsewhere },
 ];
 
-/** What the season's view says of its league. */
-export const seasonLeague = (league: object = COED) => ({ viewerCanManage: true, ...league });
-
 export const EMPTY_SEASON = {
   seasonId: 'se_summer27',
   name: 'Summer 2027',
@@ -38,7 +35,7 @@ export const EMPTY_SEASON = {
   pricesLocked: false,
   pricesAvailable: true,
   priceLimits: seasonPriceLimits(200, 4),
-  league: seasonLeague(),
+  league: COED,
 };
 
 export async function openLoadingSeason(fragment?: string) {
@@ -56,7 +53,7 @@ export async function openSeason(
   { games = [], fragment, league }: { games?: unknown; fragment?: string; league?: object } = {},
 ) {
   const o = await openLoadingSeason(fragment);
-  o.subscription(GET_VIEW)!.emit(league ? { ...view, league: seasonLeague(league) } : view);
+  o.subscription(GET_VIEW)!.emit(league ? { ...view, league } : view);
   await o.flush();
   o.subscription('waitlist:listForOrganizer')!.emit({ rows: [], waitlistCount: 0 });
   o.subscription('freeAgents:listForOrganizer')!.emit({ rows: [], hasMore: false });

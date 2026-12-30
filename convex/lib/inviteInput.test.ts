@@ -57,23 +57,21 @@ describe('inviteInput', () => {
   test('refuses a manager with nothing chosen, naming what the organization offers', () => {
     const message = (tournaments: boolean, camps: boolean, trainings = false) =>
       checkInviteAssignments(0, { tournaments, camps, trainings })?.message;
-    expect(message(false, false)).toBe('Choose at least one league or season.');
-    expect(message(true, false)).toBe('Choose at least one league, season, or tournament.');
-    expect(message(false, true)).toBe('Choose at least one league, season, or camp.');
-    expect(message(true, true)).toBe('Choose at least one league, season, tournament, or camp.');
-    expect(message(false, false, true)).toBe(
-      'Choose at least one league, season, or training program.',
-    );
+    expect(message(false, false)).toBe('Choose at least one league.');
+    expect(message(true, false)).toBe('Choose at least one league or tournament.');
+    expect(message(false, true)).toBe('Choose at least one league or camp.');
+    expect(message(true, true)).toBe('Choose at least one league, tournament, or camp.');
+    expect(message(false, false, true)).toBe('Choose at least one league or training program.');
     expect(message(true, false, true)).toBe(
-      'Choose at least one league, season, tournament, or training program.',
+      'Choose at least one league, tournament, or training program.',
     );
     expect(message(true, true, true)).toBe(
-      'Choose at least one league, season, tournament, camp, or training program.',
+      'Choose at least one league, tournament, camp, or training program.',
     );
     expect(checkInviteAssignments(0, NOTHING_OFFERED)).toEqual({
       field: 'leagues',
       code: 'leaguesEmpty',
-      message: 'Choose at least one league or season.',
+      message: 'Choose at least one league.',
     });
   });
 

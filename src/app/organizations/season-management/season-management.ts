@@ -165,13 +165,9 @@ function localDay(ms: number): string {
         <nav hlmBreadcrumb aria-label="Breadcrumb">
           <ol hlmBreadcrumbList class="flex-nowrap gap-x-1.5 whitespace-nowrap">
             <li hlmBreadcrumbItem [class]="nameCrumb">
-              @if (league.viewerCanManage) {
-                <a hlmBreadcrumbLink [link]="leagueHref()" [class]="leagueCrumbLink"
-                  ><span class="truncate">{{ league.name }}</span></a
-                >
-              } @else {
-                <span class="truncate">{{ league.name }}</span>
-              }
+              <a hlmBreadcrumbLink [link]="leagueHref()" [class]="leagueCrumbLink"
+                ><span class="truncate">{{ league.name }}</span></a
+              >
             </li>
             <li hlmBreadcrumbSeparator class="shrink-0"></li>
             <li hlmBreadcrumbItem class="flex min-w-16 shrink-100">

@@ -74,7 +74,6 @@ const UNDO_ARGS = {
   fromRole: 'admin',
   role: 'assigned',
   leagueIds: ['lg_4s'],
-  seasonIds: [],
   programIds: ['pg_gulf', 'pg_junior'],
 };
 
@@ -359,7 +358,7 @@ describe('AdminStaff: Make admin', () => {
       const box = statusBox()!;
       expect(box.getAttribute('role')).toBe('status');
       expect(text(box)).toBe(
-        'Priya Natarajan is a manager again. They run the same leagues, seasons, and programs as before.',
+        'Priya Natarajan is a manager again. They run the same leagues and programs as before.',
       );
       expect(document.activeElement).toBe(box);
       expect(undoButton()).toBeUndefined();
@@ -382,7 +381,6 @@ describe('AdminStaff: Make admin', () => {
         fromRole: 'admin',
         role: 'assigned',
         leagueIds: [],
-        seasonIds: [],
         programIds: [],
       });
     });

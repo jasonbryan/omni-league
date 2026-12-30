@@ -499,65 +499,6 @@ describe('AcceptInvitePage', () => {
     });
   });
 
-  describe('single seasons', () => {
-    const FALL = { name: 'Fall 2027', leagueName: 'Sunday Coed 4s' };
-    const FALL_SLUGS = { ...FALL, slug: 'fall-2027', leagueSlug: 'sunday-coed-4s' };
-    const ANSWER = {
-      organizationName: 'Coastal Bend Rec Club',
-      organizationSlug: 'coastal-bend',
-      role: 'assigned',
-      leagueNames: [],
-      leagues: [],
-      seasons: [FALL_SLUGS],
-    };
-
-    it('names the season with its league under "Season", and leads with a season', async () => {
-      const { page, emitInvite } = await open();
-      await emitInvite({ ...ORGANIZER, leagueNames: [], seasons: [FALL] });
-      expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to run a season as a manager.',
-      );
-      expect(text(page.querySelector('dl > div:nth-child(3)'))).toBe(
-        'Season Fall 2027 · Sunday Coed 4s',
-      );
-    });
-
-    async function acceptWith(result: unknown) {
-      const ctx = await open({ signedIn: true });
-      await ctx.emitInvite({ ...ORGANIZER, leagueNames: [], seasons: [FALL] });
-      await ctx.signIn();
-      ctx.accept()?.click();
-      await ctx.flush();
-      ctx.call()?.resolve(result);
-      await ctx.flush();
-      const link = ctx.page.querySelector('main a')!;
-      return {
-        line: text(ctx.page.querySelector('main p')),
-        link: [text(link), link.getAttribute('href')],
-      };
-    }
-
-    it('one season: the button opens its page', async () => {
-      expect(await acceptWith(ANSWER)).toEqual({
-        line: 'You’re a manager for Fall 2027 · Sunday Coed 4s.',
-        link: [
-          'Open Fall 2027',
-          '/app/organizations/coastal-bend/leagues/sunday-coed-4s/seasons/fall-2027',
-        ],
-      });
-    });
-
-    it('a season beside a league: the button goes to /app', async () => {
-      const league = { name: 'Coed 7v7 Rec', slug: 'coed-7v7-rec' };
-      const { link } = await acceptWith({
-        ...ANSWER,
-        leagueNames: [league.name],
-        leagues: [league],
-      });
-      expect(link).toEqual(['Go to your organizations', '/app']);
-    });
-  });
-
   describe('tournaments', () => {
     const GULF = { name: 'Gulf Coast Beach Open', slug: 'gulf-coast-beach-open' };
     const rowsOf = (page: HTMLElement) =>

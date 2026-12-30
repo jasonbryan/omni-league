@@ -13,7 +13,6 @@ import {
 import { COED, COED_AS_ORGANIZER, GULF } from '../league/testing/league-harness';
 import { OUTLINE_BUTTON } from '../admin/button-classes';
 import { SeasonPage } from './season-page';
-import { seasonLeague } from './testing/season-harness';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../../ui/testing/form-shapes';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { expectBadge } from '../../ui/testing/badge';
@@ -88,7 +87,7 @@ const VIEW = {
   teamCount: 3,
   pricesLocked: true,
   pricesAvailable: true,
-  league: seasonLeague(),
+  league: COED,
 };
 
 const freeAgent = (i: number) => ({
@@ -132,7 +131,7 @@ describe('SeasonPage', () => {
     o = await openAdmin(ROUTES, URL);
     page = o.page;
     o.acceptToken();
-    o.subscription(GET_VIEW)!.emit(view && { ...view, league: seasonLeague(league) });
+    o.subscription(GET_VIEW)!.emit(view && { ...view, league });
     await o.flush();
     o.subscription(LIST_WAITLIST)?.emit(waitlist);
     if (freeAgents !== undefined) o.subscription(LIST_FREE_AGENTS)!.emit(freeAgents);
@@ -653,7 +652,7 @@ describe('SeasonPage', () => {
       o.acceptToken();
       o.subscription(GET_VIEW)!.fail(forbiddenError());
       await o.flush();
-      expect(text(page.querySelector('h1'))).toBe('You can’t manage this season');
+      expect(text(page.querySelector('h1'))).toBe('You can’t manage this league');
       expect(asked(LIST_FREE_AGENTS)).toEqual([]);
     });
 

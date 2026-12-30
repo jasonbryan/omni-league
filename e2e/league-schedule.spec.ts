@@ -13,7 +13,7 @@ import { gotoHydrated } from './support/hydrated';
 import { fetchRawHtml } from './support/raw-html';
 import { screenshot } from './support/screenshot';
 import { seedBatch } from './support/seed-batch';
-import { otherUser, signUp } from './support/session';
+import { signUp } from './support/session';
 import { dateFromToday, newTenant } from './support/tenant';
 import { newUser } from './support/users';
 
@@ -276,65 +276,4 @@ test('an organizer generates a round robin, undoes it, makes it again, and publi
     await gotoHydrated(page, consoleGuard, `${shown}#schedule`);
     await expect(schedule(page).getByRole('listitem')).toHaveCount(3);
   });
-});
-
-test('someone invited to run one season accepts, lands on that season, and publishes its schedule, but can’t open its league', async ({
-  page,
-  browser,
-}, testInfo) => {
-  const admin = newUser('Admin');
-  const manager = newUser('Manager');
-  const [managerPage] = await Promise.all([otherUser(browser, manager), signUp(page, admin)]);
-  try {
-    const { managed } = await seedSeason(admin.email, { fullRosters: true });
-    const [organization] = managed.split('/leagues/');
-
-    const link = await test.step('an admin invites them to the season alone', async () => {
-      await page.goto(`${organization}/staff`);
-      await page.getByRole('main').getByRole('button', { name: 'Invite staff' }).click();
-      await page.locator('#email').fill(manager.email);
-      await page.getByRole('button', { name: 'Only some seasons of Thursday Coed 2s' }).click();
-      const seasons = page.getByRole('group', { name: 'Seasons of Thursday Coed 2s' });
-      await seasons.getByRole('checkbox', { name: 'Spring Open' }).click();
-      await expectAccessibleAtBothWidths(page, expectPanelAccessible);
-      await screenshot(page, testInfo, 'season-manager-picker');
-      await page.getByRole('button', { name: /^Create invite link/ }).click();
-      await expect(page.locator('#pending-list > li')).toContainText(
-        'Manager for Spring Open · Thursday Coed 2s',
-      );
-      return page.locator('#invite-link').inputValue();
-    });
-
-    await test.step('they accept, and the invite opens the season', async () => {
-      await managerPage.goto(link);
-      const main = managerPage.getByRole('main');
-      await main.getByRole('button', { name: 'Accept invite' }).click();
-      await expect(main).toContainText('You’re a manager for Spring Open · Thursday Coed 2s.');
-      await expectAccessible(managerPage);
-      await screenshot(managerPage, testInfo, 'season-manager-accepted');
-      await main.getByRole('link', { name: 'Open Spring Open' }).click();
-      await expect(managerPage).toHaveURL(managed);
-      await expect(main.getByRole('heading', { level: 1 })).toContainText('Spring Open');
-      await expectAccessible(managerPage);
-      await screenshot(managerPage, testInfo, 'season-manager-season');
-    });
-
-    await test.step('they make games and publish them', async () => {
-      await schedule(managerPage).getByRole('link', { name: 'Generate games' }).click();
-      await generator(managerPage).getByLabel('Start time 1').fill('18:00');
-      await generator(managerPage).getByRole('button', { name: 'Make 3 draft games' }).click();
-      await schedule(managerPage).getByRole('button', { name: 'Publish schedule (3)' }).click();
-      await managerPage.getByRole('alertdialog').getByRole('button', { name: 'Publish' }).click();
-      await expect(scheduleStatus(managerPage)).toHaveText('3 games published.');
-    });
-
-    await test.step('the league stays closed to them', async () => {
-      await managerPage.goto(`${organization}/leagues/${LEAGUE_SLUG}`);
-      await expect(
-        managerPage.getByRole('heading', { level: 1, name: 'You can’t manage this league' }),
-      ).toBeVisible();
-    });
-  } finally {
-    await managerPage.context().close();
-  }
 });

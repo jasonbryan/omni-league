@@ -286,7 +286,6 @@ describe('seasons.getOrganizerView', () => {
         organization: { name: 'Org A', slug: 'org-a' },
         organizationId: expect.any(String) as string,
         role: 'admin',
-        viewerCanManage: true,
       },
     });
   });
