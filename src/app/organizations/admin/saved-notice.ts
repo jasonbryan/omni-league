@@ -5,11 +5,14 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  computed,
+  effect,
   inject,
   input,
   linkedSignal,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -21,7 +24,7 @@ import {
   offlineTitle,
 } from '../../core/data/convex';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
-
+import { MainFocusRecord } from '../../core/replaced-focus';
 import { injectProgramArchived } from './program-archived';
 
 export interface SavedChange {
@@ -32,6 +35,11 @@ export interface SavedChange {
     /** `final` when another press could not help, so Undo goes. */
     failureOf: (failure: unknown) => { message: string; final?: boolean };
   };
+}
+
+interface Note {
+  text: string;
+  isOffline: boolean;
 }
 
 /** What a page says about a save whose form has closed. */
@@ -52,8 +60,9 @@ export interface SavedChange {
           >
             <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
             <span class="font-medium">{{ restored() ? change.undo?.restored : change.saved }}</span>
-            @if (change.undo && !restored() && !closed() && offered() && !archived()) {
+            @if (change.undo && !restored() && !closed() && (undoOffered() || undoing())) {
               <button
+                #button
                 type="button"
                 appMousePressKeepsFocus
                 class="inline-flex items-center gap-1 rounded-md font-medium underline underline-offset-4 pointer-coarse:min-h-11"
@@ -67,7 +76,7 @@ export interface SavedChange {
               </button>
             }
             @if (note(); as note) {
-              <span class="basis-full">{{ note }}</span>
+              <span class="basis-full">{{ note.text }}</span>
             }
           </div>
         </div>
@@ -79,6 +88,7 @@ export class SavedNotice {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly cause = injectOfflineCause();
+  private readonly focusRecord = inject(MainFocusRecord);
 
   readonly change = input.required<SavedChange | null>();
   /** `false` once the page holds neither what was saved nor what it replaced. */
@@ -86,18 +96,30 @@ export class SavedNotice {
   readonly spacing = input('');
   readonly undone = output();
 
-  protected readonly archived = injectProgramArchived();
+  private readonly archived = injectProgramArchived();
+  protected readonly undoOffered = computed(() => this.offered() && !this.archived());
   protected readonly online = injectOnline();
   readonly undoing = signal(false);
   protected readonly restored = linkedSignal({ source: () => this.change(), computation: no });
   protected readonly closed = linkedSignal({ source: () => this.change(), computation: no });
-  protected readonly note = linkedSignal<SavedChange | null, string | null>({
+  protected readonly note = linkedSignal<SavedChange | null, Note | null>({
     source: () => this.change(),
     computation: () => null,
   });
 
   private keepsInView = false;
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
+  private readonly button = viewChild<ElementRef<HTMLElement>>('button');
+
+  constructor() {
+    effect(() => {
+      if (this.undoOffered() || this.undoing()) return;
+      // The offline note asks for another press. A refusal can arrive before the change behind it, so it stays.
+      if (untracked(this.note)?.isOffline) this.note.set(null);
+      if (untracked(this.button)?.nativeElement.matches(':focus'))
+        untracked(() => this.focusButtonGone());
+    });
+  }
 
   focus(): void {
     this.box()?.nativeElement.focus();
@@ -109,8 +131,8 @@ export class SavedNotice {
     this.box()?.nativeElement.scrollIntoView({ block: 'nearest' });
   }
 
-  private showNote(note: string): void {
-    this.note.set(note);
+  private showNote(text: string, isOffline = false): void {
+    this.note.set({ text, isOffline });
     if (!this.keepsInView) return;
     afterNextRender(() => this.scrollIntoView(), { injector: this.injector });
   }
@@ -120,7 +142,7 @@ export class SavedNotice {
     if (!undo || this.undoing()) return;
     this.note.set(null);
     if (!this.online()) {
-      this.showNote(this.offlineNote());
+      this.showOfflineNote();
       return;
     }
     this.undoing.set(true);
@@ -133,7 +155,7 @@ export class SavedNotice {
     } catch (failure) {
       if (this.change() !== change) return;
       if (failure instanceof ConvexOfflineError) {
-        this.showNote(this.offlineNote());
+        this.showOfflineNote();
         return;
       }
       const { message, final } = undo.failureOf(failure);
@@ -146,12 +168,15 @@ export class SavedNotice {
     }
   }
 
+  /** Someone who has pressed or focused another control since keeps their place. */
   private focusButtonGone(): void {
+    if (!this.focusRecord.lastIs(this.button()?.nativeElement ?? null)) return;
     afterNextRender(() => this.focus(), { injector: this.injector });
   }
 
-  private offlineNote(): string {
-    return `${offlineTitle(this.cause(), 'undone')} Try again when you're connected.`;
+  private showOfflineNote(): void {
+    const title = offlineTitle(this.cause(), 'undone');
+    this.showNote(`${title} Try again when you're connected.`, true);
   }
 }
 

@@ -2,14 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, input, viewChildren } fro
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleAlert } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import type { LeagueStatus } from '../../../../convex/lib/leagueStatus';
 import { Checkbox } from '../../ui/checkbox';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
-import type { AssignmentChoice } from './assignment-choice';
+import type { AssignmentChoice, ChosenIds } from './assignment-choice';
+import { isArchived } from './program-archived';
 
 interface NamedChoice {
   name: string;
-  /** Offered only where it is assigned already, so it can be taken away. */
-  archived?: boolean;
+  status: LeagueStatus;
 }
 
 export interface InviteLeagueChoice extends NamedChoice {
@@ -27,8 +28,32 @@ export interface AssignmentLists {
   training: readonly InviteProgramChoice[];
 }
 
+/** What the organization has for a manager to run. */
+export interface StaffPrograms {
+  /** `undefined` until every list has answered. */
+  lists: AssignmentLists | undefined;
+  /** Why they cannot be shown, when a list failed. */
+  failure: string | null;
+}
+
+const NO_LISTS: AssignmentLists = { leagues: [], tournaments: [], camps: [], training: [] };
+
+/** An archived program is offered only to someone who runs it already, so it can be kept or taken away. */
+export function listsFor(
+  { leagues, tournaments, camps, training } = NO_LISTS,
+  { leagueIds, programIds }: ChosenIds = { leagueIds: [], programIds: [] },
+): AssignmentLists {
+  const programs = (list: readonly InviteProgramChoice[]) =>
+    list.filter((program) => !isArchived(program) || programIds.includes(program.programId));
+  return {
+    leagues: leagues.filter((league) => !isArchived(league) || leagueIds.includes(league.leagueId)),
+    tournaments: programs(tournaments),
+    camps: programs(camps),
+    training: programs(training),
+  };
+}
+
 const AND = new Intl.ListFormat('en-US', { type: 'conjunction' });
-const OR = new Intl.ListFormat('en-US', { type: 'disjunction' });
 
 interface PickerGroup {
   id: 'leagues' | 'tournaments' | 'camps' | 'training';
@@ -51,12 +76,9 @@ function phrasesOf(lists: AssignmentLists): string[] {
   ].filter((phrase) => phrase !== null);
 }
 
-export function assignmentPhrases(lists: AssignmentLists): {
-  chosenFrom: string;
-  chosenFromEither: string;
-} {
-  const phrases = phrasesOf(lists);
-  return { chosenFrom: AND.format(phrases) || 'leagues', chosenFromEither: OR.format(phrases) };
+/** The kinds there are to choose from, such as "leagues and camps". */
+export function assignmentPhrase(lists = NO_LISTS): string {
+  return AND.format(phrasesOf(lists)) || 'leagues';
 }
 
 export function assignmentLoadFailure(failed: {
@@ -64,12 +86,11 @@ export function assignmentLoadFailure(failed: {
   tournaments: boolean;
   camps: boolean;
   training: boolean;
-}): string {
+}): string | null {
   if (failed.leagues) return 'The leagues could not be loaded.';
   if (failed.tournaments) return 'The tournaments could not be loaded.';
-  return failed.camps
-    ? 'The camps could not be loaded.'
-    : 'The training programs could not be loaded.';
+  if (failed.camps) return 'The camps could not be loaded.';
+  return failed.training ? 'The training programs could not be loaded.' : null;
 }
 
 @Component({
@@ -79,26 +100,17 @@ export function assignmentLoadFailure(failed: {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents', '(focusout)': 'choice().leftGroup($event)' },
   template: `
-    @for (group of groups(); track group.id; let first = $first; let last = $last) {
+    @for (group of groups(); track group.id; let last = $last) {
       <fieldset
         hlmFieldSet
         [id]="id(group.id)"
-        [attr.aria-describedby]="describedBy(first)"
+        [attr.aria-describedby]="choice().error() ? id('leagues-error') : null"
         [attr.data-invalid]="choice().error() ? 'true' : null"
       >
         <legend hlmFieldLegend variant="label" [class.text-destructive]="choice().error()">
           {{ group.legend }}
         </legend>
-        @if (first) {
-          <p hlmFieldDescription [id]="id('leagues-description')" class="-mt-1.5">
-            {{
-              groups().length > 1
-                ? 'Choose one or more ' + phrases().chosenFromEither + '.'
-                : 'Choose one or more.'
-            }}
-          </p>
-        }
-        <div data-slot="checkbox-group" class="grid gap-3">
+        <div data-slot="checkbox-group" class="grid gap-3 pointer-coarse:gap-0">
           @for (item of group.items; track item.controlId) {
             <div
               hlmField
@@ -146,15 +158,6 @@ export class StaffAssignmentPicker {
 
   private readonly boxes = viewChildren(Checkbox);
 
-  protected readonly phrases = computed(() =>
-    assignmentPhrases({
-      leagues: this.leagues(),
-      tournaments: this.tournaments(),
-      camps: this.camps(),
-      training: this.training(),
-    }),
-  );
-
   protected readonly groups = computed<PickerGroup[]>(() => {
     const choice = this.choice();
     const prefix = this.idPrefix();
@@ -167,12 +170,12 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'leagues',
         legend: 'Leagues',
-        items: this.leagues().map(({ leagueId, name, archived = false }, index) => ({
+        items: this.leagues().map((item, index) => ({
           controlId: `${prefix}league-${index + 1}`,
-          name,
-          archived,
-          checked: selected.has(leagueId),
-          toggle: (checked) => choice.toggleLeague(leagueId, checked),
+          name: item.name,
+          archived: isArchived(item),
+          checked: selected.has(item.leagueId),
+          toggle: (checked) => choice.toggleLeague(item.leagueId, checked),
         })),
       });
     }
@@ -180,12 +183,12 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'tournaments',
         legend: 'Tournaments',
-        items: this.tournaments().map(({ programId, name, archived = false }, index) => ({
+        items: this.tournaments().map((item, index) => ({
           controlId: `${prefix}tournament-${index + 1}`,
-          name,
-          archived,
-          checked: selectedTournaments.has(programId),
-          toggle: (checked) => choice.toggleTournament(programId, checked),
+          name: item.name,
+          archived: isArchived(item),
+          checked: selectedTournaments.has(item.programId),
+          toggle: (checked) => choice.toggleTournament(item.programId, checked),
         })),
       });
     }
@@ -193,12 +196,12 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'camps',
         legend: 'Camps',
-        items: this.camps().map(({ programId, name, archived = false }, index) => ({
+        items: this.camps().map((item, index) => ({
           controlId: `${prefix}camp-${index + 1}`,
-          name,
-          archived,
-          checked: selectedCamps.has(programId),
-          toggle: (checked) => choice.toggleCamp(programId, checked),
+          name: item.name,
+          archived: isArchived(item),
+          checked: selectedCamps.has(item.programId),
+          toggle: (checked) => choice.toggleCamp(item.programId, checked),
         })),
       });
     }
@@ -206,12 +209,12 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'training',
         legend: 'Training programs',
-        items: this.training().map(({ programId, name, archived = false }, index) => ({
+        items: this.training().map((item, index) => ({
           controlId: `${prefix}training-${index + 1}`,
-          name,
-          archived,
-          checked: selectedTrainings.has(programId),
-          toggle: (checked) => choice.toggleTraining(programId, checked),
+          name: item.name,
+          archived: isArchived(item),
+          checked: selectedTrainings.has(item.programId),
+          toggle: (checked) => choice.toggleTraining(item.programId, checked),
         })),
       });
     }
@@ -224,13 +227,5 @@ export class StaffAssignmentPicker {
 
   protected id(name: string): string {
     return `${this.idPrefix()}${name}`;
-  }
-
-  protected describedBy(first: boolean): string | null {
-    const ids = [
-      first ? this.id('leagues-description') : null,
-      this.choice().error() ? this.id('leagues-error') : null,
-    ];
-    return ids.filter((id) => id !== null).join(' ') || null;
   }
 }

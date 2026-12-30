@@ -83,8 +83,7 @@ const ROLE_FILES = [
   'src/app/invites/accept-invite-page.ts',
   'src/app/organizations/admin/invite-form.ts',
   'src/app/organizations/admin/staff-invite-panel.ts',
-  'src/app/organizations/admin/staff-members.ts',
-  'src/app/organizations/admin/staff-organizer-form.ts',
+  'src/app/organizations/admin/staff-member-form.ts',
 ];
 
 export default defineConfig([

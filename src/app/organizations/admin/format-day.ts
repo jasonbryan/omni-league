@@ -7,3 +7,10 @@ const DAY = dayFormat();
 export function formatDay(ms: number, timeZone?: string): string {
   return (timeZone === undefined ? DAY : dayFormat(timeZone)).format(ms);
 }
+
+const SHORT_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+
+/** For a day near today, where the year is plain. */
+export function formatShortDay(ms: number): string {
+  return SHORT_DAY.format(ms);
+}

@@ -625,6 +625,7 @@ const NOT_ABOUT_ONE_PROGRAM = [
   'leagues.create',
   'locations.create',
   'locations.update',
+  'memberships.remove',
   'memberships.setRole',
   'organizations.create',
   'organizations.generateLogoUploadUrl',

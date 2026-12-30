@@ -19,23 +19,25 @@ import { lucideArrowRight, lucideCircleAlert, lucideLink, lucideUserPlus } from 
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, injectAction, injectOnline } from '../../core/data/convex';
 import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
+import type { StaffRole } from '../staff-roles';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { INVITE_FORM_ALERTS, InviteForm, type InviteField } from './invite-form';
 import {
-  assignmentLoadFailure,
-  assignmentPhrases,
+  assignmentPhrase,
+  listsFor,
   StaffAssignmentPicker,
-  type InviteProgramChoice,
-  type InviteLeagueChoice,
+  type StaffPrograms,
 } from './staff-assignment-picker';
+import { storedRole } from './staff-access';
+import { COACHES_ARE_ADDED } from './staff-coaching';
+import { StaffRoleChoice } from './staff-role-choice';
 import { InviteLink } from './invite-link';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
-import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
+import { HlmFieldImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
-import { HlmRadioGroupImports } from '../../ui/radio-group';
 import { HlmSpinner } from '../../ui/spinner';
 import { injectSectionJump } from './section-jump';
 import { StickyFooter, STICKY_FOOTER_CLEARANCE } from './sticky-footer';
@@ -54,15 +56,14 @@ interface CreatedInvite {
     AdminOfflineAlert,
     FormField,
     HlmFieldImports,
-    HlmFieldSetImports,
     HlmInputImports,
-    HlmRadioGroupImports,
     HlmSpinner,
     InviteLink,
     MousePressKeepsFocus,
     NgIcon,
     RouterLink,
     StaffAssignmentPicker,
+    StaffRoleChoice,
     StickyFooter,
     StickyFooterFocus,
   ],
@@ -180,94 +181,25 @@ interface CreatedInvite {
                   </div>
                 }
               </div>
-              @if (mayManageAdmins()) {
-                <fieldset hlmFieldSet id="role">
-                  <legend hlmFieldLegend id="role-legend" variant="label">Role</legend>
-                  <hlm-radio-group
-                    name="role"
-                    aria-labelledby="role-legend"
-                    [value]="form.role()"
-                    (valueChange)="form.chosenRole.set($event)"
-                  >
-                    <div hlmField orientation="horizontal">
-                      <hlm-radio
-                        inputId="role-organizer"
-                        value="assigned"
-                        [disabled]="!form.canChooseOrganizer()"
-                        [aria-describedby]="
-                          form.canChooseOrganizer()
-                            ? 'role-organizer-description'
-                            : 'role-organizer-description role-unavailable'
-                        "
-                      >
-                        <hlm-radio-indicator />
-                      </hlm-radio>
-                      <div hlmFieldContent>
-                        <label
-                          hlmFieldLabel
-                          for="role-organizer"
-                          [class.opacity-50]="!form.canChooseOrganizer()"
-                          >Manager</label
-                        >
-                        <p hlmFieldDescription id="role-organizer-description">
-                          Runs only the
-                          {{ phrases().chosenFrom }}
-                          you choose.
-                        </p>
-                      </div>
-                    </div>
-                    <div hlmField orientation="horizontal">
-                      <hlm-radio
-                        inputId="role-admin"
-                        value="admin"
-                        aria-describedby="role-admin-description"
-                      >
-                        <hlm-radio-indicator />
-                      </hlm-radio>
-                      <div hlmFieldContent>
-                        <label hlmFieldLabel for="role-admin">Admin</label>
-                        <p hlmFieldDescription id="role-admin-description">
-                          Manages everything in {{ organizationName() }} but Stripe, platform bills,
-                          owners, and admins.
-                        </p>
-                      </div>
-                    </div>
-                    <div hlmField orientation="horizontal">
-                      <hlm-radio
-                        inputId="role-owner"
-                        value="owner"
-                        aria-describedby="role-owner-description"
-                      >
-                        <hlm-radio-indicator />
-                      </hlm-radio>
-                      <div hlmFieldContent>
-                        <label hlmFieldLabel for="role-owner">Owner</label>
-                        <p hlmFieldDescription id="role-owner-description">
-                          Manages everything in {{ organizationName() }}, including Stripe, platform
-                          bills, owners, and admins.
-                        </p>
-                      </div>
-                    </div>
-                  </hlm-radio-group>
-                  @if (!form.canChooseOrganizer()) {
-                    <p hlmFieldDescription id="role-unavailable">
-                      Create a league or program first to invite a manager.
-                    </p>
-                  }
-                </fieldset>
-              } @else {
-                <p id="role-note" class="text-sm text-muted-foreground">
-                  You’re inviting a manager, who runs only the {{ phrases().chosenFrom }} you
-                  choose. Ask an owner to invite an owner or an admin.
-                </p>
-              }
+              <app-staff-role-choice
+                [roles]="roles()"
+                [role]="form.role()"
+                (roleChange)="chooseRole($event)"
+                [managed]="managed()"
+                [whyNoManager]="
+                  form.canChooseOrganizer()
+                    ? null
+                    : 'Create a league or program first to invite a manager.'
+                "
+                [notes]="notes()"
+              />
               @if (form.role() === 'assigned') {
                 <app-staff-assignment-picker
                   [choice]="form.assignments"
-                  [leagues]="leagues() ?? []"
-                  [tournaments]="tournaments() ?? []"
-                  [camps]="camps() ?? []"
-                  [training]="training() ?? []"
+                  [leagues]="lists().leagues"
+                  [tournaments]="lists().tournaments"
+                  [camps]="lists().camps"
+                  [training]="lists().training"
                 />
               }
             </div>
@@ -292,12 +224,12 @@ interface CreatedInvite {
               {{ form.submitting() ? 'Creating the invite link.' : '' }}
             </p>
           </form>
-        } @else if (leaguesFailed() || tournamentsFailed() || campsFailed() || trainingFailed()) {
+        } @else if (programs().failure; as failure) {
           <div class="px-4 py-4 md:px-5">
             <app-admin-alert
               #leaguesAlert
               kind="error"
-              [title]="loadFailure()"
+              [title]="failure"
               description="Check your connection and try again."
             />
           </div>
@@ -314,26 +246,19 @@ export class StaffInvitePanel {
   private readonly createInvite = injectAction(api.invites.create);
 
   readonly organizationId = input.required<Id<'organizations'>>();
-  readonly organizationName = input.required<string>();
   readonly organizationSlug = input.required<string>();
   /** Whether the viewer may invite an owner or an admin. */
   readonly mayManageAdmins = input.required<boolean>();
-  readonly leagues = input<readonly InviteLeagueChoice[] | undefined>();
-  readonly tournaments = input<readonly InviteProgramChoice[] | undefined>();
-  readonly leaguesFailed = input(false);
-  readonly tournamentsFailed = input(false);
-  readonly camps = input<readonly InviteProgramChoice[] | undefined>();
-  readonly campsFailed = input(false);
-  readonly training = input<readonly InviteProgramChoice[] | undefined>();
-  readonly trainingFailed = input(false);
+  readonly programs = input.required<StaffPrograms>();
   readonly done = output();
 
   protected readonly online = injectOnline();
+  protected readonly lists = computed(() => listsFor(this.programs().lists));
   protected readonly form = new InviteForm(
-    () => (this.leagues() ?? []).map((l) => l.leagueId),
-    () => (this.tournaments() ?? []).map((t) => t.programId),
-    () => (this.camps() ?? []).map((c) => c.programId),
-    () => (this.training() ?? []).map((t) => t.programId),
+    () => this.lists().leagues.map(({ leagueId }) => leagueId),
+    () => this.lists().tournaments.map(({ programId }) => programId),
+    () => this.lists().camps.map(({ programId }) => programId),
+    () => this.lists().training.map(({ programId }) => programId),
     () => this.mayManageAdmins(),
   );
   readonly saving = this.form.submitting.asReadonly();
@@ -343,35 +268,21 @@ export class StaffInvitePanel {
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly outlineButton = OUTLINE_BUTTON;
 
-  protected readonly ready = computed(
-    () =>
-      this.leagues() !== undefined &&
-      this.tournaments() !== undefined &&
-      this.camps() !== undefined &&
-      this.training() !== undefined,
-  );
+  protected readonly ready = computed(() => this.programs().lists !== undefined);
 
   protected readonly nobodyToInvite = computed(
     () => !this.mayManageAdmins() && !this.form.canChooseOrganizer(),
   );
   protected readonly leaguesPath = computed(() => adminPath(this.organizationSlug(), 'leagues'));
 
-  protected readonly phrases = computed(() =>
-    assignmentPhrases({
-      leagues: this.leagues() ?? [],
-      tournaments: this.tournaments() ?? [],
-      camps: this.camps() ?? [],
-      training: this.training() ?? [],
-    }),
+  protected readonly managed = computed(() => assignmentPhrase(this.lists()));
+  protected readonly roles = computed<StaffRole[]>(() =>
+    this.mayManageAdmins() ? ['owner', 'admin', 'assigned'] : ['assigned'],
   );
-
-  protected readonly loadFailure = computed(() =>
-    assignmentLoadFailure({
-      leagues: this.leaguesFailed(),
-      tournaments: this.tournamentsFailed(),
-      camps: this.campsFailed(),
-      training: this.trainingFailed(),
-    }),
+  protected readonly notes = computed(() =>
+    this.mayManageAdmins()
+      ? [COACHES_ARE_ADDED]
+      : ['Ask an owner to invite an owner or an admin.', COACHES_ARE_ADDED],
   );
 
   protected readonly created = signal<CreatedInvite | null>(null);
@@ -399,6 +310,10 @@ export class StaffInvitePanel {
       const section = this.section()?.nativeElement;
       if (section && !this.ready()) this.sectionJump.jump(section);
     });
+  }
+
+  protected chooseRole(role: StaffRole): void {
+    this.form.chosenRole.set(storedRole(role));
   }
 
   protected async submit(event: Event): Promise<void> {

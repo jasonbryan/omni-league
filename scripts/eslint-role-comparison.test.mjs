@@ -80,8 +80,7 @@ describe('the lint rule on comparing a role with a literal', () => {
     'src/app/invites/accept-invite-page.ts',
     'src/app/organizations/admin/invite-form.ts',
     'src/app/organizations/admin/staff-invite-panel.ts',
-    'src/app/organizations/admin/staff-members.ts',
-    'src/app/organizations/admin/staff-organizer-form.ts',
+    'src/app/organizations/admin/staff-member-form.ts',
   ]) {
     it(`allows it in ${file} and its template`, async () => {
       assert.equal(await refusals(file, COMPARED), 0);
