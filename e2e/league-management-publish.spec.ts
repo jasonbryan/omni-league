@@ -34,9 +34,9 @@ const COED = 'coed-7v7-rec';
 const SLOW_PITCH = 'tuesday-coed-slow-pitch';
 
 const SEASONS = [
-  ['spring-2027', 'Spring 2027', '2027-03-03', '2027-05-12', '2027-02-17', 'draft'],
-  ['summer-2027', 'Summer 2027', '2027-06-02', '2027-08-25', '2027-05-19', 'published'],
-  ['fall-2027', 'Fall 2027', '2027-09-08', '2027-11-10', '2027-08-25', 'draft'],
+  ['spring-2037', 'Spring 2037', '2037-03-03', '2037-05-12', '2037-02-17', 'draft'],
+  ['summer-2037', 'Summer 2037', '2037-06-02', '2037-08-25', '2037-05-19', 'published'],
+  ['fall-2037', 'Fall 2037', '2037-09-08', '2037-11-10', '2037-08-25', 'draft'],
 ] as const;
 
 type Role = 'admin' | 'assigned';
@@ -104,17 +104,17 @@ test.describe('League management: publishing a season', () => {
     await connectAccount(tenant);
     await page.goto(`${base}/leagues/${COED}`);
     await expect(rows(page)).toHaveCount(3);
-    await expect(rows(page).locator('h3')).toHaveText(['Fall 2027', 'Summer 2027', 'Spring 2027']);
-    await expect(publishButton(page, 'Summer 2027')).toHaveCount(0);
+    await expect(rows(page).locator('h3')).toHaveText(['Fall 2037', 'Summer 2037', 'Spring 2037']);
+    await expect(publishButton(page, 'Summer 2037')).toHaveCount(0);
     await screenshot(page, testInfo, '126-seasons-draft-rows');
     await expectAccessible(page);
-    await publishButton(page, 'Fall 2027').click();
+    await publishButton(page, 'Fall 2037').click();
 
     await expect(dialog(page)).toBeVisible();
     expect(await overlayPanes(page)).toEqual([{ inContainer: true, inPopover: false }]);
-    await expect(dialog(page).getByRole('heading')).toHaveText('Publish Fall 2027?');
+    await expect(dialog(page).getByRole('heading')).toHaveText('Publish Fall 2037?');
     await expect(dialog(page)).toContainText(
-      'It will appear on Coed 7v7 Rec’s public page, and players can register until Aug 25, 2027. Seasons can’t be unpublished yet.',
+      'It will appear on Coed 7v7 Rec’s public page, and players can register until Aug 25, 2037. Seasons can’t be unpublished yet.',
     );
     await expect(dialog(page).getByRole('button', { name: 'Cancel' })).toBeFocused();
     await expect(dialog(page)).toHaveAttribute('aria-modal', 'true');
@@ -132,15 +132,15 @@ test.describe('League management: publishing a season', () => {
 
     await dialog(page).getByRole('button', { name: 'Publish season' }).click();
     await expect(dialog(page)).toHaveCount(0);
-    await expect(status(page, 'Fall 2027')).toHaveText('Published');
-    await expect(row(page, 'Fall 2027').getByRole('button')).toHaveCount(0);
-    await expect(result(page)).toContainText('Fall 2027 is published.');
+    await expect(status(page, 'Fall 2037')).toHaveText('Published');
+    await expect(row(page, 'Fall 2037').getByRole('button')).toHaveCount(0);
+    await expect(result(page)).toContainText('Fall 2037 is published.');
     await expect(result(page)).toContainText('It’s on the league’s public page now.');
     await expect(result(page)).toBeFocused();
     await expect(page.locator('app-league-management')).not.toHaveAttribute('inert', '');
     await expect(result(page).getByRole('link', { name: 'View season page' })).toHaveAttribute(
       'href',
-      `/organizations/${tenant.slug}/leagues/${COED}/seasons/fall-2027`,
+      `/organizations/${tenant.slug}/leagues/${COED}/seasons/fall-2037`,
     );
     const [resultBox, listBox] = await Promise.all([
       result(page).boundingBox(),
@@ -150,8 +150,8 @@ test.describe('League management: publishing a season', () => {
     await screenshot(page, testInfo, '126-publish-done');
     await expectAccessible(page);
 
-    await expect(publishButton(page, 'Spring 2027')).toBeVisible();
+    await expect(publishButton(page, 'Spring 2037')).toBeVisible();
     const raw = await fetchRawHtml(request, tenant.path);
-    expect(raw.html).not.toContain('Spring 2027');
+    expect(raw.html).not.toContain('Spring 2037');
   });
 });
