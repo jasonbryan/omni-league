@@ -30,6 +30,7 @@ import { HlmCard } from '../../ui/card';
 import { seasonDates } from '../league/season-dates';
 import { organizationPath, sportViewPath } from '../organization-path';
 import { PageControl } from '../page-control';
+import { splitPastSeasons } from '../past-seasons';
 import { ROW_STATUS_CLASSES } from '../row-status-classes';
 import { FULL_BADGE_TEXT, soonestClosingOpenSeason } from '../season-status';
 import { seasonStatus } from './league-seasons';
@@ -172,7 +173,7 @@ function plural(count: number, noun: string): string {
               >
                 Seasons
               </h2>
-              @if (rows().length) {
+              @if (groups().length) {
                 <p class="text-sm text-muted-foreground">{{ total() }}</p>
               }
             </div>
@@ -180,63 +181,84 @@ function plural(count: number, noun: string): string {
               Each season is one run of {{ view().league.name }}, with its own dates, registration,
               teams, and schedule.
             </p>
-            @if (rows().length) {
-              <div hlmCard size="bare" class="mt-5">
-                <ul
-                  role="list"
-                  class="divide-y divide-border"
-                  [attr.aria-busy]="busy() ? 'true' : null"
+            @if (groups().length) {
+              @if (noCurrentSeason()) {
+                <p
+                  class="mt-5 rounded-xl border border-dashed border-border px-6 py-6 text-center text-sm text-muted-foreground"
                 >
-                  @for (season of rows(); track season.slug) {
-                    <li class="group relative">
-                      <div class="flex min-h-18 items-center gap-4 px-4 py-4 md:px-5">
-                        <div
-                          class="min-w-0 flex-1 md:flex md:items-center md:justify-between md:gap-6"
-                        >
-                          <div class="min-w-0">
-                            <h3 class="font-medium">
-                              <a
-                                [routerLink]="season.href"
-                                [state]="season.names"
-                                class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring"
-                                >{{ season.name }}</a
-                              >
-                            </h3>
-                            <p class="mt-0.5 text-sm text-muted-foreground">
-                              <span class="sr-only">Dates: </span>{{ season.dates }}
-                            </p>
+                  There’s no current season.
+                </p>
+              }
+              @for (group of groups(); track group.past; let last = $last) {
+                @if (group.past) {
+                  <h2
+                    id="past-seasons-heading"
+                    class="mt-10 text-xl font-semibold tracking-tight md:text-2xl"
+                  >
+                    Past seasons
+                  </h2>
+                }
+                <div hlmCard size="bare" class="mt-5">
+                  <ul
+                    role="list"
+                    class="divide-y divide-border"
+                    [attr.aria-busy]="busy() ? 'true' : null"
+                  >
+                    @for (season of group.rows; track season.slug) {
+                      <li class="group relative">
+                        <div class="flex min-h-18 items-center gap-4 px-4 py-4 md:px-5">
+                          <div
+                            class="min-w-0 flex-1 md:flex md:items-center md:justify-between md:gap-6"
+                          >
+                            <div class="min-w-0">
+                              <h3 class="font-medium">
+                                <a
+                                  [routerLink]="season.href"
+                                  [state]="season.names"
+                                  class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring"
+                                  >{{ season.name }}</a
+                                >
+                              </h3>
+                              <p class="mt-0.5 text-sm text-muted-foreground">
+                                <span class="sr-only">Dates: </span>{{ season.dates }}
+                              </p>
+                            </div>
+                            @if (season.status; as status) {
+                              <p data-row-status [class]="statusClass">
+                                <span hlmBadge size="fit" [variant]="status.badgeVariant">{{
+                                  status.badge
+                                }}</span>
+                                @if (status.note) {
+                                  <span class="text-xs text-muted-foreground">{{
+                                    status.note
+                                  }}</span>
+                                }
+                              </p>
+                            }
                           </div>
-                          @if (season.status; as status) {
-                            <p data-row-status [class]="statusClass">
-                              <span hlmBadge size="fit" [variant]="status.badgeVariant">{{
-                                status.badge
-                              }}</span>
-                              @if (status.note) {
-                                <span class="text-xs text-muted-foreground">{{ status.note }}</span>
-                              }
-                            </p>
-                          }
+                          <ng-icon
+                            name="lucideChevronRight"
+                            class="shrink-0 text-lg text-muted-foreground"
+                            aria-hidden="true"
+                          />
                         </div>
-                        <ng-icon
-                          name="lucideChevronRight"
-                          class="shrink-0 text-lg text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                      </div>
-                    </li>
+                      </li>
+                    }
+                  </ul>
+                  @if (last) {
+                    <app-page-control
+                      label="Seasons pages"
+                      noun="seasons"
+                      [page]="view().seasons.page"
+                      [pageCount]="view().seasons.pageCount"
+                      [total]="view().seasons.total"
+                      [path]="leagueHref()"
+                      fragment="seasons"
+                      (pageActivated)="pageRequested = true"
+                    />
                   }
-                </ul>
-                <app-page-control
-                  label="Seasons pages"
-                  noun="seasons"
-                  [page]="view().seasons.page"
-                  [pageCount]="view().seasons.pageCount"
-                  [total]="view().seasons.total"
-                  [path]="leagueHref()"
-                  fragment="seasons"
-                  (pageActivated)="pageRequested = true"
-                />
-              </div>
+                </div>
+              }
             } @else {
               <div
                 class="mt-5 flex flex-col items-center rounded-xl border border-dashed border-border px-6 py-10 text-center"
@@ -361,17 +383,28 @@ export class PublicLeagueContent {
     };
   });
 
-  protected readonly rows = computed(() => {
+  protected readonly groups = computed(() => {
     const { league, seasons } = this.view();
-    return seasons.rows.map((season) => ({
+    const now = this.now();
+    const { current, past } = splitPastSeasons(seasons.rows, now);
+    const row = (season: (typeof seasons.rows)[number]) => ({
       name: season.name,
       slug: season.slug,
       href: publicSeasonPath(league.organization.slug, league.slug, season.slug),
       names: publicPageNames({ organization: league.organization, league, season }),
       dates: seasonDates(season.startDate, season.endDate),
-      status: seasonStatus(season, this.now()),
-    }));
+      status: seasonStatus(season, now),
+    });
+    return [
+      { past: false, rows: current.map(row) },
+      { past: true, rows: past.map(row) },
+    ].filter((group) => group.rows.length > 0);
   });
+
+  // A later page holds only older seasons, so it cannot say that there is no current one.
+  protected readonly noCurrentSeason = computed(
+    () => this.view().seasons.page === 1 && this.groups()[0]?.past === true,
+  );
 
   private readonly shownSeasons = computed(() => this.view().seasons);
 

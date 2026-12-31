@@ -190,6 +190,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Management page:** the signed-in page where organizers run one league, season, tournament, camp, or training program.
 - **Needs your attention:** the list on the admin Overview of what an owner or admin should act on.
 - **Next season:** a league's published season that starts earliest among those that have not ended.
+- **Past season:** a published season that has had seven full days since its end date (UTC-12): ended Jan 6, it is past from Jan 14. The league's management and public pages list it under **Past seasons**. It stays public, and organizers manage it as before. A draft season is never past. Nothing is stored.
 - **No-access view:** what a page shows a signed-in user who may not open it.
 - **Not-found view:** the page for an unknown address, with HTTP 404 on public pages.
 - **Open season card:** the card on a public league page for the season whose registration is open.

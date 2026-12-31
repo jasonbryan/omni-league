@@ -140,6 +140,14 @@ describe('PublicLeaguePage offline', () => {
       );
     });
 
+    it('groups the saved rows by the viewer’s clock', () => {
+      const groups = [...host(harness).querySelectorAll('section#seasons [data-slot="card"] > ul')];
+      expect(groups.map((list) => [...list.querySelectorAll('h3')].map(text))).toEqual([
+        ['Summer 2027', 'Spring 2027', 'Fall 2026'],
+        ['Summer 2026', 'Spring 2026'],
+      ]);
+    });
+
     it('shows the saved-copy note under the heading block, with the saved time', () => {
       const expected = formatSavedTime(SAVED_AT, NOW);
       const h1 = host(harness).querySelector('main h1');

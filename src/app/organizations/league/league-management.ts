@@ -15,16 +15,12 @@ import {
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
-  lucideCalendarClock,
   lucideCalendarDays,
   lucideCheck,
-  lucideCircleCheck,
-  lucideCircleDashed,
   lucideGlobe,
   lucideMapPin,
   lucidePencil,
   lucidePlus,
-  lucideUsers,
 } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import {
@@ -34,7 +30,6 @@ import {
   genderLabel,
   levelLabel,
 } from '../../../../convex/lib/divisions';
-import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 import { sportName } from '../../../../convex/lib/sports';
 import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { api, injectMutation, injectQuery, skipToken } from '../../core/data/convex';
@@ -49,14 +44,12 @@ import { FormPanel } from '../../core/forms/form-panel';
 import { inputErrorOf } from '../admin/league-form';
 import { SavedNotice, type SavedChange } from '../admin/saved-notice';
 import { HlmBadge } from '../../ui/badge';
-import { ROW_TITLE_LINK } from '../admin/link-classes';
 import { publicSeasonPath } from '../public-league/public-league-path';
 import { LeagueContext, type OrganizerLeague } from './league-context';
 import { LeagueDetailsForm, type EarlierLeague } from './league-details-form';
 import { LeagueLanding, type LandingTarget } from './league-landing';
-import { seasonManagementPath } from '../season-management/season-management-path';
 import { leaguePath } from './league-path';
-import { seasonDates } from './season-dates';
+import { SeasonList } from './season-list';
 import { PublishSeasonDialog, type PublishSeasonOutcome } from './publish-season-dialog';
 import { minimumRosterText, SeasonCreateForm, type CreatedSeason } from './season-create-form';
 import { HlmCard } from '../../ui/card';
@@ -65,6 +58,8 @@ import { injectProgramArchived } from '../admin/program-archived';
 import { ProgramStatusBadge } from '../admin/program-status-badge';
 import { ProgramBreadcrumb } from '../admin/program-breadcrumb';
 import { paymentsViewer } from '../admin/payments-viewer';
+import { injectNow } from '../../core/now';
+import { splitPastSeasons } from '../past-seasons';
 
 const UNDO_FAILED = 'The earlier details could not be restored. Try again.';
 
@@ -100,19 +95,16 @@ interface PublishedSeason {
     RouterLink,
     SavedNotice,
     SeasonCreateForm,
+    SeasonList,
   ],
   providers: [
     provideIcons({
-      lucideCalendarClock,
       lucideCalendarDays,
       lucideCheck,
-      lucideCircleCheck,
-      lucideCircleDashed,
       lucideGlobe,
       lucideMapPin,
       lucidePencil,
       lucidePlus,
-      lucideUsers,
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -287,95 +279,25 @@ interface PublishedSeason {
                 description="Check your connection and try again."
               />
             </div>
-          } @else if (rows(); as rows) {
-            @if (rows.length > 0) {
-              <ul id="seasons-list" role="list" class="divide-y divide-border">
-                @for (row of rows; track row.seasonId) {
-                  <li
-                    [id]="'season-' + row.slug"
-                    class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5 md:px-5"
-                  >
-                    <div class="min-w-0 flex-1">
-                      <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                        <h3 tabindex="-1" class="me-1 font-medium">
-                          <a [routerLink]="seasonHref(row.slug)" [class]="seasonLink">{{
-                            row.name
-                          }}</a>
-                        </h3>
-                        @if (row.status === 'published' && !archived()) {
-                          <span hlmBadge variant="secondary"
-                            ><ng-icon
-                              name="lucideCircleCheck"
-                              data-icon="inline-start"
-                              aria-hidden="true"
-                            />Published</span
-                          >
-                        } @else if (row.status === 'draft') {
-                          <span hlmBadge variant="outline"
-                            ><ng-icon
-                              name="lucideCircleDashed"
-                              data-icon="inline-start"
-                              aria-hidden="true"
-                            />Draft</span
-                          >
-                        }
-                      </div>
-                      <div class="mt-1.5 flex flex-col gap-1">
-                        <p class="flex items-start gap-1.5 text-sm text-muted-foreground">
-                          <ng-icon
-                            name="lucideCalendarDays"
-                            class="mt-0.5 shrink-0 text-base"
-                            aria-hidden="true"
-                          /><span
-                            ><span class="sr-only">Dates: </span
-                            >{{ dates(row.startDate, row.endDate) }}</span
-                          >
-                        </p>
-                        <p class="flex items-start gap-1.5 text-sm text-muted-foreground">
-                          <ng-icon
-                            name="lucideCalendarClock"
-                            class="mt-0.5 shrink-0 text-base"
-                            aria-hidden="true"
-                          /><span>Registration deadline {{ day(row.registrationDeadline) }}</span>
-                        </p>
-                        <p class="flex items-start gap-1.5 text-sm text-muted-foreground">
-                          <ng-icon
-                            name="lucideUsers"
-                            class="mt-0.5 shrink-0 text-base"
-                            aria-hidden="true"
-                          /><span
-                            >{{ row.formatName }} · at least
-                            {{ row.minimumRosterSize }} players</span
-                          >
-                        </p>
-                      </div>
-                    </div>
-                    @if (league.status === 'published' && row.status !== 'published') {
-                      <button
-                        type="button"
-                        data-slot="button"
-                        aria-haspopup="dialog"
-                        [attr.data-season-id]="row.seasonId"
-                        [class]="outlineButton"
-                        (click)="publish(row, league.name)"
-                      >
-                        <ng-icon
-                          name="lucideGlobe"
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />Publish<span class="sr-only"> {{ row.name }}</span>
-                      </button>
-                    }
-                  </li>
-                }
-              </ul>
+          } @else if (grouped(); as grouped) {
+            @if (grouped.current.length > 0) {
+              <app-season-list
+                listId="seasons-list"
+                [seasons]="grouped.current"
+                [orgSlug]="context.orgSlug()"
+                [leagueSlug]="context.leagueSlug()"
+                [publishable]="league.status === 'published'"
+                (publish)="publish($event, league.name)"
+              />
             } @else {
               <div class="flex flex-col items-center px-6 py-10 text-center">
                 <span
                   class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
                   ><ng-icon name="lucideCalendarDays" class="text-xl" aria-hidden="true"
                 /></span>
-                <p class="mt-4 font-medium">No seasons yet</p>
+                <p class="mt-4 font-medium">
+                  {{ grouped.past.length > 0 ? 'No current season' : 'No seasons yet' }}
+                </p>
                 <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
                   Each run of {{ league.name }} is a season, with its own dates, registration,
                   teams, and schedule.
@@ -420,6 +342,28 @@ interface PublishedSeason {
             </div>
           }
         </section>
+        @if (grouped()?.past; as past) {
+          @if (past.length > 0) {
+            <section
+              aria-labelledby="past-seasons-heading"
+              hlmCard
+              size="bare"
+              class="overflow-hidden"
+            >
+              <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
+                <h2 id="past-seasons-heading" class="font-semibold">Past seasons</h2>
+              </div>
+              <app-season-list
+                listId="past-seasons-list"
+                [seasons]="past"
+                [orgSlug]="context.orgSlug()"
+                [leagueSlug]="context.leagueSlug()"
+                [publishable]="league.status === 'published'"
+                (publish)="publish($event, league.name)"
+              />
+            </section>
+          }
+        }
         <section
           id="details"
           aria-labelledby="details-heading"
@@ -509,9 +453,6 @@ export class LeagueManagement {
   protected readonly createdClass = CREATED_STATUS;
   protected readonly createdTitleClass = CREATED_TITLE;
   protected readonly placeholders = [1, 2, 3];
-  protected readonly seasonLink = ROW_TITLE_LINK;
-  protected readonly dates = seasonDates;
-  protected readonly day = formatCalendarDate;
 
   private readonly list = injectQuery(api.seasons.listForOrganizer, () => {
     const league = this.context.league();
@@ -520,6 +461,11 @@ export class LeagueManagement {
 
   protected readonly rows = computed(() => this.list.value());
   protected readonly failed = computed(() => this.list.error() !== undefined);
+  private readonly now = injectNow();
+  protected readonly grouped = computed(() => {
+    const rows = this.rows();
+    return rows && !this.failed() ? splitPastSeasons(rows, this.now()) : undefined;
+  });
   protected readonly sport = computed(() => {
     const league = this.context.league();
     return league ? sportName(league.sport) : '';
@@ -527,9 +473,6 @@ export class LeagueManagement {
   protected readonly leagueHref = computed(() =>
     leaguePath(this.context.orgSlug(), this.context.leagueSlug()),
   );
-  protected seasonHref(slug: string): string {
-    return seasonManagementPath(this.context.orgSlug(), this.context.leagueSlug(), slug);
-  }
   protected readonly details = computed(() => {
     const league = this.context.league();
     if (!league) return [];
@@ -776,9 +719,9 @@ export class LeagueManagement {
   }
 
   private focusSeasonRowOrHeading(slug: string): void {
-    const row = [...this.host.nativeElement.querySelectorAll('#seasons-list > li')].find(
-      (item) => item.id === `season-${slug}`,
-    );
+    const row = [
+      ...this.host.nativeElement.querySelectorAll('#seasons-list > li, #past-seasons-list > li'),
+    ].find((item) => item.id === `season-${slug}`);
     const target =
       row?.querySelector<HTMLElement>('h3') ??
       this.host.nativeElement.querySelector<HTMLElement>('#seasons-heading');
