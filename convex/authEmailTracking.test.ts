@@ -286,6 +286,7 @@ describe('crons', () => {
       { name: 'push:pruneUnseen', schedule: { type: 'daily', hourUTC: 9, minuteUTC: 17 } },
       { name: 'stripe/events:prune', schedule: { type: 'daily', hourUTC: 9, minuteUTC: 47 } },
       { name: 'programEnds:markEnded', schedule: { type: 'daily', hourUTC: 12, minuteUTC: 1 } },
+      { name: 'programAutoArchive:start', schedule: { type: 'daily', hourUTC: 12, minuteUTC: 11 } },
       { name: 'authEmail:reconcile', schedule: { type: 'interval', minutes: 10 } },
       { name: 'authEmail:cleanup', schedule: { type: 'hourly', minuteUTC: 23 } },
       { name: 'authEmail:dailyDigest', schedule: { type: 'daily', hourUTC: 0, minuteUTC: 15 } },
