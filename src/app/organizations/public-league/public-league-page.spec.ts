@@ -994,3 +994,81 @@ describe('PublicLeaguePage open season first and the seasons intro', () => {
     expect(panelText.indexOf(INTRO)).toBeLessThan(panelText.indexOf('No seasons yet'));
   });
 });
+
+describe('PublicLeaguePage past seasons', () => {
+  const headings = (el: HTMLElement) => [...el.querySelectorAll('#seasons h2')].map(text);
+  const groups = (el: HTMLElement) =>
+    [...el.querySelectorAll('#seasons [data-slot="card"] > ul')].map((list) =>
+      [...list.querySelectorAll('h3')].map(text),
+    );
+  const noCurrent = (el: HTMLElement) =>
+    text(el.querySelector('#seasons')).includes('There’s no current season.');
+
+  async function shown(url = PATH, results = leagueQueryResults()) {
+    const harness = await open(url);
+    emit(results);
+    await settle(harness);
+    return harness;
+  }
+
+  it('lists current seasons under Seasons and finished ones under Past seasons, each newest first', async () => {
+    const page = host(await shown());
+
+    expect(headings(page)).toEqual(['Seasons', 'Past seasons']);
+    expect(groups(page)).toEqual([
+      ['Summer 2027', 'Spring 2027'],
+      ['Fall 2026', 'Summer 2026', 'Spring 2026'],
+    ]);
+    const past = page.querySelectorAll('#seasons [data-slot="card"] > ul')[1];
+    expect(past.querySelector('a')?.getAttribute('href')).toBe(`${PATH}/seasons/fall-2026`);
+    expect(text(past.querySelector('[data-slot="badge"]'))).toBe('Ended');
+    expect(text(page.querySelector('#seasons h2 + p'))).toBe('7 seasons');
+    expect(page.querySelectorAll('#seasons nav')).toHaveLength(1);
+    expect(noCurrent(page)).toBe(false);
+  });
+
+  it('moves a season to Past seasons when the day turns on an open page', async () => {
+    // Spring 2027 ends May 16, so May 23 is its seventh full day after it.
+    vi.setSystemTime(Date.parse('2027-05-24T11:59:00Z'));
+    const harness = await shown();
+    expect(groups(host(harness))[0]).toEqual(['Summer 2027', 'Spring 2027']);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settle(harness);
+
+    expect(groups(host(harness))).toEqual([
+      ['Summer 2027'],
+      ['Spring 2027', 'Fall 2026', 'Summer 2026', 'Spring 2026'],
+    ]);
+  });
+
+  it('shows no Past seasons heading when no season is past', async () => {
+    const two = { ...seasonsPage(1, 2), rows: SEASONS.slice(0, 2) };
+    const page = host(await shown(PATH, leagueQueryResults({ seasons: two })));
+
+    expect(headings(page)).toEqual(['Seasons']);
+    expect(groups(page)).toEqual([['Summer 2027', 'Spring 2027']]);
+    expect(noCurrent(page)).toBe(false);
+  });
+
+  it('says there is no current season when every season is past', async () => {
+    vi.setSystemTime(at('2028-06-01'));
+    const page = host(await shown());
+
+    expect(headings(page)).toEqual(['Seasons', 'Past seasons']);
+    expect(noCurrent(page)).toBe(true);
+    expect(groups(page)).toEqual([
+      ['Summer 2027', 'Spring 2027', 'Fall 2026', 'Summer 2026', 'Spring 2026'],
+    ]);
+    expect(page.querySelectorAll('#seasons nav')).toHaveLength(1);
+  });
+
+  it('groups a later page by its own rows, and says nothing about the current seasons of page 1', async () => {
+    const page = host(await shown(`${PATH}?page=2`, leagueQueryResults({ page: 2 })));
+
+    expect(headings(page)).toEqual(['Seasons', 'Past seasons']);
+    expect(groups(page)).toEqual([['Fall 2025', 'Summer 2025']]);
+    expect(noCurrent(page)).toBe(false);
+    expect(text(page.querySelector('#seasons nav p'))).toBe('6–7 of 7 seasons');
+  });
+});

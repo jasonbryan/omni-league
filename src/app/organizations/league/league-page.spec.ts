@@ -29,7 +29,45 @@ import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 
 const tokens = (value: string) => value.split(' ').sort();
 
+// The harness seasons are dated, and would become past seasons as real time goes on.
+const TODAY = Date.parse('2027-01-02T18:00:00Z');
+
+const SPRING_2026 = {
+  ...SEASONS[1],
+  seasonId: 'se_spring26',
+  name: 'Spring 2026',
+  slug: 'spring-2026',
+  startDate: '2026-03-04',
+  endDate: '2026-05-13',
+  registrationDeadline: '2026-02-18',
+};
+const FALL_2026 = {
+  ...SEASONS[1],
+  seasonId: 'se_fall26',
+  name: 'Fall 2026',
+  slug: 'fall-2026',
+  startDate: '2026-09-09',
+  endDate: '2026-11-11',
+  registrationDeadline: '2026-08-26',
+};
+const OLD_DRAFT = {
+  ...SPRING_2026,
+  seasonId: 'se_draft25',
+  name: 'Fall 2025',
+  slug: 'fall-2025',
+  startDate: '2025-09-10',
+  endDate: '2025-11-12',
+  registrationDeadline: '2025-08-27',
+  status: 'draft',
+};
+const WITH_PAST = [...SEASONS, FALL_2026, SPRING_2026, OLD_DRAFT];
+
 describe('LeaguePage', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: TODAY });
+  });
+  afterEach(() => vi.useRealTimers());
+
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
   let page: HTMLElement;
@@ -976,6 +1014,91 @@ describe('LeaguePage', () => {
     it('is hidden from 1024px', async () => {
       await open(COED, []);
       expect(page.querySelector('header')?.classList).toContain('lg:hidden');
+    });
+  });
+
+  describe('past seasons', () => {
+    const current = () => page.querySelector('section[aria-labelledby="seasons-heading"]')!;
+    const past = () => page.querySelector('section[aria-labelledby="past-seasons-heading"]');
+    const titles = (section: Element | null) =>
+      [...(section?.querySelectorAll('li h3') ?? [])].map((h3) => text(h3));
+    const headings = () =>
+      [...page.querySelectorAll('h2')]
+        .map((h2) => text(h2))
+        .filter((name) => name?.includes('easons'));
+
+    it('lists them under their own heading, newest first, after the current seasons and any old draft', async () => {
+      await open(COED, WITH_PAST);
+
+      expect(headings()).toEqual(['Seasons', 'Past seasons']);
+      expect(titles(current())).toEqual(['Fall 2027', 'Summer 2027', 'Fall 2025']);
+      expect(titles(past())).toEqual(['Fall 2026', 'Spring 2026']);
+    });
+
+    it('keeps a past season’s link and status, with no Publish button', async () => {
+      await open(COED, WITH_PAST);
+      const row = past()!.querySelector('li')!;
+
+      expect(row.id).toBe('season-fall-2026');
+      expect(row.querySelector('a')!.getAttribute('href')).toBe(`${LEAGUE_URL}/seasons/fall-2026`);
+      expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Published');
+      expect(past()!.querySelector('button')).toBeNull();
+    });
+
+    it('focuses a past season that the address names', async () => {
+      Element.prototype.scrollIntoView = vi.fn();
+      try {
+        await open(COED, WITH_PAST, `${LEAGUE_URL}#season-spring-2026`);
+        expect(document.activeElement).toBe(past()!.querySelector('#season-spring-2026 h3'));
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      }
+    });
+
+    it('moves a season to Past seasons when the day turns on an open page', async () => {
+      // Summer 2027 ends Aug 25, so Sep 1 is its seventh full day after it.
+      vi.useRealTimers();
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout'],
+        now: Date.parse('2027-09-02T11:59:00Z'),
+        shouldAdvanceTime: true,
+      });
+      await open(COED, [SEASONS[1]]);
+      expect(titles(current())).toEqual(['Summer 2027']);
+      expect(past()).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await o.flush();
+
+      expect(titles(current())).toEqual([]);
+      expect(titles(past())).toEqual(['Summer 2027']);
+    });
+
+    it('shows no Past seasons heading when no season is past', async () => {
+      await open(COED, SEASONS);
+
+      expect(headings()).toEqual(['Seasons']);
+      expect(past()).toBeNull();
+    });
+
+    it('says there is no current season when all are past, and still offers to create one', async () => {
+      await open(COED, [FALL_2026, SPRING_2026]);
+
+      expect(text(current().querySelector('p.font-medium'))).toBe('No current season');
+      expect(current().querySelector('ul')).toBeNull();
+      expect(titles(past())).toEqual(['Fall 2026', 'Spring 2026']);
+      const button = buttonNamed(current(), 'Create a season')!;
+      button.click();
+      await o.flush();
+      expect(document.activeElement).toBe(document.querySelector('#create-season #name'));
+    });
+
+    it('offers no new season to an archived league whose seasons are all past', async () => {
+      await open({ ...COED, status: 'archived' }, [FALL_2026]);
+
+      expect(text(current().querySelector('p.font-medium'))).toBe('No current season');
+      expect(buttonNamed(current() as HTMLElement, 'Create a season')).toBeUndefined();
+      expect(titles(past())).toEqual(['Fall 2026']);
     });
   });
 });

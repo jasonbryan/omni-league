@@ -82,7 +82,9 @@ const status = (page: Page) => page.locator('[data-slot="save-status"]');
 const chip = (page: Page, group: string, label: string) =>
   details(page).locator(`#details-${group}`).getByRole('radio', { name: label, exact: true });
 const seasonRow = (page: Page, name: string) =>
-  page.locator('#seasons-list > li').filter({ has: page.getByRole('heading', { name }) });
+  page
+    .locator('#seasons-list > li, #past-seasons-list > li')
+    .filter({ has: page.getByRole('heading', { name }) });
 
 test.describe('League management: league details', () => {
   test('an admin changes the format to 6v6: draft Fall 2027 follows, published Summer 2027 keeps 4v4, and Undo returns both', async ({

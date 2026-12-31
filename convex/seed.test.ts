@@ -17,6 +17,7 @@ import { checkCampSessionFields } from './lib/campSessionInput';
 import { checkSeasonFields } from './lib/seasonInput';
 import { checkSeasonPrices, seasonPriceLimits } from './lib/seasonPricing';
 import { WEEKDAY_NAMES, checkTrainingPattern, weekdayOf } from './lib/trainingPattern';
+import { latestDueFinishDay } from './lib/autoArchive';
 import { coachNamesOf } from './lib/programCoaches';
 import { autoArchiveOf } from './lib/programFinish';
 import { programStatus } from './lib/programStatus';
@@ -411,7 +412,7 @@ describe('seed:demo', () => {
         playersPerSide: 7,
         minimumRosterSize: 7,
         startDate: '2026-08-25',
-        endDate: '2026-10-20',
+        endDate: '2026-10-19',
         registrationDeadline: '2026-08-18',
         status: 'published',
         maxTeams: undefined,
@@ -2072,6 +2073,7 @@ describe('seed:demo seasons dated from the run', () => {
       expect(seasonPhase(next.season, run)).toBe('registrationClosed');
       expect(past?.league).toBe('coed-7v7-rec');
       expect(seasonPhase(past.season, run)).toBe('ended');
+      expect(past.season.endDate <= latestDueFinishDay(dateAtUtcMinus12(run))).toBe(true);
       expect(current?.season.status).toBe('published');
       expect(next?.season.status).toBe('published');
       expect(past?.season.status).toBe('published');
