@@ -18,6 +18,7 @@ import { checkSeasonFields } from './lib/seasonInput';
 import { checkSeasonPrices, seasonPriceLimits } from './lib/seasonPricing';
 import { WEEKDAY_NAMES, checkTrainingPattern, weekdayOf } from './lib/trainingPattern';
 import { coachNamesOf } from './lib/programCoaches';
+import { autoArchiveOf } from './lib/programFinish';
 import { programStatus } from './lib/programStatus';
 import { DEMO_ORGANIZATION_SLUGS, isReservedSlug, isSlug } from './lib/slugs';
 import { sportName } from './lib/sports';
@@ -49,7 +50,7 @@ const ROWS = {
   locations: 25,
   customLevels: 1,
   leagues: 47,
-  seasons: 10,
+  seasons: 11,
   tournaments: 9,
   camps: 5,
   campSessions: 7,
@@ -267,7 +268,7 @@ describe('seed:demo', () => {
     ]);
   });
 
-  test('adds the two Later draft seasons and the six published ones of Gulf Coast Sport & Social, a draft of Rockport Sand Volleyball, and one of Saguaro Valley Softball, as seasons.create would take them', async () => {
+  test('adds the two Later draft seasons and the seven published ones of Gulf Coast Sport & Social, a draft of Rockport Sand Volleyball, and one of Saguaro Valley Softball, as seasons.create would take them', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const rows = await t.run(async (ctx) => {
@@ -417,6 +418,20 @@ describe('seed:demo', () => {
         maxRosterSize: undefined,
       },
       {
+        organization: 'gulf-coast-sport-social',
+        league: 'wednesday-coed-slow-pitch',
+        name: 'Last season',
+        slug: 'last-season',
+        playersPerSide: 10,
+        minimumRosterSize: 10,
+        startDate: '2026-08-31',
+        endDate: '2026-10-26',
+        registrationDeadline: '2026-08-24',
+        status: 'published',
+        maxTeams: undefined,
+        maxRosterSize: undefined,
+      },
+      {
         organization: 'rockport-sand-volleyball',
         league: 'wednesday-coed-2s',
         name: 'First season',
@@ -524,7 +539,7 @@ describe('seed:demo', () => {
       seasons: 1,
     });
     const after = await t.run((ctx) => ctx.db.query('seasons').collect());
-    expect(after).toHaveLength(10);
+    expect(after).toHaveLength(11);
     for (const season of before) expect(after).toContainEqual(season);
     expect(
       after.find((season) => season.slug === 'later-season' && season.playersPerSide === 7),
@@ -546,6 +561,7 @@ describe('seed:demo', () => {
       ['current-season', 'published'],
       ['next-season', 'published'],
       ['past-season', 'published'],
+      ['last-season', 'published'],
       ['first-season', 'draft'],
     ]);
 
@@ -554,7 +570,7 @@ describe('seed:demo', () => {
       seasons: 4,
     });
     const after = await t.run((ctx) => ctx.db.query('seasons').collect());
-    expect(after).toHaveLength(10);
+    expect(after).toHaveLength(11);
     for (const draft of drafts) expect(after).toContainEqual(draft);
     const upcoming = after.filter((season) => season.slug === 'upcoming-season');
     expect(
@@ -1333,7 +1349,7 @@ describe('seed:demo tournaments', () => {
 });
 
 describe('seed:demo program statuses', () => {
-  test('gives the Gulf Coast league list a draft, a published league between seasons, and one in progress', async () => {
+  test('gives the Gulf Coast league list a draft, a published league between seasons, one in progress, and an ended one', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const statuses = await t.run(async (ctx) => {
@@ -1355,7 +1371,7 @@ describe('seed:demo program statuses', () => {
           ),
         );
     });
-    expect(new Set(statuses)).toEqual(new Set(['draft', 'published', 'inProgress']));
+    expect(new Set(statuses)).toEqual(new Set(['draft', 'published', 'inProgress', 'ended']));
   });
 
   test('gives each Gulf Coast tournament, camp, and training list a draft, a published program still to come, and an ended one', async () => {
@@ -1387,6 +1403,35 @@ describe('seed:demo program statuses', () => {
       ).toBe(true);
     }
   });
+});
+
+describe('seed:demo programs that will be archived by themselves', () => {
+  test.each(['2026-10-27', '2027-03-03', '2027-06-15', '2028-02-29'])(
+    'show their archive day for a week after a run on %s, one of each type',
+    async (date) => {
+      vi.setSystemTime(Date.parse(`${date}T18:00:00Z`));
+      const t = setup();
+      await t.mutation(internal.seed.insertDemoData, {});
+      const today = dateAtUtcMinus12(Date.now());
+      const ended = await t.run(async (ctx) => {
+        const found = [];
+        for (const program of await ctx.db.query('programs').collect()) {
+          const autoArchive = await autoArchiveOf(ctx, program);
+          if (autoArchive && autoArchive.lastDay < today) found.push({ program, ...autoArchive });
+        }
+        return found;
+      });
+      expect(ended.map(({ program }) => [program.type, program.name]).sort()).toEqual([
+        ['camp', 'Softball Fundamentals Camp'],
+        ['league', 'Wednesday Coed Slow-Pitch'],
+        ['tournament', 'Bayside Sevens Cup'],
+        ['training', 'Footwork Clinic'],
+      ]);
+      for (const { program, finishDay } of ended) {
+        expect(finishDay, program.name).toBe(addCalendarDays(today, -1));
+      }
+    },
+  );
 });
 
 describe('seed:demo archived program', () => {
@@ -2193,7 +2238,7 @@ describe('seed:demo seasons dated from the run', () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const first = await t.run((ctx) => ctx.db.query('seasons').collect());
-    expect(first).toHaveLength(10);
+    expect(first).toHaveLength(11);
     vi.setSystemTime(RUN + 90 * 24 * 60 * 60 * 1000);
     await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual(NO_ROWS);
     expect(await t.run((ctx) => ctx.db.query('seasons').collect())).toEqual(first);
@@ -2327,6 +2372,7 @@ describe('seed:demo divisions on an empty deployment', () => {
     await t.mutation(internal.seed.insertDemoData, {});
     const seasons = await t.run((ctx) => ctx.db.query('seasons').collect());
     expect(seasons.map((row) => formatLabel(row.playersPerSide)).sort()).toEqual([
+      '10v10',
       '10v10',
       '2v2',
       '2v2',

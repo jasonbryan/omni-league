@@ -44,7 +44,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 
 ## Organizations and programs
 
-- **Archive:** an owner's or admin's action that takes a program off public pages and out of the current program lists, and stops every change to it. **Restore** puts it back as it was.
+- **Archive:** an owner's or admin's action that takes a program off public pages and out of the current program lists, and stops every change to it. A program that finished is also archived by itself on the 8th day after its **finish day**: the later of its last day and the day its latest result was entered, at UTC-12. A tournament with games and no champion has not finished. **Restore** puts it back as it was, and it is not archived by itself again until it finishes on a later day.
 - **City, state:** an organization's optional place, such as "Corpus Christi, TX".
 - **Current program:** a program that still has a day left. Find a program lists only these.
 - **Draft:** a league, season, tournament, camp, or training program that is not published yet. Only staff see it.

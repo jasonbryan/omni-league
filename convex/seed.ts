@@ -589,8 +589,9 @@ interface RunSeason {
 }
 
 // Dated from the run, so each new deployment shows four seasons with registration open, one in
-// progress, one past its deadline and one ended, two drafts after the open ones, and one that its
-// organization's past-due bill keeps a draft.
+// progress, one past its deadline and two ended, two drafts after the open ones, and one that its
+// organization's past-due bill keeps a draft. The Last season is its league's only one, so the league
+// has ended and will be archived by itself.
 export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -681,6 +682,16 @@ export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
     endDaysFromRun: -7,
   },
   {
+    organizationSlug: 'gulf-coast-sport-social',
+    leagueSlug: 'wednesday-coed-slow-pitch',
+    name: 'Last season',
+    slug: 'last-season',
+    playersPerSide: 10,
+    deadlineDaysFromRun: -64,
+    startDaysFromRun: -57,
+    endDaysFromRun: -1,
+  },
+  {
     organizationSlug: 'rockport-sand-volleyball',
     leagueSlug: 'wednesday-coed-2s',
     name: 'First season',
@@ -738,7 +749,7 @@ interface DemoTournament {
   status: 'draft' | 'published';
 }
 
-// Dated from the run, so a new deployment shows each tournament ahead of its dates, the published one with registration open.
+// Dated from the run. The last one ended the day before, so it shows as ended for a week.
 export const DEMO_TOURNAMENTS: readonly DemoTournament[] = [
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -842,9 +853,9 @@ export const DEMO_TOURNAMENTS: readonly DemoTournament[] = [
     sport: 'soccer',
     locations: ['Bayside Athletic Complex'],
     division: division('coed', 7, 'rec'),
-    startDaysFromRun: -30,
-    endDaysFromRun: -29,
-    deadlineDaysFromRun: -37,
+    startDaysFromRun: -2,
+    endDaysFromRun: -1,
+    deadlineDaysFromRun: -9,
     maximumTeams: 8,
     status: 'published',
   },
@@ -949,7 +960,7 @@ export const DEMO_CAMPS: readonly DemoCamp[] = [
     locations: ['Flour Bluff Softball Park'],
     minimumAge: 8,
     maximumAge: 12,
-    sessions: [{ name: 'Week 1', startDaysFromRun: -28, ...WEEK_OF_MORNINGS }],
+    sessions: [{ name: 'Week 1', startDaysFromRun: -5, ...WEEK_OF_MORNINGS }],
     published: true,
   },
 ];
@@ -984,7 +995,8 @@ interface DemoTraining {
   classPriceCents?: number;
   published: boolean;
   classes: {
-    weekday: number;
+    /** Absent for the weekday that `firstDaysFromRun` falls on. */
+    weekday?: number;
     firstDaysFromRun: number;
     deadlineDaysFromRun: number;
     startTime: string;
@@ -1057,16 +1069,15 @@ const DEMO_TRAININGS: readonly DemoTraining[] = [
   },
   {
     organizationSlug: 'gulf-coast-sport-social',
-    name: 'Monday Footwork Clinic',
-    slug: 'monday-footwork-clinic',
+    name: 'Footwork Clinic',
+    slug: 'footwork-clinic',
     sport: 'soccer',
     locations: ['Bayside Athletic Complex'],
     coachNames: ['Priya Nair'],
     published: true,
     classes: {
-      weekday: WEEKDAY_NAMES.indexOf('Monday'),
-      firstDaysFromRun: -70,
-      deadlineDaysFromRun: -71,
+      firstDaysFromRun: -22,
+      deadlineDaysFromRun: -23,
       startTime: '18:00',
       endTime: '19:00',
       weeks: 4,
@@ -1117,9 +1128,10 @@ async function ensureTrainingClasses(
   if (!found) return 0;
   if (found.training.pattern !== undefined) return 0;
   const earliest = addCalendarDays(today, demo.classes.firstDaysFromRun);
-  const firstDate = addCalendarDays(earliest, (demo.classes.weekday - weekdayOf(earliest) + 7) % 7);
+  const weekday = demo.classes.weekday ?? weekdayOf(earliest);
+  const firstDate = addCalendarDays(earliest, (weekday - weekdayOf(earliest) + 7) % 7);
   return insertTrainingClasses(ctx, found.training, {
-    weekday: demo.classes.weekday,
+    weekday,
     startTime: demo.classes.startTime,
     endTime: demo.classes.endTime,
     firstDate,

@@ -2,15 +2,13 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import type { ArchiveRefusalCode } from './archiveInput';
 import { sessionsOf } from './campPublicList';
+import { LEAGUE_SEASONS_LIMIT } from './programFinish';
 import { programStatus, runsOf, type ProgramRun } from './programStatus';
 import { dateAtUtcMinus12 } from './registration';
 import { classesToAttend } from './trainingRegistrationReads';
 import { waitingQueueOf } from './trainingWaitlistQueue';
 
 type Ctx = Pick<QueryCtx, 'db'>;
-
-// Far more seasons than a league holds, so the reads stay bounded.
-const LEAGUE_SEASONS_LIMIT = 200;
 
 /** A league's published seasons, the latest start first. */
 export function publishedSeasonsOf(

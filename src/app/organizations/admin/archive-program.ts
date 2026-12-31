@@ -15,6 +15,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideArchive } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import type { ProgramFinishDays } from '../../../../convex/lib/autoArchive';
 import type { LeagueStatus } from '../../../../convex/lib/leagueStatus';
 import { mayInOrganization } from '../../../../convex/lib/permissions';
 import type { ProgramType } from '../../../../convex/lib/programs';
@@ -31,6 +32,8 @@ export interface ArchivableProgram {
   name: string;
   status: LeagueStatus;
   role: string;
+  autoArchive?: ProgramFinishDays;
+  archivedAutomatically?: true;
 }
 
 /** The Archive button of a program's page and its dialog. Only an owner or admin gets them. */

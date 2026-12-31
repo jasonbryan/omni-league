@@ -37,6 +37,7 @@ import { leagueStatusValidator } from './lib/leagueStatus';
 import { logoUrlField } from './lib/organizationLogo';
 import { organizerLocations } from './lib/organizerLeague';
 import { publishedSeasonsOf } from './lib/programArchive';
+import { autoArchiveAnswer, autoArchiveFields } from './lib/programFinish';
 import { leaguePageSeasons, leagueLocations } from './lib/publicLeague';
 import { getLeaguePublicPageReturns, type PublicLeaguePage } from './lib/publicPage';
 import { roleValidator } from './lib/roles';
@@ -422,6 +423,7 @@ export const getOrganizerContext = query({
       organization: v.object({ name: v.string(), slug: v.string() }),
       organizationId: v.id('organizations'),
       division: organizerDivisionValidator,
+      ...autoArchiveFields,
     }),
   ),
   handler: async (ctx, args) => {
@@ -432,6 +434,7 @@ export const getOrganizerContext = query({
     if (!access) return null;
     const locations = await organizerLocations(ctx, league);
     const division = await organizerDivision(ctx, league);
+    const program = await ctx.db.get('programs', league.programId);
     return {
       leagueId: league._id,
       programId: league.programId,
@@ -445,6 +448,7 @@ export const getOrganizerContext = query({
       organization: { name: organization.name, slug: organization.slug },
       organizationId: organization._id,
       division,
+      ...(program && (await autoArchiveAnswer(ctx, program, { manages: true }))),
     };
   },
 });
