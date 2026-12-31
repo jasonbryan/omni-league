@@ -809,6 +809,7 @@ describe('ProgramCoaches', () => {
       const pressRemove = () => press('Remove Marcus Webb');
       await expectQuestion(o, pressRemove, () => button('Remove Marcus Webb'), {
         heading: 'Remove Marcus Webb?',
+        body: 'The name leaves the public page. You can undo this right after.',
         action: 'Remove coach',
       });
     });

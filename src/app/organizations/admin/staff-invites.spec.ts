@@ -128,9 +128,17 @@ describe('AdminStaff: the invite panel of a pending invite', () => {
       await openPanel('inv_dana');
       await expectQuestion(o, () => o.press(revokeButton()), revokeButton, {
         heading: `Revoke the invite to ${DANA}?`,
+        body: 'Its link stops working. You can undo this right after.',
         action: 'Revoke invite',
       });
       expect(panel()).not.toBeNull();
+    });
+
+    it('promises no Undo for an invite that has expired', async () => {
+      await openPanel('inv_castillo');
+      await o.press(revokeButton());
+      expect(text(question())).toContain('Its link has already expired.');
+      expect(text(question())).not.toContain('undo');
     });
 
     it('the question goes when someone else takes the invite away, and focus goes to why', async () => {

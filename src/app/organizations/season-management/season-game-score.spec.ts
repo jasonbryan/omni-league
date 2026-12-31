@@ -5,6 +5,7 @@ import { setBrowserOnline } from '../admin/testing/offline-view';
 import { COED } from '../league/testing/league-harness';
 import { EMPTY_SEASON, LIST_GAMES, openSeason } from './testing/season-harness';
 import { expectQuestion, goAhead } from '../admin/testing/question';
+import { gameName } from './season-schedule-text';
 
 const CONFIRM = 'leagueGames:confirmResult';
 const ENTER = 'leagueGames:enterResult';
@@ -337,6 +338,7 @@ describe('SeasonGameScore', () => {
         () => button('Clear'),
         {
           heading: 'Clear the result?',
+          body: `The score of ${gameName(GAME)} is removed. You can undo this right after.`,
           action: 'Clear result',
         },
       );

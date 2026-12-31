@@ -871,6 +871,7 @@ describe('BracketGame', () => {
       const clearButton = () => button('g_2', 'Clear result');
       await expectQuestion(o, () => press(clearButton()), clearButton, {
         heading: 'Clear the result?',
+        body: 'The score of Bravo v Charlie is removed. You can undo this right after.',
         action: 'Clear result',
       });
     });

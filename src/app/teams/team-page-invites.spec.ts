@@ -685,6 +685,7 @@ describe('TeamPage: invites', () => {
       };
       await expectQuestion(o, press, () => revokeButton(1), {
         heading: 'Revoke the invite to kai.nakamura@example.com?',
+        body: 'Its link stops working. To invite them again, create a new invite.',
         action: 'Revoke invite',
       });
     });

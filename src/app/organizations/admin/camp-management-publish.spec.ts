@@ -20,6 +20,7 @@ import {
   SESSIONS,
   session,
 } from './testing/camp-harness';
+import { goAhead } from './testing/question';
 
 const tokens = (value: string) => value.split(' ').sort();
 const PUBLIC_PATH = `/organizations/${COASTAL.slug}/camps/junior-beach-volleyball-camp`;
@@ -212,6 +213,7 @@ describe('CampManagement publishing', () => {
       await o.flush();
       deleteButtons(page)[0].click();
       await o.flush();
+      await goAhead(o);
       o.convex.calls[0].reject(
         new ConvexError({ code: 'lastSession', message: CAMP_SESSION_MESSAGES.lastSession }),
       );

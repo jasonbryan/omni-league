@@ -17,6 +17,7 @@ import {
   openSeason,
 } from './testing/season-harness';
 import { expectQuestion, goAhead } from '../admin/testing/question';
+import { gameName } from './season-schedule-text';
 
 const CREATE = 'leagueGames:create';
 const UPDATE = 'leagueGames:update';
@@ -702,7 +703,8 @@ describe('SeasonSchedule', () => {
       await open([DRAFT, HELD]);
       const pressDelete = () => press(section(), /^Delete Shore Thing v Sandstorm/);
       await expectQuestion(o, pressDelete, () => buttonIn(section(), /^Delete Shore Thing/), {
-        heading: 'Delete the draft game on Feb 20, 2027?',
+        heading: 'Delete the draft game?',
+        body: `${gameName(DRAFT)} goes off the schedule. You can undo this right after.`,
         action: 'Delete game',
       });
       await pressDelete();
@@ -738,7 +740,7 @@ describe('SeasonSchedule', () => {
       await open([{ ...DRAFT, status: 'published' }]);
       await press(table(), 'Delete');
       expect(spaced(dialog())).toContain(
-        "Delete the game on Feb 20, 2027? It goes off the public schedule, and its score reports and stat lines are deleted. This can't be undone.",
+        "Delete the game on Feb 20, 2027? Shore Thing v Sandstorm, Sat, Feb 20, 2027, 6:00 PM goes off the public schedule, and its score reports and stat lines are deleted. This can't be undone.",
       );
       expect(calls()).toEqual([]);
       await press(dialog()!, 'Delete game');
@@ -925,6 +927,7 @@ describe('SeasonSchedule', () => {
       await open([...DRAFTS, ...KEPT]);
       await expectQuestion(o, askBulk, bulkButton, {
         heading: 'Delete 28 draft games?',
+        body: 'They go off the schedule, and published games stay. You can undo this right after.',
         action: 'Delete draft games',
       });
     });

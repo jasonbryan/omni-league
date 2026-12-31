@@ -477,6 +477,7 @@ describe('CampManagement', () => {
       it('asks first, and a dismissed question deletes nothing', async () => {
         await expectQuestion(o, pressDelete, () => deleteButton('Week 1'), {
           heading: 'Delete Week 1?',
+          body: 'The session goes off the camp. You can undo this right after.',
           action: 'Delete session',
         });
       });

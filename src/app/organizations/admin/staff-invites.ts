@@ -293,7 +293,9 @@ export class StaffInvites {
       question: {
         icon: 'lucideBan',
         heading: `Revoke the invite to ${invite.email}?`,
-        body: 'Its link stops working. You can undo this right after.',
+        body: this.isExpired(invite)
+          ? 'Its link has already expired. You can invite this address again.'
+          : 'Its link stops working. You can undo this right after.',
         action: 'Revoke invite',
       },
       opener: event.currentTarget as HTMLElement,

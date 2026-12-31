@@ -482,6 +482,7 @@ describe('TrainingManagement', () => {
       it('asks first, and a dismissed question cancels nothing', async () => {
         await expectQuestion(o, pressCancel, () => rowButton('Tue, Jan 5, 2027', 'Cancel'), {
           heading: 'Cancel the class on Tue, Jan 5, 2027?',
+          body: 'Nobody can register for it while it is cancelled. You can restore it later.',
           keep: 'Keep class',
           action: 'Cancel class',
         });

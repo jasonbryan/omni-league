@@ -20,7 +20,12 @@ export async function expectQuestion(
   { flush, convex }: Opened,
   press: () => Promise<unknown>,
   opener: () => Element | null | undefined,
-  { heading, keep = 'Cancel', action }: { heading: string; keep?: string; action: string },
+  {
+    heading,
+    body,
+    keep = 'Cancel',
+    action,
+  }: { heading: string; body: string; keep?: string; action: string },
 ): Promise<void> {
   const sent = convex.calls.length;
   const dismissals = [
@@ -31,6 +36,7 @@ export async function expectQuestion(
   for (const dismiss of dismissals) {
     await press();
     expect(text(question()!.querySelector('h2'))).toBe(heading);
+    expect(text(question()!.querySelector('p'))).toBe(body);
     expect(buttons().map((button) => text(button))).toEqual([keep, action]);
     expect(document.activeElement).toBe(buttons()[0]);
     dismiss();
