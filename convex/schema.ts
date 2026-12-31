@@ -188,6 +188,10 @@ export default defineSchema({
     status: programStatusValidator,
     /** What the program was before it was archived, which a restore gives back. Set only while `status` is `archived`. */
     archivedFrom: v.optional(publicationValidator),
+    /** Set while the program is archived by `convex/programAutoArchive.ts`, not by a person. */
+    archivedAutomatically: v.optional(v.literal(true)),
+    /** The finish day, `YYYY-MM-DD`, that a restore found already past. The program is not archived by itself for that day or an earlier one. */
+    keptFinishDay: v.optional(v.string()),
     locationIds: v.array(v.id('locations')),
     gender: genderValidator,
     playersPerSide: v.number(),
@@ -220,6 +224,7 @@ export default defineSchema({
       'sortName',
     ])
     .index('by_current_and_endDate', ['current', 'endDate'])
+    .index('by_status_and_type_and_endDate', ['status', 'type', 'endDate'])
     .searchIndex('search_searchText', {
       searchField: 'searchText',
       filterFields: ['status', 'type', 'sport', 'current'],

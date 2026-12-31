@@ -13,19 +13,24 @@ import {
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideArchiveRestore } from '@ng-icons/lucide';
+import { comingAutoArchiveDay, nextAutoArchiveRunAt } from '../../../../convex/lib/autoArchive';
 import { mayInOrganization } from '../../../../convex/lib/permissions';
 import type { ProgramType } from '../../../../convex/lib/programs';
+import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
+import { injectNowAtDeadlines } from '../../core/now-at-deadlines';
 import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import type { ArchivableProgram } from './archive-program';
 import { OUTLINE_BUTTON } from './button-classes';
+import { formatShortDate } from './format-day';
 import { PROGRAM_NOUNS } from './program-nouns';
 
+const AUTOMATICALLY = 'It was archived automatically a week after it finished.';
 const ARCHIVED = 'It’s off your public page, and nobody can register for it or change it.';
 
-/** What a program's page says while the program is archived, with Restore for an owner or admin, and once it is restored. */
+/** What a program's page says about archiving: the day it will be archived by itself, that it is archived, with Restore for an owner or admin, and that it is restored. */
 @Component({
   selector: 'app-archived-notice',
   imports: [AdminAlert, AdminOfflineAlert, HlmSpinner, NgIcon],
@@ -88,6 +93,11 @@ const ARCHIVED = 'It’s off your public page, and nobody can register for it or
         "
       />
     }
+    @if (autoArchiveDay(); as day) {
+      <p data-slot="auto-archive" class="mt-6 text-sm text-muted-foreground">
+        This {{ noun() }} has ended. It will be archived on {{ day }}.
+      </p>
+    }
   `,
 })
 export class ArchivedNotice {
@@ -105,8 +115,21 @@ export class ArchivedNotice {
     mayInOrganization(this.program().role, 'manageOrganization'),
   );
   protected readonly description = computed(() =>
-    this.mayRestore() ? ARCHIVED : `${ARCHIVED} An owner or admin can restore it.`,
+    [
+      ...(this.program().archivedAutomatically ? [AUTOMATICALLY] : []),
+      ARCHIVED,
+      ...(this.mayRestore() ? [] : ['An owner or admin can restore it.']),
+    ].join(' '),
   );
+
+  // Every run can change the line: the program has ended by then, or the run has missed it.
+  private readonly now = injectNowAtDeadlines(() => [nextAutoArchiveRunAt(Date.now())]);
+  protected readonly autoArchiveDay = computed(() => {
+    const { autoArchive } = this.program();
+    const now = this.now();
+    if (!autoArchive || autoArchive.lastDay >= dateAtUtcMinus12(now)) return null;
+    return formatShortDate(comingAutoArchiveDay(autoArchive.finishDay, now));
+  });
 
   protected readonly offlineDescription = computed(
     () => `The ${this.noun()} is still archived. Try again when you're connected.`,

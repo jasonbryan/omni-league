@@ -1,5 +1,7 @@
 import type { LeagueStatus } from '../../../../convex/lib/leagueStatus';
+import type { ProgramType } from '../../../../convex/lib/programs';
 import {
+  canEnd,
   programStatus,
   type ProgramRun,
   type ShownProgramStatus,
@@ -12,18 +14,24 @@ import {
   type Sport,
 } from '../../../../convex/lib/sports';
 
-export const PROGRAM_STATUSES: readonly {
+interface StatusChoice {
   status: ShownProgramStatus;
   /** The value in the address. */
   param: string;
   label: string;
-}[] = [
+}
+
+export const PROGRAM_STATUSES: readonly StatusChoice[] = [
   { status: 'draft', param: 'draft', label: 'Draft' },
   { status: 'published', param: 'published', label: 'Published' },
   { status: 'inProgress', param: 'in-progress', label: 'In progress' },
   { status: 'ended', param: 'ended', label: 'Ended' },
   { status: 'archived', param: 'archived', label: 'Archived' },
 ];
+
+export function statusChoicesOf(type: ProgramType): readonly StatusChoice[] {
+  return PROGRAM_STATUSES.filter(({ status }) => status !== 'ended' || canEnd(type));
+}
 
 export interface ProgramLocation {
   locationId: string;
@@ -64,6 +72,7 @@ export interface FilteredPrograms<T> {
   sport: Sport | undefined;
   location: string | undefined;
   isSet: boolean;
+  statusChoices: readonly StatusChoice[];
   /** Empty when the programs share one sport, so there is nothing to choose. */
   sportOptions: readonly FilterOption[];
   locationOptions: readonly FilterOption[];
@@ -77,6 +86,7 @@ export interface FilteredPrograms<T> {
 const asChoice = (options: FilterOption[]) => (options.length > 1 ? options : []);
 
 export function filterPrograms<T extends ProgramFacts>(
+  type: ProgramType,
   rows: readonly T[],
   params: ProgramFilterParams,
   nowMs: number,
@@ -97,7 +107,8 @@ export function filterPrograms<T extends ProgramFacts>(
   );
   const offered = (options: readonly FilterOption[], value: string | null) =>
     options.find((option) => option.value === value)?.value;
-  const status = PROGRAM_STATUSES.find(({ param }) => param === params.status)?.status;
+  const statusChoices = statusChoicesOf(type);
+  const status = statusChoices.find(({ param }) => param === params.status)?.status;
   const sportValue = offered(sportOptions, params.sport);
   const sport = sportValue === undefined ? undefined : sportFromSegment(sportValue);
   const location = offered(locationOptions, params.location);
@@ -107,7 +118,10 @@ export function filterPrograms<T extends ProgramFacts>(
         (sport === undefined || row.sport === sport) &&
         (location === undefined || row.locations.some((held) => held.locationId === location)),
     )
-    .map((row) => ({ ...row, shownStatus: programStatus(row.status, row.runs, nowMs) }));
+    .map((row) => ({
+      ...row,
+      shownStatus: programStatus({ type, status: row.status }, row.runs, nowMs),
+    }));
   const withStatus = (wanted: ShownProgramStatus | undefined) =>
     inPlace.filter(({ shownStatus }) =>
       wanted === undefined ? shownStatus !== 'archived' : shownStatus === wanted,
@@ -118,6 +132,7 @@ export function filterPrograms<T extends ProgramFacts>(
     sport,
     location,
     isSet: status !== undefined || sport !== undefined || location !== undefined,
+    statusChoices,
     sportOptions,
     locationOptions,
     total: rows.length,

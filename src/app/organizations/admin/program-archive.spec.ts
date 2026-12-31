@@ -1,6 +1,6 @@
 import type { Routes } from '@angular/router';
 import { ConvexError } from 'convex/values';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConvexOfflineError } from '../../core/data/convex';
 import {
   COED,
@@ -126,6 +126,9 @@ const PROGRAMS: ManagedProgram[] = [
   },
 ];
 
+/** A league stays open for its next season, so the daily run never archives one. */
+const AUTO_ARCHIVED = PROGRAMS.filter(({ type }) => type !== 'league');
+
 async function open(program: ManagedProgram, change: object = {}) {
   const o = await openAdmin(program.routes, program.url);
   o.acceptToken();
@@ -151,6 +154,7 @@ async function open(program: ManagedProgram, change: object = {}) {
   };
   const notice = () => main().querySelector<HTMLElement>('app-archived-notice');
   const badge = () => text(main().querySelector('app-program-status-badge'));
+  const archiveLine = () => text(main().querySelector('[data-slot="auto-archive"]'));
   const calls = () => o.convex.calls.map((call) => [call.name, call.args]);
   const openDialog = () => press(button('Archive'));
   const confirm = () => press(button(`Archive ${program.noun}`, dialog()!));
@@ -164,6 +168,7 @@ async function open(program: ManagedProgram, change: object = {}) {
     press,
     notice,
     badge,
+    archiveLine,
     calls,
     openDialog,
     confirm,
@@ -273,6 +278,12 @@ describe.each(PROGRAMS)('an archived $type', (program) => {
     expect(text(o.main())).not.toContain('This is a draft');
   });
 
+  it('does not say the run archived it when a person did', async () => {
+    const o = await open(program, ARCHIVED);
+    expect(text(o.notice())).toContain('It’s off your public page');
+    expect(text(o.notice())).not.toContain('automatically');
+  });
+
   it('tells a manager who can restore it, with no Restore', async () => {
     const o = await open(program, { ...ARCHIVED, role: 'manager' });
     expect(o.button('Restore')).toBeNull();
@@ -318,6 +329,55 @@ describe.each(PROGRAMS)('an archived $type', (program) => {
     expect(alert.contains(document.activeElement)).toBe(true);
     await o.press(o.button('Restore'));
     expect(o.calls()).toHaveLength(2);
+  });
+});
+
+describe.each(AUTO_ARCHIVED)('a $type that will be archived by itself', (program) => {
+  const FINISHED = { autoArchive: { lastDay: '2027-01-05', finishDay: '2027-01-06' } };
+  const lineFor = (day: string) => `This ${program.noun} has ended. It will be archived on ${day}.`;
+
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ['before its archive day', '2027-01-08T15:00:00Z', 'Jan 14'],
+    ['on the day its latest result was entered', '2027-01-06T15:00:00Z', 'Jan 14'],
+    ['once the run of that day has passed', '2027-01-14T12:11:00Z', 'Jan 15'],
+    ['long after it finished', '2027-03-01T09:00:00Z', 'Mar 1'],
+  ])('gives the date %s', async (_case, now, day) => {
+    vi.setSystemTime(Date.parse(now));
+    const o = await open(program, FINISHED);
+    expect(o.archiveLine()).toBe(lineFor(day));
+    await o.emit({ ...FINISHED, role: 'manager' });
+    expect(o.archiveLine()).toBe(lineFor(day));
+  });
+
+  it('has no line until its last day has passed', async () => {
+    vi.setSystemTime(Date.parse('2027-01-06T11:59:00Z'));
+    const o = await open(program, FINISHED);
+    expect(o.archiveLine()).toBeUndefined();
+  });
+
+  it('has no line without its days, which the server leaves out for a coach and a kept program', async () => {
+    vi.setSystemTime(Date.parse('2027-01-08T15:00:00Z'));
+    const o = await open(program, FINISHED);
+    await o.emit({});
+    expect(o.archiveLine()).toBeUndefined();
+  });
+});
+
+describe.each(AUTO_ARCHIVED)('a $type the daily run archived', (program) => {
+  const AUTOMATICALLY = 'It was archived automatically a week after it finished.';
+
+  it('says so in its notice, with Restore for an owner', async () => {
+    const o = await open(program, { status: 'archived', archivedAutomatically: true });
+    expect(text(o.notice())).toContain(`This ${program.noun} is archived`);
+    expect(text(o.notice())).toContain(AUTOMATICALLY);
+    expect(o.button('Restore')).not.toBeNull();
+    await o.emit({ status: 'archived', archivedAutomatically: true, role: 'manager' });
+    expect(text(o.notice())).toContain(AUTOMATICALLY);
+    expect(text(o.notice())).toContain('An owner or admin can restore it.');
+    expect(o.button('Restore')).toBeNull();
   });
 });
 

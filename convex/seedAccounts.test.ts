@@ -599,7 +599,7 @@ describe('seed:demo accounts: a new deployment', () => {
       expect(
         await admin.query(api.trainings.listForOrganization, { organizationId: gulfCoast._id }),
       ).toMatchObject([
-        { name: 'Monday Footwork Clinic', coachNames: ['Priya Nair'], status: 'published' },
+        { name: 'Footwork Clinic', coachNames: ['Priya Nair'], status: 'published' },
         { name: 'Saturday Hitting Clinic', coachNames: ['Marcus Webb'], status: 'draft' },
         {
           name: 'Thursday Drop-in Clinic',

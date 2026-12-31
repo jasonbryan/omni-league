@@ -48,6 +48,7 @@ import { classesToAttend } from './lib/trainingRegistrationReads';
 import { waitingQueueOf } from './lib/trainingWaitlistQueue';
 import { seriesEntryWaits } from './lib/trainingWaitlistReads';
 import { trainingDates } from './lib/programArchive';
+import { autoArchiveAnswer, autoArchiveFields } from './lib/programFinish';
 import { programStatusValidator } from './lib/programs';
 import { isChoosableSlug } from './lib/slugs';
 import { sportValidator } from './lib/sports';
@@ -231,6 +232,7 @@ export const getForManagement = query({
       pricesLocked: v.optional(v.boolean()),
       pricesAvailable: v.optional(v.boolean()),
       priceLimits: v.optional(v.object({ floorCents: v.number() })),
+      ...autoArchiveFields,
     }),
   ),
   handler: async (ctx, { orgSlug, trainingSlug }) => {
@@ -254,6 +256,7 @@ export const getForManagement = query({
       ...(await trainingDetails(ctx, organization, found)),
       ...(waiting.length > 0 && { waitlistCount: waiting.length }),
       ...(may('viewPaymentState') && (await managedPrices(ctx, found.training))),
+      ...(await autoArchiveAnswer(ctx, found.program, { manages: may('manage') })),
     };
   },
 });

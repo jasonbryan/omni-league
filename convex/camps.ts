@@ -47,6 +47,7 @@ import {
   type PublicOpenCampSessions,
 } from './lib/publicPage';
 import { campDates } from './lib/programArchive';
+import { autoArchiveAnswer, autoArchiveFields } from './lib/programFinish';
 import { programStatusValidator } from './lib/programs';
 import { programRoleValidator } from './lib/roles';
 import { findOrganizationBySlug } from './lib/seasonLookup';
@@ -200,6 +201,7 @@ export const getForManagement = query({
       locations: v.array(v.object({ name: v.string(), address: v.string() })),
       sessionCount: v.number(),
       priceLimits: v.optional(v.object({ floorCents: v.number() })),
+      ...autoArchiveFields,
     }),
   ),
   handler: async (ctx, { orgSlug, campSlug }) => {
@@ -222,6 +224,7 @@ export const getForManagement = query({
       ...(await campDetails(ctx, organization, found)),
       sessionCount: found.camp.sessionCount,
       ...(floorCents !== null && { priceLimits: { floorCents } }),
+      ...(await autoArchiveAnswer(ctx, found.program, { manages: may('manage') })),
     };
   },
 });

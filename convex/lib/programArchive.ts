@@ -170,6 +170,6 @@ export async function archiveRefusalOf(
   const now = Date.now();
   const use = await useOf(ctx, program, dateAtUtcMinus12(now));
   if (!use) return null;
-  if (programStatus(program.status, use.runs, now) === 'inProgress') return 'programInProgress';
+  if (programStatus(program, use.runs, now) === 'inProgress') return 'programInProgress';
   return (await use.hasPeopleToCome()) ? 'programHasPeople' : null;
 }

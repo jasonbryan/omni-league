@@ -1,5 +1,6 @@
 import { cronJobs } from 'convex/server';
 import { internal } from './_generated/api';
+import { AUTO_ARCHIVE_RUN } from './lib/autoArchive';
 import { BILL_RUN } from './lib/platformBills';
 
 const crons = cronJobs();
@@ -25,6 +26,13 @@ crons.daily(
   'mark programs that ended as no longer current',
   { hourUTC: 12, minuteUTC: 1 },
   internal.programEnds.markEnded,
+  {},
+);
+
+crons.daily(
+  'archive programs that finished more than a week ago',
+  AUTO_ARCHIVE_RUN,
+  internal.programAutoArchive.start,
   {},
 );
 

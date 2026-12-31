@@ -82,6 +82,8 @@ interface Tab {
   one: string;
   many: string;
   emptyTitle: string;
+  /** The status of a published program whose dates have all passed. */
+  over: 'Ended' | 'Published';
   row: (program: Program) => object;
 }
 
@@ -94,6 +96,7 @@ const TABS: Tab[] = [
     one: 'league',
     many: 'leagues',
     emptyTitle: 'No leagues yet',
+    over: 'Published',
     row: (program) => ({
       ...base(program),
       leagueId: program.id,
@@ -110,6 +113,7 @@ const TABS: Tab[] = [
     one: 'tournament',
     many: 'tournaments',
     emptyTitle: 'No tournaments yet',
+    over: 'Ended',
     // A tournament always has dates, so a draft has them too.
     row: (program) => ({
       ...base(program),
@@ -126,6 +130,7 @@ const TABS: Tab[] = [
     one: 'camp',
     many: 'camps',
     emptyTitle: 'No camps yet',
+    over: 'Ended',
     row: (program) => ({
       ...base(program),
       ...program.dates,
@@ -144,6 +149,7 @@ const TABS: Tab[] = [
     one: 'training program',
     many: 'training programs',
     emptyTitle: 'No training yet',
+    over: 'Ended',
     row: (program) => ({
       ...base(program),
       ...program.dates,
@@ -153,6 +159,9 @@ const TABS: Tab[] = [
     }),
   },
 ];
+
+const countText = (tab: Tab, label: string, count: number) =>
+  `${label} ${count} ${count === 1 ? tab.one : tab.many}`;
 
 const urlOf = (tab: Tab, query = '') =>
   `/app/organizations/${COASTAL.slug}/${tab.path}${query && `?${query}`}`;
@@ -213,24 +222,31 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
 
   it('offers each status with its count, All current, above rows that show their status', async () => {
     const o = await open(tab);
-    expect(o.chips().map((a) => text(a))).toEqual([
-      `All 4 ${tab.many}`,
-      `Draft 1 ${tab.one}`,
-      `Published 1 ${tab.one}`,
-      `In progress 1 ${tab.one}`,
-      `Ended 1 ${tab.one}`,
-      `Archived 0 ${tab.many}`,
-    ]);
-    expect(o.chips().map((a) => a.getAttribute('aria-current'))).toEqual([
-      'page',
-      null,
-      null,
-      null,
-      null,
-      null,
-    ]);
+    const counts: [string, number][] =
+      tab.over === 'Ended'
+        ? [
+            ['All', 4],
+            ['Draft', 1],
+            ['Published', 1],
+            ['In progress', 1],
+            ['Ended', 1],
+            ['Archived', 0],
+          ]
+        : [
+            ['All', 4],
+            ['Draft', 1],
+            ['Published', 2],
+            ['In progress', 1],
+            ['Archived', 0],
+          ];
+    expect(o.chips().map((a) => text(a))).toEqual(
+      counts.map(([label, count]) => countText(tab, label, count)),
+    );
+    const current = o.chips().filter((a) => a.hasAttribute('aria-current'));
+    expect(current).toEqual([o.chip('All')]);
+    expect(current[0].getAttribute('aria-current')).toBe('page');
     const badges = [...o.main().querySelectorAll('app-program-status-badge')].map(text);
-    expect(badges).toEqual(['Draft', 'Published', 'In progress', 'Ended']);
+    expect(badges).toEqual(['Draft', 'Published', 'In progress', tab.over]);
     const bar = o.main().querySelector('app-program-filter-bar')!;
     const list = o.main().querySelector(`#${tab.listId}`)!;
     expect(bar.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -239,21 +255,21 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
 
   it('keeps a status with no program in the bar, with 0', async () => {
     const o = await open(tab, '', [PROGRAMS[0]]);
-    expect(o.chips()).toHaveLength(6);
-    expect(text(o.chip('Ended'))).toBe(`Ended 0 ${tab.many}`);
+    expect(o.chips()).toHaveLength(tab.over === 'Ended' ? 6 : 5);
+    expect(text(o.chip('In progress'))).toBe(`In progress 0 ${tab.many}`);
   });
 
   it('shows only the chosen status, puts it in the address, and announces the number', async () => {
     const o = await open(tab);
-    const ended = o.chip('Ended');
-    expect(ended.getAttribute('href')).toBe(urlOf(tab, 'status=ended'));
-    await o.press(ended);
-    expect(o.names()).toEqual(['Delta']);
-    expect(o.url()).toBe(urlOf(tab, 'status=ended'));
-    expect(o.chip('Ended').getAttribute('aria-current')).toBe('page');
+    const running = o.chip('In progress');
+    expect(running.getAttribute('href')).toBe(urlOf(tab, 'status=in-progress'));
+    await o.press(running);
+    expect(o.names()).toEqual(['Charlie']);
+    expect(o.url()).toBe(urlOf(tab, 'status=in-progress'));
+    expect(o.chip('In progress').getAttribute('aria-current')).toBe('page');
     expect(o.chip('All').getAttribute('aria-current')).toBeNull();
-    expect(o.announced()).toBe(`Showing 1 ${tab.one}: Ended.`);
-    expect(document.activeElement).toBe(ended);
+    expect(o.announced()).toBe(`Showing 1 ${tab.one}: In progress.`);
+    expect(document.activeElement).toBe(running);
   });
 
   it('leaves archived programs out of All, and shows them under Archived with their badge', async () => {
@@ -289,7 +305,7 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
       'Draft 0',
       'Published 0',
       'In progress 1',
-      'Ended 0',
+      ...(tab.over === 'Ended' ? ['Ended 0'] : []),
       'Archived 0',
     ]);
     expect(o.announced()).toBe(`Showing 1 ${tab.one}: All, Soccer, Redfish Flats Fields.`);
@@ -304,15 +320,15 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
   });
 
   it('keeps the filters of the address on a reload, and Back returns to the previous choice', async () => {
-    const o = await open(tab, 'status=published&sport=softball');
-    expect(o.names()).toEqual(['Bravo']);
-    expect(text(o.trigger('sport'))).toBe('Softball');
+    const o = await open(tab, 'status=in-progress&sport=soccer');
+    expect(o.names()).toEqual(['Charlie']);
+    expect(text(o.trigger('sport'))).toBe('Soccer');
     await o.press(o.chip('All'));
-    expect(o.names()).toEqual(['Bravo', 'Delta']);
+    expect(o.names()).toEqual(['Alpha', 'Charlie']);
     TestBed.inject(Location).back();
     await o.flush();
-    expect(o.url()).toBe(urlOf(tab, 'status=published&sport=softball'));
-    expect(o.names()).toEqual(['Bravo']);
+    expect(o.url()).toBe(urlOf(tab, 'status=in-progress&sport=soccer'));
+    expect(o.names()).toEqual(['Charlie']);
   });
 
   it('reads an unknown value as not set, and leaves other parameters in the address', async () => {
@@ -327,7 +343,7 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
   });
 
   it('says when nothing matches, and Clear filters shows every program with focus on All', async () => {
-    const o = await open(tab, 'status=ended&sport=soccer');
+    const o = await open(tab, 'status=published&sport=soccer');
     expect(o.names()).toEqual([]);
     expect(o.main().textContent).toContain(`No ${tab.many} match these filters.`);
     const clear = [...o.main().querySelectorAll('a')].find((a) => text(a) === 'Clear filters')!;
@@ -457,8 +473,9 @@ describe('the filters around creating and publishing', () => {
 });
 
 describe('a league with several seasons', () => {
-  it('is In progress while any published season is, and Ended only once every one has', async () => {
-    const leagues = TABS[0];
+  const leagues = TABS[0];
+
+  it('is In progress while any published season is, and Published otherwise, also once every one has ended', async () => {
     const o = await open(leagues, '', []);
     const row = (id: string, name: string, seasonDates: object[]) => ({
       ...leagues.row({ ...PROGRAMS[2], id, name }),
@@ -474,8 +491,17 @@ describe('a league with several seasons', () => {
     expect([...o.main().querySelectorAll('app-program-status-badge')].map(text)).toEqual([
       'In progress',
       'Published',
-      'Ended',
+      'Published',
       'Published',
     ]);
+  });
+
+  it('is listed under Published once every one has ended, and an address that asks for Ended shows every league', async () => {
+    const o = await open(leagues, 'status=ended');
+    expect(o.chips().map((a) => text(a))).not.toContainEqual(expect.stringContaining('Ended'));
+    expect(o.chip('All').getAttribute('aria-current')).toBe('page');
+    expect(o.names()).toHaveLength(4);
+    await o.press(o.chip('Published'));
+    expect(o.names()).toEqual(['Bravo', 'Delta']);
   });
 });

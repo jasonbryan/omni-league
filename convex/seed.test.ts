@@ -18,6 +18,7 @@ import { checkSeasonFields } from './lib/seasonInput';
 import { checkSeasonPrices, seasonPriceLimits } from './lib/seasonPricing';
 import { WEEKDAY_NAMES, checkTrainingPattern, weekdayOf } from './lib/trainingPattern';
 import { coachNamesOf } from './lib/programCoaches';
+import { autoArchiveOf } from './lib/programFinish';
 import { programStatus } from './lib/programStatus';
 import { DEMO_ORGANIZATION_SLUGS, isReservedSlug, isSlug } from './lib/slugs';
 import { sportName } from './lib/sports';
@@ -1347,7 +1348,7 @@ describe('seed:demo program statuses', () => {
         .filter((league) => league.organizationId === organization!._id)
         .map((league) =>
           programStatus(
-            league.status,
+            { type: 'league', status: league.status },
             seasons.filter(
               (season) => season.leagueId === league._id && season.status === 'published',
             ),
@@ -1387,6 +1388,34 @@ describe('seed:demo program statuses', () => {
       ).toBe(true);
     }
   });
+});
+
+describe('seed:demo programs that will be archived by themselves', () => {
+  test.each(['2026-10-27', '2027-03-03', '2027-06-15', '2028-02-29'])(
+    'show their archive day for a week after a run on %s, one of each type but leagues',
+    async (date) => {
+      vi.setSystemTime(Date.parse(`${date}T18:00:00Z`));
+      const t = setup();
+      await t.mutation(internal.seed.insertDemoData, {});
+      const today = dateAtUtcMinus12(Date.now());
+      const ended = await t.run(async (ctx) => {
+        const found = [];
+        for (const program of await ctx.db.query('programs').collect()) {
+          const autoArchive = await autoArchiveOf(ctx, program);
+          if (autoArchive && autoArchive.lastDay < today) found.push({ program, ...autoArchive });
+        }
+        return found;
+      });
+      expect(ended.map(({ program }) => [program.type, program.name]).sort()).toEqual([
+        ['camp', 'Softball Fundamentals Camp'],
+        ['tournament', 'Bayside Sevens Cup'],
+        ['training', 'Footwork Clinic'],
+      ]);
+      for (const { program, finishDay } of ended) {
+        expect(finishDay, program.name).toBe(addCalendarDays(today, -1));
+      }
+    },
+  );
 });
 
 describe('seed:demo archived program', () => {

@@ -37,6 +37,7 @@ import {
 } from './lib/leagueFilters';
 import { BRACKET_MESSAGES } from './lib/bracket';
 import { POOL_MESSAGES } from './lib/pools';
+import { autoArchiveAnswer, autoArchiveFields } from './lib/programFinish';
 import { programStatusValidator } from './lib/programs';
 import { publicBracket } from './lib/publicBracket';
 import { publicPools } from './lib/publicPools';
@@ -602,6 +603,7 @@ export const getForManagement = query({
       pricesLocked: v.boolean(),
       pricesAvailable: v.boolean(),
       priceLimits: v.optional(v.object({ floorCents: v.number() })),
+      ...autoArchiveFields,
       ...tournamentDetailsValidator.fields,
     }),
   ),
@@ -637,6 +639,7 @@ export const getForManagement = query({
       pricesLocked: tournamentPricesLocked(found.tournament),
       pricesAvailable: floorCents !== null,
       ...(floorCents !== null && { priceLimits: { floorCents } }),
+      ...(await autoArchiveAnswer(ctx, found.program, { manages: true })),
       ...(await tournamentDetails(ctx, organization, found)),
     };
   },

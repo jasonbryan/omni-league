@@ -545,7 +545,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin leagues tab',
     `${BASE}/leagues`,
-    { phone: 12, desktop: 12 },
+    { phone: 11, desktop: 11 },
     {
       ...ADMIN,
       'leagues:listForAdmin': LEAGUES,
@@ -556,7 +556,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin leagues tab with an archived league',
     `${BASE}/leagues?status=archived`,
-    { phone: 10, desktop: 10 },
+    { phone: 9, desktop: 9 },
     {
       ...ADMIN,
       'leagues:listForAdmin': LEAGUES.map((league, i) => ({

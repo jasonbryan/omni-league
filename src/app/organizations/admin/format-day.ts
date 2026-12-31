@@ -14,3 +14,14 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numer
 export function formatShortDay(ms: number): string {
   return SHORT_DAY.format(ms);
 }
+
+const SHORT_DATE = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** For a stored `YYYY-MM-DD` date near today, the same in every time zone. */
+export function formatShortDate(date: string): string {
+  return SHORT_DATE.format(new Date(`${date}T00:00:00Z`));
+}

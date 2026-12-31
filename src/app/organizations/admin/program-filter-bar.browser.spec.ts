@@ -77,6 +77,7 @@ const announced = (main: HTMLElement) =>
 describe('the program filter bar', () => {
   it.each([
     ['a phone', PHONE, true],
+    ['a 320px phone', { width: 320, height: 640 }, true],
     ['a desktop', DESKTOP, false],
   ])('does not move the first row when the list arrives on %s', async (_on, screen, touch) => {
     await setScreen(screen);
@@ -116,7 +117,7 @@ describe('the program filter bar', () => {
 
   it.each([
     ['with filters set', '?status=draft&location=loc_pelican'],
-    ['with no match', '?status=ended'],
+    ['with no match', '?status=in-progress'],
   ])('passes axe, 44px targets, and reflow on a phone %s', async (_state, query) => {
     await setScreen(PHONE);
     await useTouch();

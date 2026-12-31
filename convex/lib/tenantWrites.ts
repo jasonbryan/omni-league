@@ -16,6 +16,7 @@ import {
 import { createdNowBy } from './createdBy';
 import type { CopiedFees } from './priceWrites';
 import { insertCoach } from './programCoaches';
+import { finishDayToKeep } from './programFinish';
 import { CAMP_SESSIONS_LIMIT } from './campLookup';
 import { LEAGUE_MESSAGES, type LeagueInputError } from './leagueInput';
 import { classDates, MAX_TRAINING_WEEKS, type TrainingPattern } from './trainingPattern';
@@ -1145,14 +1146,20 @@ async function uncountLeague(
   await uncountLeagueInSport(ctx, organizationId, sport, locationIds);
 }
 
+interface ProgramStatusFields {
+  status: LeagueStatus;
+  archivedFrom: Publication | undefined;
+  archivedAutomatically: true | undefined;
+  keptFinishDay?: string | undefined;
+}
+
 /** Every type keeps its program's status on its own row, for its indexes. */
 async function setProgramStatus(
   ctx: MutationCtx,
   program: Doc<'programs'>,
-  status: LeagueStatus,
-  archivedFrom?: Publication,
+  { status, ...archive }: ProgramStatusFields,
 ): Promise<void> {
-  await ctx.db.patch('programs', program._id, { status, archivedFrom });
+  await ctx.db.patch('programs', program._id, { status, ...archive });
   if (program.type === 'league') {
     if (!program.leagueId) throw new Error(`Program ${program._id} has no league`);
     await ctx.db.patch('leagues', program.leagueId, { status });
@@ -1170,9 +1177,17 @@ async function setProgramStatus(
 }
 
 // The caller has checked access and that nothing in the program is still to come. A repeat changes nothing.
-export async function archiveProgram(ctx: MutationCtx, program: Doc<'programs'>): Promise<void> {
+export async function archiveProgram(
+  ctx: MutationCtx,
+  program: Doc<'programs'>,
+  { automatically = false } = {},
+): Promise<void> {
   if (program.status === 'archived') return;
-  await setProgramStatus(ctx, program, 'archived', program.status);
+  await setProgramStatus(ctx, program, {
+    status: 'archived',
+    archivedFrom: program.status,
+    archivedAutomatically: automatically || undefined,
+  });
   if (program.type === 'league') await uncountLeague(ctx, program.organizationId, program);
 }
 
@@ -1184,7 +1199,12 @@ export async function restoreProgram(
   if (program.status !== 'archived') return program.status;
   const status = program.archivedFrom;
   if (!status) throw new Error(`Archived program ${program._id} has no state to go back to`);
-  await setProgramStatus(ctx, program, status);
+  await setProgramStatus(ctx, program, {
+    status,
+    archivedFrom: undefined,
+    archivedAutomatically: undefined,
+    keptFinishDay: await finishDayToKeep(ctx, program),
+  });
   if (program.type === 'league') {
     await countLeague(ctx, program.organizationId, { ...program, status });
   }
