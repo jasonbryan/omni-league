@@ -5,9 +5,11 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -21,6 +23,7 @@ import { injectNowAtDeadlines } from '../../core/now-at-deadlines';
 import { HlmCard } from '../../ui/card';
 import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from './admin-alert';
+import { AskFirst } from './ask-first';
 import { DESTRUCTIVE_BUTTON } from './button-classes';
 import type { ConfirmAlertView } from './confirm-dialog';
 import { FailureAlert } from './failure-alert';
@@ -68,6 +71,7 @@ function revokeAlert(failure: unknown, email: string): ConfirmAlertView {
   selector: 'app-staff-invites',
   imports: [
     AdminAlert,
+    AskFirst,
     FailureAlert,
     FormPanel,
     HlmCard,
@@ -186,7 +190,8 @@ function revokeAlert(failure: unknown, email: string): ConfirmAlertView {
                     [class]="destructiveButton"
                     [class.opacity-50]="!online() && !panel.isWorking()"
                     [attr.aria-disabled]="panel.isWorking() || !online() ? 'true' : null"
-                    (click)="revoke(invite)"
+                    aria-haspopup="dialog"
+                    (click)="askToRevoke(invite, $event)"
                   >
                     @if (panel.isWorking()) {
                       <hlm-spinner data-icon="inline-start" />Revoking…
@@ -208,6 +213,7 @@ function revokeAlert(failure: unknown, email: string): ConfirmAlertView {
         }
       </ng-template>
     </app-form-panel>
+    <app-ask-first />
   `,
 })
 export class StaffInvites {
@@ -234,6 +240,9 @@ export class StaffInvites {
   private readonly pageAlert = viewChild<FailureAlert>('pageAlert');
   private readonly panelAlert = viewChild<FailureAlert>('panelAlert');
 
+  private readonly gone = viewChild(StaffGone);
+  private readonly askFirst = viewChild.required(AskFirst);
+
   protected readonly panel = new RowPanel<PendingInvite>({
     parameter: 'invite',
     rows: this.rows,
@@ -253,6 +262,14 @@ export class StaffInvites {
   ]);
   protected readonly undoOffered = computed(() => this.now() < this.undoUntil());
 
+  constructor() {
+    effect(() => {
+      const invite = this.panel.row();
+      if (invite && !this.panel.isGone() && this.mayRevoke(invite)) return;
+      untracked(() => this.askFirst().dismiss());
+    });
+  }
+
   protected isExpired({ expiresAt }: PendingInvite): boolean {
     return expiresAt <= this.now();
   }
@@ -270,7 +287,24 @@ export class StaffInvites {
     this.panel.closed();
   }
 
-  protected async revoke(invite: PendingInvite): Promise<void> {
+  protected askToRevoke(invite: PendingInvite, event: Event): void {
+    if (this.panel.isWorking()) return;
+    this.askFirst().ask({
+      question: {
+        icon: 'lucideBan',
+        heading: `Revoke the invite to ${invite.email}?`,
+        body: this.isExpired(invite)
+          ? 'Its link has already expired. You can invite this address again.'
+          : 'Its link stops working. You can undo this right after.',
+        action: 'Revoke invite',
+      },
+      opener: event.currentTarget as HTMLElement,
+      run: () => this.revoke(invite),
+      whenOpenerGone: () => this.gone()?.focus(),
+    });
+  }
+
+  private async revoke(invite: PendingInvite): Promise<void> {
     if (this.panel.isWorking()) return;
     this.alert.set(null);
     this.panel.started(invite);

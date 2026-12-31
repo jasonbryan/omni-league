@@ -14,6 +14,7 @@ import {
   UPDATE_PLACES,
   session,
 } from './testing/camp-harness';
+import { goAhead } from './testing/question';
 
 const tokens = (value: string) => value.split(' ').sort();
 
@@ -361,6 +362,7 @@ describe('PlacesEditor in a camp session row', () => {
       const remove = async () => {
         buttonNamed(page, 'Delete Week 2')!.click();
         await o.flush();
+        await goAhead(o);
       };
       await save('22');
       o.convex.calls[0].resolve({ previousPlaces: 20 });

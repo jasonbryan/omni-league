@@ -14,6 +14,7 @@ import {
   UPDATE_CLASS_PLACES,
   trainingClass,
 } from './testing/training-harness';
+import { goAhead } from './testing/question';
 
 describe('PlacesEditor on the training management page', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
@@ -174,6 +175,7 @@ describe('PlacesEditor on the training management page', () => {
       expect(text(rowNotice())).toBe('Places saved for Tue, Jan 5, 2027.Undo');
       buttonNamed(page, 'Cancel Tue, Jan 5, 2027')!.click();
       await o.flush();
+      await goAhead(o);
       expect(text(rowNotice())).toBe('');
     });
 

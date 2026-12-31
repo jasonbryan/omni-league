@@ -21,6 +21,7 @@ import { POOL_PLAY_TIES } from '../../../../convex/lib/sports';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { HlmBadge } from '../../ui/badge';
 import { HlmSpinner } from '../../ui/spinner';
+import { AskFirst } from './ask-first';
 import { injectProgramArchived } from './program-archived';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
@@ -86,7 +87,7 @@ const TEXT_BUTTON =
 
 @Component({
   selector: 'app-bracket-game',
-  imports: [AdminAlert, AdminOfflineAlert, GameResultForm, HlmBadge, HlmSpinner, NgIcon],
+  imports: [AskFirst, AdminAlert, AdminOfflineAlert, GameResultForm, HlmBadge, HlmSpinner, NgIcon],
   providers: [provideIcons({ lucideEraser, lucidePencil, lucideUndo2 })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -221,7 +222,8 @@ const TEXT_BUTTON =
               [class]="outlineButton"
               [class.opacity-50]="!online() && !clearing()"
               [attr.aria-disabled]="clearing() || !online() ? 'true' : null"
-              (click)="clear()"
+              aria-haspopup="dialog"
+              (click)="askToClear($event)"
             >
               @if (clearing()) {
                 <hlm-spinner data-icon="inline-start" />Clearing…
@@ -245,6 +247,7 @@ const TEXT_BUTTON =
         (cancelled)="cancel()"
       />
     }
+    <app-ask-first />
   `,
 })
 export class BracketGame {
@@ -282,6 +285,7 @@ export class BracketGame {
   );
 
   private readonly statusAlert = viewChild<AdminAlert>('statusAlert');
+  private readonly askFirst = viewChild.required(AskFirst);
   private readonly undoAlert = viewChild<AdminAlert | AdminOfflineAlert>('undoAlert');
   private readonly openButton = viewChild<ElementRef<HTMLElement>>('openButton');
   private readonly form = viewChild(GameResultForm);
@@ -397,9 +401,24 @@ export class BracketGame {
     }
   }
 
-  protected clear(): Promise<void> {
-    const { gameId, result } = this.game();
-    if (!result) return Promise.resolve();
+  protected askToClear(event: Event): void {
+    const { result } = this.game();
+    if (!result || this.clearing() || this.undoing() || this.confirming()) return;
+    this.askFirst().ask({
+      question: {
+        icon: 'lucideEraser',
+        heading: 'Clear the result?',
+        body: `The score of ${this.label()} is removed. You can undo this right after.`,
+        action: 'Clear result',
+      },
+      opener: event.currentTarget as HTMLElement,
+      run: () => this.clear(result),
+      whenOpenerGone: () => this.openButton()?.nativeElement.focus(),
+    });
+  }
+
+  private clear(result: NonNullable<ResultGameView['result']>): Promise<void> {
+    const { gameId } = this.game();
     const cleared: ResultBody =
       result.forfeitTeamId === null
         ? { score: result.score }

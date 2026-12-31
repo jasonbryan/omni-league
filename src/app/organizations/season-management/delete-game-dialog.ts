@@ -13,7 +13,7 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { ConfirmDialog, confirmAlertView, type ConfirmAlertView } from '../admin/confirm-dialog';
 import { refusalMessageOf } from '../league/league-game-refusal';
-import { deleteQuestion, type QuestionText } from './season-schedule-text';
+import { deleteQuestion, type NamedGame, type QuestionText } from './season-schedule-text';
 
 export const DELETE_GAME_TEXTS = {
   offline: { description: "The game is still on the schedule. Try again when you're connected." },
@@ -84,7 +84,7 @@ export class DeleteGameDialog {
 
   readonly isOpen = computed(() => this.dialog().isOpen());
 
-  open(game: { gameId: Id<'leagueGames'>; date: string }): void {
+  open(game: NamedGame & { gameId: Id<'leagueGames'> }): void {
     this.question.set(deleteQuestion(game));
     this.gameId = game.gameId;
     this.deleted = false;

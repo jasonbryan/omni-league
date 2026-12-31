@@ -4,6 +4,8 @@ import { text } from '../admin/testing/admin-harness';
 import { setBrowserOnline } from '../admin/testing/offline-view';
 import { COED } from '../league/testing/league-harness';
 import { EMPTY_SEASON, LIST_GAMES, openSeason } from './testing/season-harness';
+import { expectQuestion, goAhead } from '../admin/testing/question';
+import { gameName } from './season-schedule-text';
 
 const CONFIRM = 'leagueGames:confirmResult';
 const ENTER = 'leagueGames:enterResult';
@@ -323,9 +325,28 @@ describe('SeasonGameScore', () => {
   });
 
   describe('clearing a result', () => {
+    const clear = async () => {
+      await press('Clear');
+      await goAhead(o);
+    };
+
+    it('asks first, and a dismissed question clears nothing', async () => {
+      await open({ result: RESULT });
+      await expectQuestion(
+        o,
+        () => press('Clear'),
+        () => button('Clear'),
+        {
+          heading: 'Clear the result?',
+          body: `The score of ${gameName(GAME)} is removed. You can undo this right after.`,
+          action: 'Clear result',
+        },
+      );
+    });
+
     it('clears the result on screen, and restores it', async () => {
       await open({ result: RESULT });
-      await press('Clear');
+      await clear();
       expect(calls()).toEqual([[CLEAR, { gameId: 'g_1', expected: 100 }]]);
       await answer(saved(null, null, { score: set(21, 17) }), {});
       expect(text(alert())).toBe('Result cleared The game is waiting for a result again. Undo');
@@ -337,7 +358,7 @@ describe('SeasonGameScore', () => {
 
     it('keeps Undo when it is refused for a team not confirmed, and drops it once someone else enters a result', async () => {
       await open({ result: RESULT });
-      await press('Clear');
+      await clear();
       await answer(saved(null, null, { score: set(21, 17) }), {});
       await press('Undo');
       await refuse('teamNotConfirmed', 'Tide Pool is not confirmed.');
@@ -349,7 +370,7 @@ describe('SeasonGameScore', () => {
 
     it('names a change of sets per game when that refuses the Undo of a clear', async () => {
       await open({ result: RESULT });
-      await press('Clear');
+      await clear();
       await answer(saved(null, null, { score: set(21, 17) }), {});
       await press('Undo');
       await refuse('invalidScore', 'Enter the score of set 2.');
@@ -361,7 +382,7 @@ describe('SeasonGameScore', () => {
 
     it('drops the status when the result it speaks of is gone', async () => {
       await open({ result: RESULT });
-      await press('Clear');
+      await clear();
       await answer(saved(null, null, { score: set(21, 17) }), {});
       await press('Undo');
       await refuse('resultExists', 'This game has a result now.');
@@ -376,7 +397,7 @@ describe('SeasonGameScore', () => {
       expect(calls()).toEqual([]);
       expect(text(alert())).toContain('The result is unchanged.');
       setBrowserOnline(true);
-      await press('Clear');
+      await clear();
       o.convex.calls[0].reject(new ConvexOfflineError());
       await o.flush();
       expect(text(alert())).toContain('The result is unchanged.');
@@ -384,7 +405,7 @@ describe('SeasonGameScore', () => {
 
     it('says a cleared game still has no result when its Undo cannot be sent', async () => {
       await open({ result: RESULT });
-      await press('Clear');
+      await clear();
       await answer(saved(null, null, { score: set(21, 17) }), {});
       setBrowserOnline(false);
       await press('Undo');

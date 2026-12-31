@@ -57,6 +57,7 @@ import { HlmSkeleton } from '../../ui/skeleton';
 import { TRAINING_PRICE_TEXTS } from '../prices/price-text';
 import { PricesCard } from '../prices/prices-card';
 import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
+import { AskFirst } from './ask-first';
 import { AddCoachLanding, CoachesLanding } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
@@ -90,6 +91,7 @@ type Outcome =
 @Component({
   selector: 'app-training-management',
   imports: [
+    AskFirst,
     AdminAlert,
     FormPanel,
     HlmBadge,
@@ -180,7 +182,14 @@ type Outcome =
             <div
               class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
             >
-              <h2 id="classes-heading" class="font-semibold">Classes</h2>
+              <h2
+                #classesHeading
+                id="classes-heading"
+                tabindex="-1"
+                class="font-semibold focus:outline-none"
+              >
+                Classes
+              </h2>
               @if (mayChange() && scheduling() === 'form') {
                 <button
                   #scheduleButton
@@ -399,7 +408,8 @@ type Outcome =
                                 [attr.aria-disabled]="
                                   working() !== null || !online() ? 'true' : null
                                 "
-                                (click)="cancel(row)"
+                                aria-haspopup="dialog"
+                                (click)="askToCancel(row, $event)"
                               >
                                 @if (working() === row.trainingClassId) {
                                   Cancelling…
@@ -572,6 +582,7 @@ type Outcome =
           }
         </ng-template>
       </app-form-panel>
+      <app-ask-first />
     }
   `,
 })
@@ -581,6 +592,8 @@ export class TrainingManagement {
   private readonly landing = inject(TrainingScheduleLanding);
   private readonly addCoachLanding = inject(AddCoachLanding);
   private readonly coachesLanding = inject(CoachesLanding);
+  private readonly askFirst = viewChild(AskFirst);
+  private readonly classesHeading = viewChild<ElementRef<HTMLElement>>('classesHeading');
   private readonly cancelCall = injectMutation(api.trainingClasses.cancel);
   private readonly restoreCall = injectMutation(api.trainingClasses.restore);
   private readonly placesCall = injectMutation(api.trainingClasses.updatePlaces);
@@ -856,7 +869,23 @@ export class TrainingManagement {
     );
   }
 
-  protected async cancel(row: TrainingClassRow): Promise<void> {
+  protected askToCancel(row: TrainingClassRow, event: Event): void {
+    if (this.working() !== null) return;
+    this.askFirst()?.ask({
+      question: {
+        icon: 'lucideBan',
+        heading: `Cancel the class on ${this.dateOf(row)}?`,
+        body: 'Nobody can register for it while it is cancelled. You can restore it later.',
+        action: 'Cancel class',
+        keep: 'Keep class',
+      },
+      opener: event.currentTarget as HTMLElement,
+      run: () => this.cancel(row),
+      whenOpenerGone: () => this.classesHeading()?.nativeElement.focus(),
+    });
+  }
+
+  private async cancel(row: TrainingClassRow): Promise<void> {
     if (this.working() !== null) return;
     this.failure.set(null);
     this.outcome.set(null);

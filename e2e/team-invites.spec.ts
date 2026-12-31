@@ -123,6 +123,7 @@ test.describe('team invites', () => {
     expect(await page.content()).not.toContain(token);
 
     await revokeButton(page, 'x@example.com').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke invite' }).click();
     const status = page.getByRole('status').filter({ hasText: 'Invite to x@example.com revoked.' });
     await expect(status).toBeFocused();
     await expect(pendingList(page)).toHaveCount(0);

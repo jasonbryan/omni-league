@@ -150,6 +150,9 @@ test.describe('Staff: revoking', () => {
     await expect(page).toHaveURL(/\?invite=/);
     await expectPanelAccessible(page);
     await page.getByRole('button', { name: 'Revoke invite' }).click();
+    const question = page.getByRole('alertdialog');
+    await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await question.getByRole('button', { name: 'Revoke invite' }).click();
     const status = page.getByRole('status').filter({ hasText: 'Invite to dana@example.com' });
     await expect(status).toContainText('revoked. Its link no longer works.');
     await expect(status.locator('[tabindex="-1"]')).toBeFocused();

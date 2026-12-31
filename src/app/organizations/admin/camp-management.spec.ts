@@ -41,6 +41,7 @@ import {
   session,
 } from './testing/camp-harness';
 import { buttonNamed } from './testing/press';
+import { expectQuestion, goAhead, question } from './testing/question';
 
 const tokens = (value: string) => value.split(' ').sort();
 
@@ -454,9 +455,14 @@ describe('CampManagement', () => {
     });
 
     describe('Delete and Undo', () => {
-      async function remove(name = 'Week 1') {
+      async function pressDelete(name = 'Week 1') {
         deleteButton(name).click();
         await o.flush();
+      }
+
+      async function remove(name = 'Week 1') {
+        await pressDelete(name);
+        await goAhead(o);
       }
 
       async function removed() {
@@ -468,7 +474,24 @@ describe('CampManagement', () => {
 
       beforeEach(() => open(CAMP, SESSIONS));
 
-      it('deletes at once with no dialog, the button saying so while it is in flight', async () => {
+      it('asks first, and a dismissed question deletes nothing', async () => {
+        await expectQuestion(o, pressDelete, () => deleteButton('Week 1'), {
+          heading: 'Delete Week 1?',
+          body: 'The session goes off the camp. You can undo this right after.',
+          action: 'Delete session',
+        });
+      });
+
+      it('dismissed after someone else deleted the session, focus goes to the heading', async () => {
+        await pressDelete();
+        o.subscription(LIST_SESSIONS)!.emit(SESSIONS.slice(1));
+        await o.flush();
+        question()!.querySelector('button')!.click();
+        await o.flush();
+        expect(document.activeElement).toBe(page.querySelector('#sessions-heading'));
+      });
+
+      it('deletes once confirmed, the button saying so while it is in flight', async () => {
         await remove();
         expect(calls()).toEqual([[REMOVE_SESSION, { campSessionId: 'cs_week1' }]]);
         expect(document.querySelector('[role="alertdialog"]')).toBeNull();
