@@ -329,7 +329,7 @@ const DATA = {
   locations: 25,
   customLevels: 1,
   leagues: 47,
-  seasons: 11,
+  seasons: 10,
   tournaments: 9,
   camps: 5,
   campSessions: 7,

@@ -38,13 +38,10 @@ export const findDue = internalMutation({
   handler: async (ctx, { type, lastEndDate, cursor }) => {
     const { page, isDone, continueCursor } = await ctx.db
       .query('programs')
-      .withIndex('by_status_and_type_and_endDate', (q) => {
-        const published = q.eq('status', 'published').eq('type', type);
-        // A league has no end date of its own, so every published one is read. The empty bound leaves out a camp or training program with no dates.
-        return type === 'league'
-          ? published
-          : published.gte('endDate', '').lte('endDate', lastEndDate);
-      })
+      .withIndex('by_status_and_type_and_endDate', (q) =>
+        // The empty lower bound leaves out a camp or training program with no dates.
+        q.eq('status', 'published').eq('type', type).gte('endDate', '').lte('endDate', lastEndDate),
+      )
       .paginate({ cursor, numItems: AUTO_ARCHIVE_BATCH });
     if (!isDone) {
       const nextPage = { type, lastEndDate, cursor: continueCursor };

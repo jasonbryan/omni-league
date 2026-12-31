@@ -649,7 +649,6 @@ export default defineSchema({
       'date',
       'startTime',
     ])
-    .index('by_leagueId_and_resultEnteredAt', ['leagueId', 'resultEnteredAt'])
     .index('by_teamAId_and_date', ['teamAId', 'date'])
     .index('by_teamBId_and_date', ['teamBId', 'date']),
 

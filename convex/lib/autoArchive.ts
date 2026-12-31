@@ -3,14 +3,13 @@ import type { ProgramType } from './programs';
 import { addCalendarDays } from './registration';
 
 /** The program types that are archived by themselves. */
-export const AUTO_ARCHIVED_TYPES: readonly ProgramType[] = [
-  'league',
+export const AUTO_ARCHIVED_TYPES = [
   'tournament',
   'camp',
   'training',
-];
+] as const satisfies readonly ProgramType[];
 
-/** Whole days between the finish day and the archive day, which covers the days a captain can still edit stat lines. */
+/** Whole days between the finish day and the archive day. */
 const FULL_DAYS_AFTER_FINISH = 7;
 
 /** When the daily run archives, in UTC. The UTC-12 day turns at 12:00 UTC. */

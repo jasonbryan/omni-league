@@ -1,15 +1,12 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { AUTO_ARCHIVED_TYPES, type ProgramFinishDays } from './autoArchive';
+import type { ProgramFinishDays } from './autoArchive';
 import { dateAtUtcMinus12 } from './registration';
 import { allPlayoffGames, championOf, playoffGames } from './tournamentBracket';
 import { poolGames } from './tournamentPools';
 
 type Ctx = Pick<QueryCtx, 'db'>;
-
-// Far more seasons than a league holds, so the read stays bounded.
-export const LEAGUE_SEASONS_LIMIT = 200;
 
 export interface ProgramFinish extends ProgramFinishDays {
   /** False for a tournament that still waits for its bracket or its champion. */
@@ -19,22 +16,6 @@ export interface ProgramFinish extends ProgramFinishDays {
 function finishOf(lastDay: string, resultEnteredAt: number | undefined, decided = true) {
   const resultDay = resultEnteredAt === undefined ? '' : dateAtUtcMinus12(resultEnteredAt);
   return { lastDay, finishDay: resultDay > lastDay ? resultDay : lastDay, decided };
-}
-
-async function leagueFinish(ctx: Ctx, leagueId: Id<'leagues'>): Promise<ProgramFinish | null> {
-  const seasons = await ctx.db
-    .query('seasons')
-    .withIndex('by_leagueId_and_startDate', (q) => q.eq('leagueId', leagueId))
-    .order('desc')
-    .take(LEAGUE_SEASONS_LIMIT);
-  if (!seasons.some(({ status }) => status === 'published')) return null;
-  const lastDay = seasons.reduce((last, { endDate }) => (endDate > last ? endDate : last), '');
-  const latest = await ctx.db
-    .query('leagueGames')
-    .withIndex('by_leagueId_and_resultEnteredAt', (q) => q.eq('leagueId', leagueId))
-    .order('desc')
-    .first();
-  return finishOf(lastDay, latest?.resultEnteredAt);
 }
 
 async function tournamentFinish(
@@ -57,15 +38,14 @@ async function tournamentFinish(
   return finishOf(tournament.endDate, latest, decided);
 }
 
-/** When the program finishes by its dates and results so far, or null while it has no dates. */
+/** When the program finishes by its dates and results so far, or null while it has no dates. A league never finishes: it stays open for its next season. */
 export async function programFinishOf(
   ctx: Ctx,
   program: Doc<'programs'>,
 ): Promise<ProgramFinish | null> {
   switch (program.type) {
     case 'league':
-      if (!program.leagueId) throw new Error(`Program ${program._id} has no league`);
-      return leagueFinish(ctx, program.leagueId);
+      return null;
     case 'tournament':
       return tournamentFinish(ctx, program._id);
     case 'camp':
@@ -89,7 +69,7 @@ export async function autoArchiveOf(
   ctx: Ctx,
   program: Doc<'programs'>,
 ): Promise<ProgramFinishDays | null> {
-  if (program.status !== 'published' || !AUTO_ARCHIVED_TYPES.includes(program.type)) return null;
+  if (program.status !== 'published') return null;
   const finish = await programFinishOf(ctx, program);
   if (!finish?.decided) return null;
   const { lastDay, finishDay } = finish;

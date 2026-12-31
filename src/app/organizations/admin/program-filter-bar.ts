@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import type { ProgramType } from '../../../../convex/lib/programs';
 import type { ShownProgramStatus } from '../../../../convex/lib/programStatus';
 import { sportName, sportSegment } from '../../../../convex/lib/sports';
 import { injectNow } from '../../core/now';
@@ -19,16 +20,17 @@ import { HlmSelectImports } from '../../ui/select';
 import { HlmSkeleton } from '../../ui/skeleton';
 import {
   NO_PROGRAM_FILTERS,
-  PROGRAM_STATUSES,
   filterPrograms,
   filterQueryString,
+  statusChoicesOf,
   type FilterOption,
   type FilteredPrograms,
   type ProgramFacts,
 } from './program-filters';
 
-/** The filters in the address, applied to a tab's programs. */
+/** The filters in the address, applied to a tab's programs, all of one type. */
 export function injectProgramFilters<T extends ProgramFacts>(
+  type: ProgramType,
   rows: () => readonly T[] | undefined,
 ): { view: Signal<FilteredPrograms<T> | undefined>; queryString: Signal<string> } {
   const route = inject(ActivatedRoute);
@@ -42,7 +44,7 @@ export function injectProgramFilters<T extends ProgramFacts>(
   return {
     view: computed(() => {
       const programs = rows();
-      return programs && filterPrograms(programs, params(), now());
+      return programs && filterPrograms(type, programs, params(), now());
     }),
     queryString: computed(() => filterQueryString(params())),
   };
@@ -60,6 +62,16 @@ const BAR = 'flex flex-col gap-3 border-b border-border px-4 py-3 md:px-5';
 const CHIP_ROW = 'flex flex-wrap gap-2';
 const SELECT_ROW = 'flex flex-col gap-2 sm:flex-row';
 
+// The chips' widths, so the placeholders wrap onto the same number of lines.
+const ALL_CHIP_WIDTH = 'w-16';
+const CHIP_WIDTHS: Readonly<Record<ShownProgramStatus, string>> = {
+  draft: 'w-20',
+  published: 'w-28',
+  inProgress: 'w-32',
+  ended: 'w-20',
+  archived: 'w-28',
+};
+
 type SelectName = 'sport' | 'location';
 
 /** Sized for a bar with both selects: which of them a list offers is known only once it arrives. */
@@ -71,7 +83,7 @@ type SelectName = 'sport' | 'location';
   template: `
     <div [class]="barClass">
       <div [class]="chipRow">
-        @for (width of chipWidths; track $index) {
+        @for (width of chipWidths(); track $index) {
           <div hlmSkeleton class="h-9 rounded-full pointer-coarse:h-11" [class]="width"></div>
         }
       </div>
@@ -83,11 +95,15 @@ type SelectName = 'sport' | 'location';
   `,
 })
 export class ProgramFilterBarSkeleton {
+  readonly programType = input.required<ProgramType>();
+
   protected readonly barClass = BAR;
   protected readonly chipRow = CHIP_ROW;
   protected readonly selectRow = SELECT_ROW;
-  // The chips' widths, so the placeholders wrap onto the same number of lines.
-  protected readonly chipWidths = ['w-16', 'w-20', 'w-28', 'w-32', 'w-20', 'w-28'];
+  protected readonly chipWidths = computed(() => [
+    ALL_CHIP_WIDTH,
+    ...statusChoicesOf(this.programType()).map(({ status }) => CHIP_WIDTHS[status]),
+  ]);
 }
 
 @Component({
@@ -197,11 +213,11 @@ export class ProgramFilterBar {
   protected readonly onlyArchived = { status: 'archived' };
 
   protected readonly chips = computed(() => {
-    const { status, counts } = this.view();
+    const { status, statusChoices, counts } = this.view();
     const { one, many } = this.noun();
     return [
       { status: undefined, param: null, label: 'All', count: counts.all },
-      ...PROGRAM_STATUSES.map((choice) => ({ ...choice, count: counts[choice.status] })),
+      ...statusChoices.map((choice) => ({ ...choice, count: counts[choice.status] })),
     ].map((chip) => ({
       ...chip,
       query: { status: chip.param },
@@ -251,9 +267,9 @@ export class ProgramFilterBar {
 
   protected readonly announcement = computed(() => {
     if (!this.filtersChanged()) return '';
-    const { status, sport, location, locationOptions, matching } = this.view();
+    const { status, statusChoices, sport, location, locationOptions, matching } = this.view();
     const chosen = [
-      PROGRAM_STATUSES.find((choice) => choice.status === status)?.label ?? 'All',
+      statusChoices.find((choice) => choice.status === status)?.label ?? 'All',
       sport && sportName(sport),
       locationOptions.find((option) => option.value === location)?.label,
     ].filter(Boolean);

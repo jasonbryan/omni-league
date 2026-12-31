@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { api, internal } from './_generated/api';
+import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { insertDraftGame, publishGames, saveGameResult } from './lib/leagueGameWrites';
 import { outcomeOfScore } from './lib/leagueResults';
@@ -323,30 +323,6 @@ describe('when the lines lock', () => {
     await world.enter(set(21, 19));
     await again();
     expect(await world.rows()).toMatchObject([{ rosterEntryId: world.ids.player }]);
-  });
-
-  test('a league archived by itself keeps the captain’s days whole after a result entered in the last minute of its finish day', async () => {
-    const world = await playedToday();
-    await world.t.run(async (ctx) => {
-      for (const season of await ctx.db.query('seasons').collect()) {
-        await ctx.db.patch('seasons', season._id, { endDate: DATE });
-      }
-    });
-    const leagueStatus = async () =>
-      (await world.t.run((ctx) => ctx.db.get('leagues', world.league._id)))!.status;
-    const dailyRun = async (at: string) => {
-      vi.setSystemTime(Date.parse(at));
-      await world.t.mutation(internal.programAutoArchive.start, {});
-      await world.t.finishAllScheduledFunctions(vi.runAllTimers);
-    };
-    vi.setSystemTime(Date.parse('2027-03-07T11:59:00Z'));
-    const { resultEnteredAt } = await world.enter();
-    await dailyRun('2027-03-13T12:11:00Z');
-    expect(await leagueStatus()).toBe('published');
-    vi.setSystemTime(resultEnteredAt! + 7 * DAY - 1);
-    await world.save([line(world.ids.captain, { aces: 2 })]);
-    await dailyRun('2027-03-14T12:11:00Z');
-    expect(await leagueStatus()).toBe('archived');
   });
 
   test('an organizer’s save is taken until the end date has passed at UTC−12', async () => {

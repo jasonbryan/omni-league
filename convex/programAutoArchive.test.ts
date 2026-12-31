@@ -1,31 +1,23 @@
 /// <reference types="vite/client" />
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { AFTER_THE_LAST_DAY, archiveWorld, TYPES, type ArchiveWorld } from './archiveWorld.setup';
+import { AFTER_THE_LAST_DAY, archiveWorld, type ArchiveWorld } from './archiveWorld.setup';
 import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import crons from './crons';
 import { AUTO_ARCHIVED_TYPES, comingAutoArchiveDay } from './lib/autoArchive';
-import { insertDraftGame, publishGames, saveGameResult } from './lib/leagueGameWrites';
-import { outcomeOfScore } from './lib/leagueResults';
-import type { ProgramType } from './lib/programs';
 import { addCalendarDays } from './lib/registration';
-import { insertTeamWithCaptain } from './lib/rosterWrites';
-import {
-  insertDraftTournament,
-  insertSeason,
-  publishTournament,
-  type NewSeason,
-} from './lib/tenantWrites';
+import { insertDraftTournament, publishTournament } from './lib/tenantWrites';
 import { stubPaymentEnv } from './paymentWorld.setup';
 import * as programAutoArchive from './programAutoArchive';
 import { NEW_TOURNAMENT, OPEN_NOW, type Person } from './tournamentWorld.setup';
 
 const { AUTO_ARCHIVE_BATCH, ...runFunctions } = programAutoArchive;
 
-/** The last day of each published program that `archiveWorld` makes. */
-const LAST_DAY: Record<ProgramType, string> = {
-  league: '2030-08-30',
+type AutoArchivedType = (typeof AUTO_ARCHIVED_TYPES)[number];
+
+/** The last day of each published program that `archiveWorld` makes and the run can archive. */
+const LAST_DAY: Record<AutoArchivedType, string> = {
   tournament: '2030-06-02',
   camp: '2030-06-14',
   training: '2030-06-18',
@@ -43,7 +35,7 @@ async function runOn({ t }: Pick<ArchiveWorld, 't'>, date: string) {
 const statusOf = async (w: ArchiveWorld, programId: Id<'programs'>) =>
   (await w.programOf(programId))!.status;
 
-const patchProgram = (w: ArchiveWorld, type: ProgramType, fields: Partial<Doc<'programs'>>) =>
+const patchProgram = (w: ArchiveWorld, type: AutoArchivedType, fields: Partial<Doc<'programs'>>) =>
   w.t.run((ctx) => ctx.db.patch('programs', w.programs.published[type], fields));
 
 beforeEach(() => {
@@ -56,7 +48,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe.each(TYPES)('a finished %s', (type) => {
+describe.each(AUTO_ARCHIVED_TYPES)('a finished %s', (type) => {
   const lastDay = LAST_DAY[type];
   const runDay = addCalendarDays(lastDay, 8);
 
@@ -101,11 +93,6 @@ describe.each(TYPES)('a finished %s', (type) => {
   test('is left alone as a draft', async () => {
     const w = await archiveWorld();
     await w.t.run(async (ctx) => {
-      await insertSeason(ctx, (await ctx.db.get('leagues', w.draftLeagueId))!, {
-        ...SEASON,
-        name: 'Summer 2030',
-        slug: 'summer-2030',
-      });
       for (const each of ['camp', 'training'] as const) {
         await ctx.db.patch('programs', w.programs.draft[each], { endDate: '2030-06-02' });
       }
@@ -155,118 +142,41 @@ describe.each(TYPES)('a finished %s', (type) => {
   });
 });
 
-const SEASON: NewSeason = {
-  name: 'Winter 2031',
-  slug: 'winter-2031',
-  startDate: '2030-06-01',
-  endDate: '2030-06-20',
-  registrationDeadline: '2030-05-20',
-  playersPerSide: 4,
-  minimumRosterSize: 4,
-};
-
-const addSeason = (w: ArchiveWorld, endDate: string, status: 'draft' | 'published' = 'published') =>
-  w.t.run(async (ctx) =>
-    insertSeason(ctx, (await ctx.db.get('leagues', w.leagueId))!, { ...SEASON, endDate }, status),
-  );
-
-/** Moves the program's last day, as a new season, session, or class, or an edit of its dates does. */
-async function finishLater(w: ArchiveWorld, type: ProgramType, endDate: string) {
-  if (type === 'league') return void (await addSeason(w, endDate));
+/** Moves the program's last day, as a new session or class, or an edit of its dates does. */
+async function finishLater(w: ArchiveWorld, type: AutoArchivedType, endDate: string) {
   await patchProgram(w, type, { endDate });
   await w.t.run(async (ctx) => {
     if (type === 'tournament') await ctx.db.patch('tournaments', w.gulf, { endDate });
   });
 }
 
-describe('the finish day of a league', () => {
-  /** Enters the result of a new game of the season at that moment, next to a game with none. */
-  async function enterResult(w: ArchiveWorld, at: string) {
-    const { gameId, teamAId, teamBId } = await w.t.run(async (ctx) => {
-      const season = (await ctx.db.get('seasons', w.season))!;
-      const league = (await ctx.db.get('leagues', w.leagueId))!;
-      const team = (name: string, { userId }: Pick<Person, 'userId'>) =>
-        insertTeamWithCaptain(ctx, season, { name, captainUserId: userId });
-      const teams = {
-        teamAId: await team('Sand Sharks', w.captain),
-        teamBId: await team('Driftline', w.rival),
-      };
-      const date = season.endDate;
-      const add = (startTime: string) =>
-        insertDraftGame(ctx, season, {
-          ...teams,
-          date,
-          startTime,
-          locationId: league.locationIds[0],
-        });
-      const games = [await add('18:00'), await add('19:00')];
-      await publishGames(
-        ctx,
-        season._id,
-        games.map((id) => ({ gameId: id, date })),
-      );
-      return { ...teams, gameId: games[0] };
-    });
-    vi.setSystemTime(Date.parse(at));
-    await w.t.run(async (ctx) => {
-      const score = { kind: 'sets' as const, sets: [{ a: 21, b: 17 }] };
-      const outcome = outcomeOfScore([teamAId, teamBId], score);
-      const game = (await ctx.db.get('leagueGames', gameId))!;
-      await saveGameResult(ctx, game, outcome, w.admin.userId);
-    });
-    return gameId;
-  }
-
-  test('is the day its latest result was entered, up to the last minute of that day at UTC−12, and a game with no result does not hold it', async () => {
+describe('a league', () => {
+  test('stays published however long ago its seasons ended, is no part of the run, and its page gives no days', async () => {
     const w = await archiveWorld();
     const { league } = w.programs.published;
-    await enterResult(w, '2030-09-04T11:59:59Z');
-    await runOn(w, '2030-09-10');
+    await runOn(w, '2032-01-01');
     expect(await statusOf(w, league)).toBe('published');
-    await runOn(w, '2030-09-11');
-    expect(await statusOf(w, league)).toBe('archived');
+    const types = await w.t.run(async (ctx) =>
+      (await ctx.db.system.query('_scheduled_functions').collect()).flatMap(({ name, args }) =>
+        name.endsWith('findDue') ? [(args[0] as { type: string }).type] : [],
+      ),
+    );
+    expect(types.sort()).toEqual(['camp', 'tournament', 'training']);
+    const page = await w
+      .as(w.admin)
+      .query(api.leagues.getOrganizerContext, { orgSlug: 'org-a', leagueSlug: 'coed-4s' });
+    expect(page).toMatchObject({ status: 'published' });
+    expect(page).not.toHaveProperty('autoArchive');
   });
 
-  test('is the next day for a result entered a second later', async () => {
+  test('archived by hand and restored once its seasons ended keeps no finish day', async () => {
     const w = await archiveWorld();
     const { league } = w.programs.published;
-    await enterResult(w, '2030-09-04T12:00:00Z');
-    await runOn(w, '2030-09-11');
-    expect(await statusOf(w, league)).toBe('published');
-    await runOn(w, '2030-09-12');
-    expect(await statusOf(w, league)).toBe('archived');
-  });
-
-  test('moving back after a restore, by a cleared result, archives nothing', async () => {
-    const w = await archiveWorld();
-    const { league } = w.programs.published;
-    const gameId = await enterResult(w, '2030-09-04T13:00:00Z');
-    await runOn(w, '2030-09-12');
-    await w.restore(league);
-    expect((await w.programOf(league))!.keptFinishDay).toBe('2030-09-04');
-    await w.t.run((ctx) => ctx.db.patch('leagueGames', gameId, { resultEnteredAt: undefined }));
-    await runOn(w, '2031-01-01');
-    expect(await statusOf(w, league)).toBe('published');
-  });
-
-  test.each(['draft', 'published'] as const)('counts a later %s season', async (status) => {
-    const w = await archiveWorld();
-    const { league } = w.programs.published;
-    await addSeason(w, '2030-10-01', status);
-    await runOn(w, '2030-10-08');
-    expect(await statusOf(w, league)).toBe('published');
-    await runOn(w, '2030-10-09');
-    expect(await statusOf(w, league)).toBe('archived');
-  });
-
-  test('is absent with no published season', async () => {
-    const w = await archiveWorld();
-    await w.t.run((ctx) => ctx.db.patch('seasons', w.season, { status: 'draft' }));
-    await runOn(w, '2031-01-01');
-    expect(await statusOf(w, w.programs.published.league)).toBe('published');
-    await w.t.run((ctx) => ctx.db.delete('seasons', w.season));
-    await runOn(w, '2031-01-01');
-    expect(await statusOf(w, w.programs.published.league)).toBe('published');
+    vi.setSystemTime(Date.parse(AFTER_THE_LAST_DAY + RUN_TIME));
+    await w.archive(league);
+    expect(await w.programOf(league)).toMatchObject({ status: 'archived' });
+    expect(await w.restore(league)).toEqual({ status: 'published' });
+    expect(await w.programOf(league)).not.toHaveProperty('keptFinishDay');
   });
 });
 
@@ -320,6 +230,30 @@ describe('the finish day of a tournament', () => {
     expect(await statusOf(w, programId)).toBe('published');
     await runOn(w, '2030-06-12');
     expect(await statusOf(w, programId)).toBe('archived');
+  });
+
+  test('is the next day for a result entered a second later', async () => {
+    const { w, programId } = await withGames([
+      { stage: 'pool', round: 1, wonAt: '2030-06-05T12:00:00Z' },
+      { stage: 'bracket', round: 1, wonAt: '2030-06-02T18:00:00Z' },
+    ]);
+    await runOn(w, '2030-06-12');
+    expect(await statusOf(w, programId)).toBe('published');
+    await runOn(w, '2030-06-13');
+    expect(await statusOf(w, programId)).toBe('archived');
+  });
+
+  test('moving back after a restore, by a cleared result, archives nothing', async () => {
+    const { w, ids, programId } = await withGames([
+      { stage: 'pool', round: 1, wonAt: '2030-06-05T13:00:00Z' },
+      { stage: 'bracket', round: 1, wonAt: '2030-06-02T18:00:00Z' },
+    ]);
+    await runOn(w, '2030-06-13');
+    await w.restore(programId);
+    expect((await w.programOf(programId))!.keptFinishDay).toBe('2030-06-05');
+    await w.t.run((ctx) => ctx.db.patch('tournamentGames', ids[0], { resultEnteredAt: undefined }));
+    await runOn(w, '2031-01-01');
+    expect(await statusOf(w, programId)).toBe('published');
   });
 
   const EARLY = '2030-06-01T18:00:00Z';
@@ -437,17 +371,24 @@ describe('the daily run', () => {
   test('archives the others when one cannot be read and one cannot be archived, which stays whole', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const w = await archiveWorld();
-    const { league, tournament, camp, training } = w.programs.published;
-    const [other] = await w.t.run((ctx) => insertTournaments(ctx, w, 1));
-    await patchProgram(w, 'league', { leagueId: undefined });
+    const { tournament, camp, training } = w.programs.published;
+    const [other, unread, spare] = await w.t.run((ctx) => insertTournaments(ctx, w, 3));
+    // Two tournaments of one program make its lookup throw.
+    await w.t.run(async (ctx) => {
+      const tournament = await ctx.db
+        .query('tournaments')
+        .withIndex('by_programId', (q) => q.eq('programId', spare))
+        .unique();
+      await ctx.db.patch('tournaments', tournament!._id, { programId: unread });
+    });
     await w.t.run((ctx) => ctx.db.delete('camps', w.campId));
     const campProgram = await w.programOf(camp);
     await runOn(w, '2031-01-01');
-    expect(await statusOf(w, league)).toBe('published');
+    expect(await statusOf(w, unread)).toBe('published');
     expect(await w.programOf(camp)).toEqual(campProgram);
     for (const id of [tournament, training, other]) expect(await statusOf(w, id)).toBe('archived');
     expect(logged).toHaveBeenCalledWith(
-      `Program ${league} was not checked for archiving`,
+      `Program ${unread} was not checked for archiving`,
       expect.any(Error),
     );
   });
@@ -468,10 +409,6 @@ describe('the daily run', () => {
       });
     }
   });
-
-  test('covers every program type', () => {
-    expect([...AUTO_ARCHIVED_TYPES].sort()).toEqual([...TYPES].sort());
-  });
 });
 
 describe('the archive day a page gives', () => {
@@ -485,7 +422,7 @@ describe('the archive day a page gives', () => {
   });
 });
 
-describe.each(TYPES)('the management page of a %s', (type) => {
+describe.each(AUTO_ARCHIVED_TYPES)('the management page of a %s', (type) => {
   const lastDay = LAST_DAY[type];
   const days = { autoArchive: { lastDay, finishDay: lastDay } };
 
@@ -493,8 +430,6 @@ describe.each(TYPES)('the management page of a %s', (type) => {
     const caller = w.as(who);
     const orgSlug = 'org-a';
     return {
-      league: () =>
-        caller.query(api.leagues.getOrganizerContext, { orgSlug, leagueSlug: 'coed-4s' }),
       tournament: () =>
         caller.query(api.tournaments.getForManagement, {
           orgSlug,
@@ -518,8 +453,8 @@ describe.each(TYPES)('the management page of a %s', (type) => {
         userId,
         organizationId: w.a,
         role: 'assigned',
-        leagueIds: program.leagueId && !coaches ? [program.leagueId] : [],
-        programIds: program.leagueId || coaches ? [] : [program._id],
+        leagueIds: [],
+        programIds: coaches ? [] : [program._id],
       });
       if (coaches) {
         const coach = { organizationId: w.a, programId: program._id, name, position: 9, userId };
@@ -533,7 +468,7 @@ describe.each(TYPES)('the management page of a %s', (type) => {
     for (const who of [w.owner, w.admin, await assigned(w, false)]) {
       expect(await pageOf(w, who), who.name).toMatchObject(days);
     }
-    if (type !== 'camp' && type !== 'training') return;
+    if (type === 'tournament') return;
     const seen = await pageOf(w, await assigned(w, true));
     expect(seen).toMatchObject({ role: 'coach' });
     expect(seen).not.toHaveProperty('autoArchive');

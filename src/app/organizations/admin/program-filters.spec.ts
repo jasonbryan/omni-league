@@ -1,10 +1,6 @@
+import type { ProgramType } from '../../../../convex/lib/programs';
 import { programStatus, runsOf } from '../../../../convex/lib/programStatus';
-import {
-  filterPrograms,
-  filterQueryString,
-  PROGRAM_STATUSES,
-  type ProgramFacts,
-} from './program-filters';
+import { filterPrograms, filterQueryString, type ProgramFacts } from './program-filters';
 
 // 2027-03-10 has begun everywhere from 12:00 UTC on, and has not ended until 12:00 UTC the next day.
 const TODAY = '2027-03-10';
@@ -16,21 +12,26 @@ const RUNNING = run('2027-03-01', '2027-03-20');
 const OVER = run('2027-01-01', '2027-01-02');
 
 describe('programStatus', () => {
+  const draft = { type: 'camp', status: 'draft' } as const;
+  const archived = { type: 'camp', status: 'archived' } as const;
+  const published = { type: 'camp', status: 'published' } as const;
+  const league = { type: 'league', status: 'published' } as const;
+
   it('is Draft while not published, whatever its dates', () => {
     for (const runs of [[], [RUNNING], [OVER], [NOT_STARTED]]) {
-      expect(programStatus('draft', runs, NOW)).toBe('draft');
+      expect(programStatus(draft, runs, NOW)).toBe('draft');
     }
   });
 
   it('is Archived while archived, whatever its dates', () => {
     for (const runs of [[], [RUNNING], [OVER], [NOT_STARTED]]) {
-      expect(programStatus('archived', runs, NOW)).toBe('archived');
+      expect(programStatus(archived, runs, NOW)).toBe('archived');
     }
   });
 
   it('is In progress on the first and the last day, and not the day before or after', () => {
     const status = (startDate: string, endDate: string) =>
-      programStatus('published', [run(startDate, endDate)], NOW);
+      programStatus(published, [run(startDate, endDate)], NOW);
     expect(status(TODAY, TODAY)).toBe('inProgress');
     expect(status(TODAY, '2027-03-20')).toBe('inProgress');
     expect(status('2027-03-01', TODAY)).toBe('inProgress');
@@ -40,7 +41,7 @@ describe('programStatus', () => {
 
   it('reads the date at UTC-12, so a last day lasts until it has ended everywhere', () => {
     const lastDay = [run(TODAY, TODAY)];
-    const at = (instant: string) => programStatus('published', lastDay, Date.parse(instant));
+    const at = (instant: string) => programStatus(published, lastDay, Date.parse(instant));
     expect(at('2027-03-10T11:59:59Z')).toBe('published');
     expect(at('2027-03-10T12:00:00Z')).toBe('inProgress');
     expect(at('2027-03-11T11:59:59Z')).toBe('inProgress');
@@ -48,14 +49,14 @@ describe('programStatus', () => {
   });
 
   it('is Published for a program with no dates yet', () => {
-    expect(programStatus('published', [], NOW)).toBe('published');
+    expect(programStatus(published, [], NOW)).toBe('published');
   });
 
-  it('judges a league’s seasons one at a time', () => {
-    const status = (...runs: ReturnType<typeof run>[]) => programStatus('published', runs, NOW);
+  it('judges a league’s seasons one at a time, and is Published once every one has ended', () => {
+    const status = (...runs: ReturnType<typeof run>[]) => programStatus(league, runs, NOW);
     expect(status(OVER, RUNNING, NOT_STARTED)).toBe('inProgress');
     expect(status(OVER, NOT_STARTED)).toBe('published');
-    expect(status(OVER, run('2026-09-01', '2026-11-01'))).toBe('ended');
+    expect(status(OVER, run('2026-09-01', '2026-11-01'))).toBe('published');
   });
 });
 
@@ -94,8 +95,11 @@ const ROWS = [
 const NONE = { status: null, sport: null, location: null };
 
 describe('filterPrograms', () => {
-  const filtered = (params: Partial<Record<keyof typeof NONE, string>> = {}, rows = ROWS) =>
-    filterPrograms(rows, { ...NONE, ...params }, NOW);
+  const filtered = (
+    params: Partial<Record<keyof typeof NONE, string>> = {},
+    rows = ROWS,
+    type: ProgramType = 'camp',
+  ) => filterPrograms(type, rows, { ...NONE, ...params }, NOW);
   const names = (result: ReturnType<typeof filtered>) => result.matching.map((row) => row.name);
 
   it('shows every program with its status and a count for each status when nothing is set', () => {
@@ -134,13 +138,31 @@ describe('filterPrograms', () => {
     expect(filtered({ status: 'draft' }).isSet).toBe(true);
   });
 
-  it('offers Archived last', () => {
-    expect(PROGRAM_STATUSES.map(({ label }) => label)).toEqual([
+  it.each(['tournament', 'camp', 'training'] as const)('offers a %s Archived last', (type) => {
+    expect(filtered({}, ROWS, type).statusChoices.map(({ label }) => label)).toEqual([
       'Draft',
       'Published',
       'In progress',
       'Ended',
       'Archived',
+    ]);
+  });
+
+  it('counts a league between seasons as Published, and offers and reads no Ended', () => {
+    const result = filtered({ status: 'ended' }, ROWS, 'league');
+    expect(result.statusChoices.map(({ label }) => label)).toEqual([
+      'Draft',
+      'Published',
+      'In progress',
+      'Archived',
+    ]);
+    expect(result.counts).toMatchObject({ all: 4, published: 2, ended: 0 });
+    expect(result.status).toBeUndefined();
+    expect(result.isSet).toBe(false);
+    expect(result.matching).toHaveLength(4);
+    expect(names(filtered({ status: 'published' }, ROWS, 'league'))).toEqual([
+      'published softball',
+      'ended softball',
     ]);
   });
 

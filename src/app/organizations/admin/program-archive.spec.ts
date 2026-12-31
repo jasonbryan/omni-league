@@ -126,6 +126,9 @@ const PROGRAMS: ManagedProgram[] = [
   },
 ];
 
+/** A league stays open for its next season, so the daily run never archives one. */
+const AUTO_ARCHIVED = PROGRAMS.filter(({ type }) => type !== 'league');
+
 async function open(program: ManagedProgram, change: object = {}) {
   const o = await openAdmin(program.routes, program.url);
   o.acceptToken();
@@ -275,6 +278,12 @@ describe.each(PROGRAMS)('an archived $type', (program) => {
     expect(text(o.main())).not.toContain('This is a draft');
   });
 
+  it('does not say the run archived it when a person did', async () => {
+    const o = await open(program, ARCHIVED);
+    expect(text(o.notice())).toContain('It’s off your public page');
+    expect(text(o.notice())).not.toContain('automatically');
+  });
+
   it('tells a manager who can restore it, with no Restore', async () => {
     const o = await open(program, { ...ARCHIVED, role: 'manager' });
     expect(o.button('Restore')).toBeNull();
@@ -323,7 +332,7 @@ describe.each(PROGRAMS)('an archived $type', (program) => {
   });
 });
 
-describe.each(PROGRAMS)('a $type that will be archived by itself', (program) => {
+describe.each(AUTO_ARCHIVED)('a $type that will be archived by itself', (program) => {
   const FINISHED = { autoArchive: { lastDay: '2027-01-05', finishDay: '2027-01-06' } };
   const lineFor = (day: string) => `This ${program.noun} has ended. It will be archived on ${day}.`;
 
@@ -357,7 +366,7 @@ describe.each(PROGRAMS)('a $type that will be archived by itself', (program) => 
   });
 });
 
-describe.each(PROGRAMS)('a $type the daily run archived', (program) => {
+describe.each(AUTO_ARCHIVED)('a $type the daily run archived', (program) => {
   const AUTOMATICALLY = 'It was archived automatically a week after it finished.';
 
   it('says so in its notice, with Restore for an owner', async () => {
@@ -369,12 +378,6 @@ describe.each(PROGRAMS)('a $type the daily run archived', (program) => {
     expect(text(o.notice())).toContain(AUTOMATICALLY);
     expect(text(o.notice())).toContain('An owner or admin can restore it.');
     expect(o.button('Restore')).toBeNull();
-  });
-
-  it('reads as before when a person archived it', async () => {
-    const o = await open(program, { status: 'archived' });
-    expect(text(o.notice())).toContain('It’s off your public page');
-    expect(text(o.notice())).not.toContain('automatically');
   });
 });
 

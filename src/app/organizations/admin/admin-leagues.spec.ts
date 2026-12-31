@@ -197,7 +197,7 @@ describe('AdminLeagues', () => {
     it('loading: every filter bar and league row placeholder is drawn through the skeleton', async () => {
       await open(undefined, null);
       expectSkeletonBoxes(document.querySelector('section[aria-labelledby="leagues-heading"]')!, {
-        'rounded-full': 6,
+        'rounded-full': 5,
         'rounded-lg': 2,
         'rounded-md': 6,
       });

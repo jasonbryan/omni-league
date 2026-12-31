@@ -195,7 +195,7 @@ import { NOTICE_LINK, ROW_TITLE_LINK } from './link-classes';
           }
         } @else {
           <p role="status" class="sr-only">Loading the {{ nouns.many }}.</p>
-          <app-program-filter-bar-skeleton />
+          <app-program-filter-bar-skeleton [programType]="tab.kind" />
           <div aria-hidden="true" class="divide-y divide-border">
             @for (placeholder of placeholders; track placeholder) {
               <div class="flex gap-3 px-4 py-3.5 md:px-5">
@@ -254,7 +254,7 @@ export class AdminProgramTab {
   protected readonly rows = computed(() =>
     this.publishable.waiting() ? undefined : this.tab.rows(),
   );
-  private readonly programs = injectProgramFilters(() => this.rows());
+  private readonly programs = injectProgramFilters(this.tab.kind, () => this.rows());
   protected readonly filtered = this.programs.view;
   protected readonly failed = computed(() => this.tab.list.error() !== undefined);
   protected readonly locations = computed(() => this.locationList.value());

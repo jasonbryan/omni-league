@@ -172,7 +172,7 @@ import { TournamentCreateForm } from './tournament-create-form';
           }
         } @else {
           <p role="status" class="sr-only">Loading the tournaments.</p>
-          <app-program-filter-bar-skeleton />
+          <app-program-filter-bar-skeleton programType="tournament" />
           <div aria-hidden="true" class="divide-y divide-border">
             @for (placeholder of placeholders; track placeholder) {
               <div class="flex gap-3 px-4 py-3.5 md:px-5">
@@ -246,7 +246,7 @@ export class AdminTournaments {
   protected readonly closedTitle = programTypeClosedTitle('tournament');
   protected readonly closedDescription = `${programTypeClosedReason('tournament')} ${DRAFTS_STAY_OPEN}`;
   // The list waits for the answer, so the note never pushes the rows down when it arrives.
-  private readonly programs = injectProgramFilters(() =>
+  private readonly programs = injectProgramFilters('tournament', () =>
     this.publishable.waiting()
       ? undefined
       : this.list.value()?.map((tournament) => ({

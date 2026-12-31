@@ -204,7 +204,7 @@ import { HlmSkeleton } from '../../ui/skeleton';
           }
         } @else {
           <p role="status" class="sr-only">Loading the leagues.</p>
-          <app-program-filter-bar-skeleton />
+          <app-program-filter-bar-skeleton programType="league" />
           <div aria-hidden="true" class="divide-y divide-border">
             @for (placeholder of placeholders; track placeholder) {
               <div class="flex gap-3 px-4 py-3.5 md:px-5">
@@ -268,7 +268,7 @@ export class AdminLeagues {
   });
 
   protected readonly nouns = { one: 'league', many: 'leagues' };
-  private readonly programs = injectProgramFilters(() =>
+  private readonly programs = injectProgramFilters('league', () =>
     this.list.value()?.map((league) => ({
       ...league,
       runs: league.seasonDates,
