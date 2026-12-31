@@ -358,8 +358,6 @@ interface PublishedSeason {
                 [seasons]="past"
                 [orgSlug]="context.orgSlug()"
                 [leagueSlug]="context.leagueSlug()"
-                [publishable]="league.status === 'published'"
-                (publish)="publish($event, league.name)"
               />
             </section>
           }

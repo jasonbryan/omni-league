@@ -118,7 +118,7 @@ export class SeasonList {
   readonly seasons = input.required<readonly OrganizerSeason[]>();
   readonly orgSlug = input.required<string>();
   readonly leagueSlug = input.required<string>();
-  readonly publishable = input.required<boolean>();
+  readonly publishable = input(false);
   readonly publish = output<OrganizerSeason>();
 
   protected readonly archived = injectProgramArchived();

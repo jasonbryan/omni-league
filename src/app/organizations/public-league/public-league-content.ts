@@ -401,7 +401,7 @@ export class PublicLeagueContent {
     ].filter((group) => group.rows.length > 0);
   });
 
-  // A later page holds only older seasons, so it cannot say that there is no current one.
+  // Rows come by start date, so on a later page the current seasons can be on an earlier one.
   protected readonly noCurrentSeason = computed(
     () => this.view().seasons.page === 1 && this.groups()[0]?.past === true,
   );
