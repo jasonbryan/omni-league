@@ -4,6 +4,7 @@ import { ConvexOfflineError } from '../../core/data/convex';
 import { COASTAL, text } from './testing/admin-harness';
 import { CAMPS, DAY, NOW, PENDING } from './testing/staff-fixtures';
 import { clearOverlays, LIST_PENDING, openStaff, type StaffPage } from './testing/staff-page';
+import { expectQuestion, goAhead, question } from './testing/question';
 
 const REVOKE = 'invites:revoke';
 const RESTORE = 'invites:restore';
@@ -53,6 +54,7 @@ describe('AdminStaff: the invite panel of a pending invite', () => {
   async function revoke(id = 'inv_dana') {
     await openPanel(id);
     await o.press(revokeButton());
+    await goAhead(o);
   }
   async function revoked() {
     await revoke();
@@ -122,7 +124,34 @@ describe('AdminStaff: the invite panel of a pending invite', () => {
   });
 
   describe('Revoke', () => {
-    it('acts at once, closes the panel, says so above the list, and focuses that', async () => {
+    it('asks first, over the panel, and a dismissed question revokes nothing', async () => {
+      await openPanel('inv_dana');
+      await expectQuestion(o, () => o.press(revokeButton()), revokeButton, {
+        heading: `Revoke the invite to ${DANA}?`,
+        action: 'Revoke invite',
+      });
+      expect(panel()).not.toBeNull();
+    });
+
+    it('the question goes when someone else takes the invite away, and focus goes to why', async () => {
+      await openPanel('inv_dana');
+      await o.press(revokeButton());
+      await o.emit(LIST_PENDING, [CASTILLO_INVITE]);
+      expect(question()).toBeNull();
+      expect(document.activeElement).toBe(alert());
+      expect(o.calls()).toEqual([]);
+    });
+
+    it('the question goes when Back closes the panel', async () => {
+      await openPanel('inv_dana');
+      await o.press(revokeButton());
+      await o.back();
+      expect(question()).toBeNull();
+      expect(panel()).toBeNull();
+      expect(o.calls()).toEqual([]);
+    });
+
+    it('once confirmed closes the panel, says so above the list, and focuses that', async () => {
       await revoke();
       expect(o.calls()).toEqual([[REVOKE, { inviteId: 'inv_dana' }]]);
       expect(o.find('[role="alertdialog"]')).toBeNull();

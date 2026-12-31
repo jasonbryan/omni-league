@@ -112,7 +112,7 @@ const BODY_CONTENT = 'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_au
             [attr.aria-disabled]="pending() ? 'true' : null"
             (click)="cancel()"
           >
-            Cancel
+            {{ cancelLabel() }}
           </button>
           @if (!withoutConfirm()) {
             <button
@@ -164,6 +164,7 @@ export class ConfirmDialog {
   readonly confirmLabel = input.required<string>();
   readonly pendingLabel = input.required<string>();
   readonly cancelId = input<string>();
+  readonly cancelLabel = input('Cancel');
   readonly autoFocus = input<string>();
   readonly variant = input<'primary' | 'destructive'>('primary');
   readonly buttonIcon = input(true, { transform: booleanAttribute });

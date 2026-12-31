@@ -24,6 +24,7 @@ import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import type { AlertText } from '../admin/alert-text';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
+import { AskFirst } from '../admin/ask-first';
 import type { ConfirmAlertView } from '../admin/confirm-dialog';
 import { GameResultForm } from '../admin/game-result-form';
 import { GameResultDraft, type ResultBody } from '../admin/game-result-state';
@@ -86,7 +87,7 @@ const TEXT_BUTTON =
 /** A published game's reports and result in its schedule row, with what the organizer can do about them now. */
 @Component({
   selector: 'app-season-game-score',
-  imports: [AdminAlert, AdminOfflineAlert, GameResultForm, HlmBadge, HlmSpinner, NgIcon],
+  imports: [AdminAlert, AdminOfflineAlert, AskFirst, GameResultForm, HlmBadge, HlmSpinner, NgIcon],
   providers: [provideIcons({ lucideEraser, lucidePencil, lucideUndo2 })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -210,7 +211,8 @@ const TEXT_BUTTON =
             [class]="outlineButton"
             [class.opacity-50]="!online() && busy() !== 'clear'"
             [attr.aria-disabled]="busy() !== null || !online() ? 'true' : null"
-            (click)="clear(result)"
+            aria-haspopup="dialog"
+            (click)="askToClear(result, $event)"
           >
             @if (busy() === 'clear') {
               <hlm-spinner data-icon="inline-start" />Clearing…
@@ -225,6 +227,7 @@ const TEXT_BUTTON =
         }
       </div>
     }
+    <app-ask-first />
   `,
 })
 export class SeasonGameScore {
@@ -261,6 +264,7 @@ export class SeasonGameScore {
   );
 
   private readonly statusAlert = viewChild<AdminAlert>('statusAlert');
+  private readonly askFirst = viewChild.required(AskFirst);
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
   private readonly openButton = viewChild<ElementRef<HTMLElement>>('openButton');
   private readonly form = viewChild(GameResultForm);
@@ -381,7 +385,22 @@ export class SeasonGameScore {
     });
   }
 
-  protected clear({ resultEnteredAt }: { resultEnteredAt: number }): Promise<void> {
+  protected askToClear(result: { resultEnteredAt: number }, event: Event): void {
+    if (this.busy() !== null) return;
+    this.askFirst().ask({
+      question: {
+        icon: 'lucideEraser',
+        heading: 'Clear the result?',
+        body: `The score of ${this.name()} is removed. You can undo this right after.`,
+        action: 'Clear result',
+      },
+      opener: event.currentTarget as HTMLElement,
+      run: () => this.clear(result),
+      whenOpenerGone: () => this.openButton()?.nativeElement.focus(),
+    });
+  }
+
+  private clear({ resultEnteredAt }: { resultEnteredAt: number }): Promise<void> {
     const { gameId } = this.game();
     return this.change({
       busy: 'clear',

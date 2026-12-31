@@ -1,6 +1,7 @@
 import type { Routes } from '@angular/router';
 import { COASTAL, Elsewhere, openAdmin, text } from './testing/admin-harness';
 import { TournamentPage } from './tournament-page';
+import { goAhead } from './testing/question';
 
 const ROUTES: Routes = [
   { path: 'app/organizations/:orgSlug/tournaments/:tournamentSlug', component: TournamentPage },
@@ -274,6 +275,7 @@ describe('Pool game results', () => {
   it('clears a tied result and enters the tie again with Undo', async () => {
     await open(poolsOf(stored(goals(2, 2))));
     await press(button('g_1', 'Clear result'));
+    await goAhead(o);
     expect(calls()).toEqual([[UNDO, { gameId: 'g_1', expected: 1_000 }]]);
     o.convex.calls[0].resolve(null);
     o.subscription(POOLS)!.emit(poolsOf());

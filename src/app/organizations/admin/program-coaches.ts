@@ -44,6 +44,7 @@ import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { AddCoachLanding, CoachesLanding } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
+import { AskFirst } from './ask-first';
 import { OUTLINE_BUTTON } from './button-classes';
 import { CoachForm } from './coach-form';
 import {
@@ -93,6 +94,7 @@ function withInviteState(row: CoachRow, now: number): ListedCoach {
   selector: 'app-program-coaches',
   imports: [
     AdminAlert,
+    AskFirst,
     CoachForm,
     CoachInvited,
     FormPanel,
@@ -245,7 +247,7 @@ function withInviteState(row: CoachRow, now: number): ListedCoach {
                     #removeButton
                     type="button"
                     data-slot="button"
-                    [attr.aria-haspopup]="hasOrAwaitsAccess(row) ? 'dialog' : null"
+                    aria-haspopup="dialog"
                     [class]="outlineButton"
                     [class.opacity-50]="!online() && removingId() !== row.programCoachId"
                     [attr.aria-disabled]="removingId() !== null || !online() ? 'true' : null"
@@ -390,6 +392,7 @@ function withInviteState(row: CoachRow, now: number): ListedCoach {
         [noun]="noun()"
         (dismissed)="removalEnded($event)"
       />
+      <app-ask-first />
     }
   `,
 })
@@ -471,6 +474,7 @@ export class ProgramCoaches {
   private readonly addPanel = viewChild<FormPanel>('addPanel');
   private readonly renamePanel = viewChild<FormPanel>('renamePanel');
   private readonly accessPanel = viewChild<FormPanel>('accessPanel');
+  private readonly askFirst = viewChild(AskFirst);
   private readonly removeDialog = viewChild(RemoveCoachDialog);
   private removeOpener: HTMLElement | null = null;
   protected readonly coachForm = viewChild(CoachForm);
@@ -585,10 +589,9 @@ export class ProgramCoaches {
     return access !== undefined || isInvited;
   }
 
-  /** Removing a coach with access or an invite asks first, because Undo brings back a name alone. */
   protected startRemove(row: ListedCoach, opener: HTMLElement): void {
     if (!this.hasOrAwaitsAccess(row)) {
-      void this.remove(row);
+      this.askToRemoveName(row, opener);
       return;
     }
     const isNeeded = this.rows().length <= minimumCoaches(this.programType());
@@ -597,6 +600,21 @@ export class ProgramCoaches {
 
   protected startEndAccess(row: ListedCoach, opener: HTMLElement): void {
     this.askToRemove(row, opener, 'endArchivedAccess');
+  }
+
+  private askToRemoveName(row: ListedCoach, opener: HTMLElement): void {
+    if (this.removingId() !== null) return;
+    this.askFirst()?.ask({
+      question: {
+        icon: 'lucideTrash2',
+        heading: `Remove ${row.name}?`,
+        body: 'The name leaves the public page. You can undo this right after.',
+        action: 'Remove coach',
+      },
+      opener,
+      run: () => this.remove(row),
+      whenOpenerGone: () => this.heading().nativeElement.focus(),
+    });
   }
 
   private askToRemove(row: ListedCoach, opener: HTMLElement, mode: RemoveCoachMode): void {

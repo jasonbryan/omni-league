@@ -48,6 +48,7 @@ import { OfflineLine } from '../../offline/offline-line';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
+import { AskFirst } from './ask-first';
 import { AddCoachLanding, CoachesLanding } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
@@ -81,6 +82,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
 @Component({
   selector: 'app-camp-management',
   imports: [
+    AskFirst,
     AdminAlert,
     CampRegistrants,
     CampWaitlist,
@@ -137,7 +139,14 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
             <div
               class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
             >
-              <h2 id="sessions-heading" class="font-semibold">Sessions</h2>
+              <h2
+                #sessionsHeading
+                id="sessions-heading"
+                tabindex="-1"
+                class="font-semibold focus:outline-none"
+              >
+                Sessions
+              </h2>
               @if (mayChange()) {
                 <button
                   #addButton
@@ -295,7 +304,8 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                                 [attr.aria-disabled]="
                                   deleting() === row.campSessionId || !online() ? 'true' : null
                                 "
-                                (click)="remove(row)"
+                                aria-haspopup="dialog"
+                                (click)="askToRemove(row, $event)"
                               >
                                 @if (deleting() === row.campSessionId) {
                                   Deleting {{ row.name }}…
@@ -490,6 +500,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
           }
         </ng-template>
       </app-form-panel>
+      <app-ask-first />
     }
   `,
 })
@@ -499,6 +510,8 @@ export class CampManagement {
   private readonly landing = inject(CampAddSessionLanding);
   private readonly addCoachLanding = inject(AddCoachLanding);
   private readonly coachesLanding = inject(CoachesLanding);
+  private readonly askFirst = viewChild(AskFirst);
+  private readonly sessionsHeading = viewChild<ElementRef<HTMLElement>>('sessionsHeading');
   private readonly removeCall = injectMutation(api.campSessions.remove);
   private readonly addCall = injectMutation(api.campSessions.add);
   private readonly placesCall = injectMutation(api.campSessions.updatePlaces);
@@ -718,7 +731,22 @@ export class CampManagement {
     );
   }
 
-  protected async remove(row: CampSessionRow): Promise<void> {
+  protected askToRemove(row: CampSessionRow, event: Event): void {
+    if (this.deleting() !== null) return;
+    this.askFirst()?.ask({
+      question: {
+        icon: 'lucideTrash2',
+        heading: `Delete ${row.name}?`,
+        body: 'The session goes off the camp. You can undo this right after.',
+        action: 'Delete session',
+      },
+      opener: event.currentTarget as HTMLElement,
+      run: () => this.remove(row),
+      whenOpenerGone: () => this.sessionsHeading()?.nativeElement.focus(),
+    });
+  }
+
+  private async remove(row: CampSessionRow): Promise<void> {
     if (this.deleting() !== null) return;
     this.failure.set(null);
     this.outcome.set(null);

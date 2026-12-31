@@ -78,6 +78,16 @@ export function publishBlockedText(
   return plan.publish.length === 0 ? NOTHING_TO_PUBLISH : null;
 }
 
+export const deleteDraftText = ({ date }: { date: string }): QuestionText => ({
+  heading: `Delete the draft game on ${formatGameDate(date)}?`,
+  body: 'It goes off the schedule. You can undo this right after.',
+});
+
+export const deleteDraftsText = (count: number): QuestionText => ({
+  heading: `Delete ${count} draft games?`,
+  body: 'They go off the schedule, and published games stay. You can undo this right after.',
+});
+
 export function deleteQuestion({ date }: { date: string }): QuestionText {
   return {
     heading: `Delete the game on ${formatGameDate(date)}?`,

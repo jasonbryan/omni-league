@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   Injector,
   afterNextRender,
   computed,
@@ -21,6 +22,7 @@ import type { Id } from '../../../convex/_generated/dataModel';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../core/data/convex';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
+import { AskFirst } from '../organizations/admin/ask-first';
 import { formatDay } from '../organizations/admin/format-day';
 import { CAP_NOTE } from '../organizations/admin/note-classes';
 import { injectNowAtDeadlines } from '../core/now-at-deadlines';
@@ -39,10 +41,10 @@ type Notice = { kind: 'revoked'; email: string } | { kind: 'failed' } | { kind: 
 
 const PANEL = 'overflow-hidden';
 
-/** Revoke acts at once, with no confirmation; the status above the list takes focus, because the button that had it is gone. */
+/** After a revoke the status above the list takes focus, because the button that had it is gone. */
 @Component({
   selector: 'app-team-pending-invites',
-  imports: [AdminAlert, AdminOfflineAlert, HlmCard, HlmSkeleton, NgIcon, OfflineLine],
+  imports: [AdminAlert, AdminOfflineAlert, AskFirst, HlmCard, HlmSkeleton, NgIcon, OfflineLine],
   providers: [
     provideIcons({ lucideBan, lucideClock, lucideClockAlert, lucideMail, lucideMailCheck }),
   ],
@@ -53,7 +55,9 @@ const PANEL = 'overflow-hidden';
       <div
         class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
       >
-        <h2 id="pending-heading" class="font-semibold">Pending invites</h2>
+        <h2 #heading id="pending-heading" tabindex="-1" class="font-semibold focus:outline-none">
+          Pending invites
+        </h2>
         @if (total() !== undefined) {
           <p class="text-sm text-muted-foreground tabular-nums">{{ total() }}</p>
         }
@@ -138,7 +142,8 @@ const PANEL = 'overflow-hidden';
                     [class]="destructiveButton"
                     [class.opacity-50]="!online()"
                     [attr.aria-disabled]="online() ? null : 'true'"
-                    (click)="revoke(row.inviteId, row.email)"
+                    aria-haspopup="dialog"
+                    (click)="askToRevoke(row, $event)"
                   >
                     <ng-icon
                       name="lucideBan"
@@ -180,6 +185,7 @@ const PANEL = 'overflow-hidden';
         </div>
       }
     </section>
+    <app-ask-first />
   `,
 })
 export class TeamPendingInvites {
@@ -215,9 +221,26 @@ export class TeamPendingInvites {
   });
 
   protected readonly notice = signal<Notice | null>(null);
+  private readonly askFirst = viewChild.required(AskFirst);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly noticeAlert = viewChild<AdminAlert | AdminOfflineAlert>('noticeAlert');
 
-  protected async revoke(inviteId: Id<'teamInvites'>, email: string): Promise<void> {
+  protected askToRevoke({ inviteId, email }: PendingInviteRow, event: Event): void {
+    if (this.revokeCall.pending()) return;
+    this.askFirst().ask({
+      question: {
+        icon: 'lucideBan',
+        heading: `Revoke the invite to ${email}?`,
+        body: 'Its link stops working. To invite them again, create a new invite.',
+        action: 'Revoke invite',
+      },
+      opener: event.currentTarget as HTMLElement,
+      run: () => this.revoke(inviteId, email),
+      whenOpenerGone: () => this.heading().nativeElement.focus(),
+    });
+  }
+
+  private async revoke(inviteId: Id<'teamInvites'>, email: string): Promise<void> {
     if (this.revokeCall.pending()) return;
     this.notice.set(null);
     if (!this.online()) {

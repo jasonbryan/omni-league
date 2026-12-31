@@ -35,6 +35,7 @@ import {
   TRAINING_ROUTES,
   TRAINING_URL,
 } from './testing/training-harness';
+import { expectQuestion, goAhead } from './testing/question';
 
 const DANA = { programCoachId: 'pc_dana', name: 'Dana Ruiz' };
 const MARCUS = { programCoachId: 'pc_marcus', name: 'Marcus Webb' };
@@ -216,7 +217,7 @@ describe('ProgramCoaches', () => {
       ]);
     });
 
-    it('an expired invite leaves No access, says to revoke it, and the coach is removed at once', async () => {
+    it('an expired invite leaves No access, says to revoke it, and the coach is removed as one without access', async () => {
       await openCamp([DANA, withInvite('nothing', NOON - 1)]);
       const row = section().querySelectorAll('#coaches-list > li')[1];
       expect(standings()[1]).toBe('No access');
@@ -225,6 +226,7 @@ describe('ProgramCoaches', () => {
       );
       expect(buttons()).toContain('Give access to Sam Ortiz');
       await press('Remove Sam Ortiz');
+      await goAhead(o);
       expect(calls()).toEqual([
         [REMOVE_COACH, { programId: 'pg_junior', programCoachId: 'pc_sam' }],
       ]);
@@ -596,6 +598,7 @@ describe('ProgramCoaches', () => {
     it('Remove says so in place of the connection', async () => {
       await openCamp([DANA, MARCUS]);
       await press('Remove Marcus Webb');
+      await goAhead(o);
       await answerCall((call) => call.reject(refusal(COACH_GONE)));
       expect(text(alert())).toBe(
         'Marcus Webb could not be removed. This coach is no longer on the list.',
@@ -716,6 +719,7 @@ describe('ProgramCoaches', () => {
     it('offers no Undo either when the access was given after the page read the list', async () => {
       await openCamp([DANA, MARCUS]);
       await press('Remove Marcus Webb');
+      await goAhead(o);
       await answerCall((call) =>
         call.resolve({ name: 'Marcus Webb', position: 1, endedAccess: true }),
       );
@@ -790,6 +794,7 @@ describe('ProgramCoaches', () => {
     async function removeMarcus() {
       await openCamp([DANA, MARCUS, PRIYA]);
       await press('Remove Marcus Webb');
+      await goAhead(o);
       expect(calls()).toEqual([
         [REMOVE_COACH, { programId: 'pg_junior', programCoachId: 'pc_marcus' }],
       ]);
@@ -799,7 +804,16 @@ describe('ProgramCoaches', () => {
       );
     }
 
-    it('acts at once, with no dialog, and offers Undo in a status that takes focus', async () => {
+    it('asks first, and a dismissed question removes nobody', async () => {
+      await openCamp([DANA, MARCUS]);
+      const pressRemove = () => press('Remove Marcus Webb');
+      await expectQuestion(o, pressRemove, () => button('Remove Marcus Webb'), {
+        heading: 'Remove Marcus Webb?',
+        action: 'Remove coach',
+      });
+    });
+
+    it('once confirmed offers Undo in a status that takes focus', async () => {
       await removeMarcus();
       expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull();
       expect(names()).toEqual(['Dana Ruiz', 'Priya Nair']);
@@ -837,6 +851,7 @@ describe('ProgramCoaches', () => {
     it('removes the one coach of a camp', async () => {
       await openCamp([DANA]);
       await press('Remove Dana Ruiz');
+      await goAhead(o);
       await emitCoaches([]);
       await answerCall((call) =>
         call.resolve({ name: 'Dana Ruiz', position: 0, endedAccess: false }),
@@ -848,6 +863,7 @@ describe('ProgramCoaches', () => {
     it('says why the one coach of a training program stays', async () => {
       await openTraining([DANA]);
       await press('Remove Dana Ruiz');
+      await goAhead(o);
       await answerCall((call) =>
         call.reject(refusal({ code: 'lastCoach', message: LAST_COACH_MESSAGE })),
       );
@@ -861,6 +877,7 @@ describe('ProgramCoaches', () => {
     it('a dropped connection says the coach was not removed', async () => {
       await openCamp([DANA]);
       await press('Remove Dana Ruiz');
+      await goAhead(o);
       await answerCall((call) => call.reject(new ConvexOfflineError()));
       expect(text(alert())).toContain("Try again when you're connected.");
       expect(names()).toEqual(['Dana Ruiz']);
@@ -869,6 +886,7 @@ describe('ProgramCoaches', () => {
     it('a second press while one is being removed sends nothing more', async () => {
       await openCamp([DANA, MARCUS]);
       await press('Remove Dana Ruiz');
+      await goAhead(o);
       await press('Remove Marcus Webb');
       expect(calls()).toEqual([
         [REMOVE_COACH, { programId: 'pg_junior', programCoachId: 'pc_dana' }],

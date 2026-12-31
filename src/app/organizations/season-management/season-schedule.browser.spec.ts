@@ -24,6 +24,17 @@ const cellBoxes = (root: HTMLElement) => {
   return CELLS.map((cell) => row.querySelector(cell)!.getBoundingClientRect());
 };
 
+async function goAhead() {
+  const confirm = () =>
+    [...document.querySelectorAll('[role="alertdialog"] button')].find((button) =>
+      button.textContent.trim().startsWith('Delete'),
+    );
+  await vi.waitFor(() => expect(confirm()).toBeDefined());
+  await settleLayout();
+  await expectReflow();
+  await userEvent.click(confirm()!);
+}
+
 const panel = () => document.querySelector<HTMLElement>('#game-form');
 
 async function openPanelBy(opener: Element) {
@@ -118,6 +129,8 @@ describe('the Schedule section in a browser', () => {
       each.textContent.includes('Draft'),
     )!;
     await userEvent.click(row.querySelector('[data-delete-game-id]')!);
+    await goAhead();
+    await vi.waitFor(() => expect(convex.calls).toHaveLength(1));
     const code = 'changedBeforeDelete';
     convex.calls[0].reject(new ConvexError({ code, message: LEAGUE_GAME_MESSAGES[code] }));
     await vi.waitFor(() => expect(row.querySelector('[role="alert"]')).not.toBeNull());
@@ -144,7 +157,9 @@ describe('the Schedule section in a browser', () => {
 
     await setScreen(screen);
     await userEvent.click(bulk);
+    await goAhead();
     const convex = TestBed.inject(CONVEX_CLIENT) as unknown as FakeConvexClient;
+    await vi.waitFor(() => expect(convex.calls).toHaveLength(1));
     convex.calls[0].resolve({ removed: [{}, {}] });
     const status = root.querySelector('[data-slot="schedule-status"]')!;
     await vi.waitFor(() => expect(status.textContent).toContain('2 draft games deleted.'));

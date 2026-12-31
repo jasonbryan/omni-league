@@ -5,6 +5,7 @@ import { ConvexOfflineError } from '../../core/data/convex';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { TournamentPage } from './tournament-page';
 import { COASTAL, Elsewhere, openAdmin, text } from './testing/admin-harness';
+import { expectQuestion, goAhead } from './testing/question';
 
 const ROUTES: Routes = [
   { path: 'app/organizations/:orgSlug/tournaments/:tournamentSlug', component: TournamentPage },
@@ -771,6 +772,7 @@ describe('BracketGame', () => {
       expect(button('g_2', 'Undo')).toBeUndefined();
       expect(calls()).toHaveLength(2);
       await press(button('g_2', 'Clear result'));
+      await goAhead(o);
       expect(calls().at(-1)).toEqual([UNDO, { gameId: 'g_2', expected: 2_000 }]);
     });
 
@@ -850,6 +852,7 @@ describe('BracketGame', () => {
     async function clear(setup: unknown = PLAYED()) {
       await open(setup);
       await press(button('g_2', 'Clear result'));
+      await goAhead(o);
     }
 
     it('after a load shows Clear result next to Correct result on a played game, named for the game', async () => {
@@ -861,6 +864,15 @@ describe('BracketGame', () => {
         'Bravo 21–15 Charlie. Bravo won.',
       );
       expect(statusOf('g_2')).toBeNull();
+    });
+
+    it('asks first, and a dismissed question clears nothing', async () => {
+      await open(PLAYED());
+      const clearButton = () => button('g_2', 'Clear result');
+      await expectQuestion(o, () => press(clearButton()), clearButton, {
+        heading: 'Clear the result?',
+        action: 'Clear result',
+      });
     });
 
     it('is not offered on a locked game, which gives the reason', async () => {
@@ -1001,6 +1013,7 @@ describe('BracketGame', () => {
         });
       await open(final(stored({ kind: 'sets', sets: [{ a: 21, b: 10 }] }, null, 1_500)));
       await press(button('g_3', 'Clear result'));
+      await goAhead(o);
       o.convex.calls[0].resolve(null);
       o.subscription(SETUP)!.emit(final(null));
       await o.flush();
@@ -1070,6 +1083,7 @@ describe('BracketGame', () => {
       expect(document.activeElement).toBe(note!.querySelector('[data-slot="alert"]'));
       expect(button('g_2', 'Correct result')).toBeDefined();
       await press(button('g_2', 'Clear result'));
+      await goAhead(o);
       expect(calls().at(-1)).toEqual([UNDO, { gameId: 'g_2', expected: 2_000 }]);
     });
 
@@ -1098,6 +1112,7 @@ describe('BracketGame', () => {
       );
       expect(row('g_2').textContent).not.toContain('secret');
       await press(button('g_2', 'Clear result'));
+      await goAhead(o);
       expect(calls()).toHaveLength(2);
     });
 
