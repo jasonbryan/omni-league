@@ -12,6 +12,7 @@ import { TeamPage } from './team-page';
 import { expectPendingSpinner } from '../ui/testing/spinner';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../ui/testing/form-shapes';
 import { NO_TEAM_GAMES, TEAM_GAMES } from './testing/team-games';
+import { expectQuestion, goAhead } from '../organizations/admin/testing/question';
 
 const GET = 'teams:getForMember';
 const LIST_PENDING = 'teamInvites:listPending';
@@ -662,6 +663,7 @@ describe('TeamPage: invites', () => {
       expect(note()).not.toBeNull();
       pendingRows()[0].querySelector<HTMLButtonElement>('button')!.click();
       await o.flush();
+      await goAhead(o);
       o.convex.calls[0].resolve(null);
       o.subscription(LIST_PENDING)!.emit({ rows: invites(200), total: 200 });
       await o.flush();
@@ -675,10 +677,24 @@ describe('TeamPage: invites', () => {
       pendingRows()[n].querySelector<HTMLButtonElement>('button')!;
     const statusBox = () => pendingSection()?.querySelector<HTMLElement>('[data-slot="alert"]');
 
-    it('revokes at once, then a status above the list says so and takes focus', async () => {
+    it('asks first, and a dismissed question revokes nothing', async () => {
+      await open();
+      const press = async () => {
+        revokeButton(1).click();
+        await o.flush();
+      };
+      await expectQuestion(o, press, () => revokeButton(1), {
+        heading: 'Revoke the invite to kai.nakamura@example.com?',
+        body: 'Its link stops working. To invite them again, create a new invite.',
+        action: 'Revoke invite',
+      });
+    });
+
+    it('once confirmed, a status above the list says so and takes focus', async () => {
       await open();
       revokeButton(1).click();
       await o.flush();
+      await goAhead(o);
       expect(calls()).toEqual([[REVOKE, { inviteId: 'ti_kai' }]]);
       expect(o.convex.calls[0].kind).toBe('mutation');
       o.convex.calls[0].resolve(null);
@@ -696,6 +712,7 @@ describe('TeamPage: invites', () => {
       await open();
       revokeButton(0).click();
       await o.flush();
+      await goAhead(o);
       o.convex.calls[0].reject(new Error('Server Error'));
       await o.flush();
       expect(statusBox()?.getAttribute('role')).toBe('alert');
@@ -753,6 +770,7 @@ describe('TeamPage: invites', () => {
         await open();
         revokeButton(0).click();
         await o.flush();
+        await goAhead(o);
         o.convex.calls[0].reject(new ConvexOfflineError());
         await o.flush();
         expect(statusBox()?.getAttribute('role')).toBe('alert');
@@ -771,6 +789,7 @@ describe('TeamPage: invites', () => {
         expect(revokeButton(1).getAttribute('aria-disabled')).toBeNull();
         revokeButton(1).click();
         await o.flush();
+        await goAhead(o);
         expect(calls()).toEqual([[REVOKE, { inviteId: 'ti_kai' }]]);
         expect(statusBox()).toBeNull();
         o.convex.calls[0].resolve(null);

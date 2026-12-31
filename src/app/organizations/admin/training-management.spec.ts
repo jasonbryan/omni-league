@@ -44,6 +44,7 @@ import {
   TRAINING_URL,
   trainingClass,
 } from './testing/training-harness';
+import { expectQuestion, goAhead } from './testing/question';
 
 const tokens = (value: string) => value.split(' ').sort();
 
@@ -456,9 +457,14 @@ describe('TrainingManagement', () => {
     });
 
     describe('Cancel and Undo', () => {
-      async function cancel(date = 'Tue, Jan 5, 2027') {
+      async function pressCancel(date = 'Tue, Jan 5, 2027') {
         rowButton(date, 'Cancel').click();
         await o.flush();
+      }
+
+      async function cancel(date = 'Tue, Jan 5, 2027') {
+        await pressCancel(date);
+        await goAhead(o);
       }
 
       async function cancelled() {
@@ -473,7 +479,16 @@ describe('TrainingManagement', () => {
 
       beforeEach(() => open(TRAINING, CLASSES));
 
-      it('cancels at once with no dialog, the button saying so while it is in flight', async () => {
+      it('asks first, and a dismissed question cancels nothing', async () => {
+        await expectQuestion(o, pressCancel, () => rowButton('Tue, Jan 5, 2027', 'Cancel'), {
+          heading: 'Cancel the class on Tue, Jan 5, 2027?',
+          body: 'Nobody can register for it while it is cancelled. You can restore it later.',
+          keep: 'Keep class',
+          action: 'Cancel class',
+        });
+      });
+
+      it('cancels once confirmed, the button saying so while it is in flight', async () => {
         await cancel();
         expect(calls()).toEqual([[CANCEL_CLASS, { trainingClassId: 'tc_1' }]]);
         expect(document.querySelector('[role="alertdialog"]')).toBeNull();

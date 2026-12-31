@@ -78,14 +78,24 @@ export function publishBlockedText(
   return plan.publish.length === 0 ? NOTHING_TO_PUBLISH : null;
 }
 
-export function deleteQuestion({ date }: { date: string }): QuestionText {
+export const deleteDraftText = (game: NamedGame): QuestionText => ({
+  heading: 'Delete the draft game?',
+  body: `${gameName(game)} goes off the schedule. You can undo this right after.`,
+});
+
+export const deleteDraftsText = (count: number): QuestionText => ({
+  heading: `Delete ${count} draft games?`,
+  body: 'They go off the schedule, and published games stay. You can undo this right after.',
+});
+
+export function deleteQuestion(game: NamedGame): QuestionText {
   return {
-    heading: `Delete the game on ${formatGameDate(date)}?`,
-    body: "It goes off the public schedule, and its score reports and stat lines are deleted. This can't be undone.",
+    heading: `Delete the game on ${formatGameDate(game.date)}?`,
+    body: `${gameName(game)} goes off the public schedule, and its score reports and stat lines are deleted. This can't be undone.`,
   };
 }
 
-interface NamedGame {
+export interface NamedGame {
   date: string;
   startTime: string;
   teamA: { name: string };

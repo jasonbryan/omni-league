@@ -57,6 +57,7 @@ import { injectProgramArchived } from '../admin/program-archived';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
+import { AskFirst } from '../admin/ask-first';
 import { confirmAlertView, type ConfirmAlertView } from '../admin/confirm-dialog';
 import { FOOTER_STATUS } from '../admin/footer-status';
 import { injectSectionJump } from '../admin/section-jump';
@@ -89,6 +90,8 @@ import {
 } from './season-schedule-landing';
 import {
   DELETE_DRAFTS_TEXTS,
+  deleteDraftsText,
+  deleteDraftText,
   draftsDeletedText,
   draftsRestoredText,
   gameName,
@@ -158,6 +161,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
 @Component({
   selector: 'app-season-schedule',
   imports: [
+    AskFirst,
     AdminAlert,
     AdminOfflineAlert,
     DeleteGameDialog,
@@ -256,7 +260,8 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
               [class]="outlineButton"
               [class.opacity-50]="!online()"
               [attr.aria-disabled]="!online() || deleting() !== null ? 'true' : null"
-              (click)="removeDrafts()"
+              aria-haspopup="dialog"
+              (click)="askToRemoveDrafts($event)"
             >
               <ng-icon name="lucideTrash2" data-icon="inline-start" aria-hidden="true" />{{
                 deleting() === 'drafts'
@@ -445,14 +450,12 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
                           <button
                             type="button"
                             data-slot="button"
-                            [attr.aria-haspopup]="
-                              row.status === 'published' && row.result === null ? 'dialog' : null
-                            "
+                            [attr.aria-haspopup]="row.result === null ? 'dialog' : null"
                             [attr.data-delete-game-id]="row.gameId"
                             [class]="outlineButton"
                             [class.opacity-50]="!online()"
                             [attr.aria-disabled]="!online() || deleting() !== null ? 'true' : null"
-                            (click)="remove(row)"
+                            (click)="askToRemove(row, $event)"
                           >
                             <ng-icon
                               name="lucideTrash2"
@@ -593,6 +596,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
       (dismissed)="publishDismissed($event)"
     />
     <app-delete-game-dialog [games]="games()" (dismissed)="deleteDismissed($event)" />
+    <app-ask-first />
   `,
 })
 export class SeasonSchedule {
@@ -734,11 +738,12 @@ export class SeasonSchedule {
   private readonly gamePanel = viewChild.required<FormPanel>('gamePanel');
   private readonly generatePanel = viewChild.required<FormPanel>('generatePanel');
   private readonly publishDialog = viewChild.required(PublishScheduleDialog);
+  private readonly askFirst = viewChild.required(AskFirst);
   private readonly deleteDialog = viewChild.required(DeleteGameDialog);
   private readonly sectionJump = injectSectionJump((section) => section);
 
   readonly dialogOpen = computed(
-    () => this.publishDialog().isOpen() || this.deleteDialog().isOpen(),
+    () => this.publishDialog().isOpen() || this.deleteDialog().isOpen() || this.askFirst().isOpen(),
   );
 
   constructor() {
@@ -849,7 +854,7 @@ export class SeasonSchedule {
     );
   }
 
-  protected async remove(row: ScheduleGame): Promise<void> {
+  protected askToRemove(row: ScheduleGame, event: Event): void {
     if (this.deleting() !== null) return;
     this.clearOutcome();
     if (row.result) {
@@ -861,6 +866,16 @@ export class SeasonSchedule {
     }
     if (!this.online()) return this.fail({ kind: 'offline', ...DELETE_GAME_TEXTS.offline });
     if (row.status === 'published') return this.deleteDialog().open(row);
+    this.askFirst().ask({
+      question: { icon: 'lucideTrash2', action: 'Delete game', ...deleteDraftText(row) },
+      opener: event.currentTarget as HTMLElement,
+      run: () => this.remove(row),
+      whenOpenerGone: () => this.focusFirstOf('#schedule-heading'),
+    });
+  }
+
+  private async remove(row: ScheduleGame): Promise<void> {
+    if (this.deleting() !== null) return;
     this.deleting.set(row.gameId);
     try {
       const { removed } = await this.removeCall.run({
@@ -883,10 +898,22 @@ export class SeasonSchedule {
     this.report({ kind: 'deleted', text: DELETED });
   }
 
-  protected async removeDrafts(): Promise<void> {
+  protected askToRemoveDrafts(event: Event): void {
     if (this.deleting() !== null) return;
     this.clearOutcome();
     if (!this.online()) return this.fail(confirmAlertView('offline', DELETE_DRAFTS_TEXTS));
+    const count = this.drafts().length;
+    this.askFirst().ask({
+      question: { icon: 'lucideTrash2', action: 'Delete draft games', ...deleteDraftsText(count) },
+      opener: event.currentTarget as HTMLElement,
+      run: () => this.removeDrafts(count),
+      whenOpenerGone: () => this.focusFirstOf('#schedule-heading'),
+    });
+  }
+
+  /** `expected` is the count the organizer agreed to, so the server refuses drafts that changed since. */
+  private async removeDrafts(expected: number): Promise<void> {
+    if (this.deleting() !== null) return;
     const drafts = this.drafts();
     // Read before the call, while the games the settings come from are still listed.
     const draft =
@@ -895,7 +922,7 @@ export class SeasonSchedule {
     try {
       const { removed } = await this.removeDraftsCall.run({
         seasonId: this.season().seasonId,
-        expected: drafts.length,
+        expected,
       });
       this.generateDraft.set(draft);
       this.report({

@@ -102,8 +102,10 @@ describe('AdminStaff on a screen', () => {
       await expectFits(dialog, isTouch);
     });
 
-    it('the invite panel fits', async () => {
-      await expectFits(await press('priya.nair@example.com', root, DIALOG), isTouch);
+    it('the invite panel and the question before a revoke fit', async () => {
+      const panel = await press('priya.nair@example.com', root, DIALOG);
+      await expectFits(panel, isTouch);
+      await expectFits(await press('Revoke invite', panel, CONFIRM), isTouch);
     });
 
     it('the panel that invites someone fits', async () => {

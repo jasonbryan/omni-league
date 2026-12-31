@@ -16,6 +16,8 @@ import {
   openLoadingSeason,
   openSeason,
 } from './testing/season-harness';
+import { expectQuestion, goAhead } from '../admin/testing/question';
+import { gameName } from './season-schedule-text';
 
 const CREATE = 'leagueGames:create';
 const UPDATE = 'leagueGames:update';
@@ -624,6 +626,7 @@ describe('SeasonSchedule', () => {
     it('opens no form while a delete runs, and shows the buttons as unavailable', async () => {
       await open([DRAFT]);
       await press(table(), 'Delete');
+      await goAhead(o);
       expect(addLink().getAttribute('aria-disabled')).toBe('true');
       expect(addLink().classList.contains('opacity-50')).toBe(true);
       await openAdd();
@@ -634,6 +637,7 @@ describe('SeasonSchedule', () => {
     it('a delete that answers while another panel is open says so on the page, which cannot take focus', async () => {
       await open([DRAFT]);
       await press(table(), 'Delete');
+      await goAhead(o);
       await press(o.page, 'Edit maximum teams');
       const limit = document.querySelector<HTMLInputElement>('#limit-form input')!;
       expect(document.activeElement).toBe(limit);
@@ -648,7 +652,7 @@ describe('SeasonSchedule', () => {
       async (stored) => {
         await saveEdit({ ...DRAFT, status: stored }, stored);
         await press(table(), 'Delete');
-        if (stored === 'published') await press(dialog()!, 'Delete game');
+        await press(dialog()!, 'Delete game');
         o.convex.calls[1].resolve({ removed: { ...VALUES, status: stored } });
         await show([]);
         expect(status()).toBe(stored === 'draft' ? 'Game deleted. Undo' : 'Game deleted.');
@@ -695,10 +699,16 @@ describe('SeasonSchedule', () => {
   });
 
   describe('deleting a game', () => {
-    it('deletes a draft at once and offers Undo, which adds it back', async () => {
+    it('asks before it deletes a draft, then offers Undo, which adds it back', async () => {
       await open([DRAFT, HELD]);
-      await press(section(), /^Delete Shore Thing v Sandstorm/);
-      expect(dialog()).toBeNull();
+      const pressDelete = () => press(section(), /^Delete Shore Thing v Sandstorm/);
+      await expectQuestion(o, pressDelete, () => buttonIn(section(), /^Delete Shore Thing/), {
+        heading: 'Delete the draft game?',
+        body: `${gameName(DRAFT)} goes off the schedule. You can undo this right after.`,
+        action: 'Delete game',
+      });
+      await pressDelete();
+      await goAhead(o);
       expect(calls()).toEqual([[REMOVE, { gameId: 'g_draft', shownStatus: 'draft' }]]);
       o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
       await show([HELD]);
@@ -717,6 +727,7 @@ describe('SeasonSchedule', () => {
     it('says why the Undo of a delete is refused', async () => {
       await open([DRAFT]);
       await press(table(), 'Delete');
+      await goAhead(o);
       o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
       await show([]);
       await press(section(), 'Undo');
@@ -729,7 +740,7 @@ describe('SeasonSchedule', () => {
       await open([{ ...DRAFT, status: 'published' }]);
       await press(table(), 'Delete');
       expect(spaced(dialog())).toContain(
-        "Delete the game on Feb 20, 2027? It goes off the public schedule, and its score reports and stat lines are deleted. This can't be undone.",
+        "Delete the game on Feb 20, 2027? Shore Thing v Sandstorm, Sat, Feb 20, 2027, 6:00 PM goes off the public schedule, and its score reports and stat lines are deleted. This can't be undone.",
       );
       expect(calls()).toEqual([]);
       await press(dialog()!, 'Delete game');
@@ -752,6 +763,7 @@ describe('SeasonSchedule', () => {
     it('says in its row that a draft published meanwhile changed, and asks before the next delete', async () => {
       await open([DRAFT, HELD]);
       await press(section(), /^Delete Shore Thing v Sandstorm/);
+      await goAhead(o);
       await show([{ ...DRAFT, status: 'published' }, HELD]);
       o.convex.calls[0].reject(refusal('changedBeforeDelete'));
       await o.flush();
@@ -783,6 +795,7 @@ describe('SeasonSchedule', () => {
       await open([{ ...PUBLISHED, result: RESULT }]);
       await press(table(), 'Delete');
       await press(section(), 'Clear');
+      await goAhead(o);
       expect(calls()).toEqual([[CLEAR, { gameId: 'g_published', expected: 1 }]]);
       const { score } = RESULT;
       o.convex.calls[0].resolve({ winnerName: null, resultEnteredAt: null, previous: { score } });
@@ -823,6 +836,7 @@ describe('SeasonSchedule', () => {
     it('says a draft another organizer deleted first is no longer on the schedule', async () => {
       await open([DRAFT]);
       await press(table(), 'Delete');
+      await goAhead(o);
       await show([]);
       o.convex.calls[0].reject(new Error('Not allowed'));
       await o.flush();
@@ -860,6 +874,7 @@ describe('SeasonSchedule', () => {
     it('deletes and undoes nothing offline, and says so', async () => {
       await open([DRAFT, HELD]);
       await press(table(), 'Delete');
+      await goAhead(o);
       o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
       await show([HELD]);
       setBrowserOnline(false);
@@ -896,7 +911,11 @@ describe('SeasonSchedule', () => {
       }));
 
     const bulkButton = () => buttonIn(section(), /^(Delete draft games|Deleting…)/);
-    const pressBulk = () => press(section(), /^Delete draft games/);
+    const askBulk = () => press(section(), /^Delete draft games/);
+    const pressBulk = async () => {
+      await askBulk();
+      await goAhead(o);
+    };
     async function deleteDrafts(drafts = DRAFTS, left: unknown[] = KEPT) {
       await pressBulk();
       await show(left);
@@ -904,7 +923,24 @@ describe('SeasonSchedule', () => {
       await o.flush();
     }
 
-    it('deletes them all at once, keeps the published games, and offers Undo with focus', async () => {
+    it('asks first, with the count, and a dismissed question deletes nothing', async () => {
+      await open([...DRAFTS, ...KEPT]);
+      await expectQuestion(o, askBulk, bulkButton, {
+        heading: 'Delete 28 draft games?',
+        body: 'They go off the schedule, and published games stay. You can undo this right after.',
+        action: 'Delete draft games',
+      });
+    });
+
+    it('sends the count that was confirmed when a draft was added since', async () => {
+      await open([DRAFT, HELD]);
+      await askBulk();
+      await show([DRAFT, HELD, ...DRAFTS]);
+      await goAhead(o);
+      expect(calls()).toEqual([[REMOVE_DRAFTS, { seasonId: SEASON_ID, expected: 2 }]]);
+    });
+
+    it('deletes them all once confirmed, keeps the published games, and offers Undo with focus', async () => {
       await open([...DRAFTS, ...KEPT]);
       expect(text(bulkButton())).toBe('Delete draft games (28)');
 
@@ -1013,7 +1049,7 @@ describe('SeasonSchedule', () => {
       setBrowserOnline(false);
       await o.flush();
       expect(bulkButton()!.getAttribute('aria-disabled')).toBe('true');
-      await pressBulk();
+      await askBulk();
       expect(text(alertIn(section()))).toContain("You're offline. Nothing was sent.");
       expect(text(alertIn(section()))).toContain('The draft games are still on the schedule.');
       expect(document.activeElement).toBe(alertIn(section()));
