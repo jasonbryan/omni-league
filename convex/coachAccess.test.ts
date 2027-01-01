@@ -818,7 +818,7 @@ const OPEN_ELSEWHERE = new Set([
 ]);
 
 /** The signed-in account's own settings, and search over public pages. */
-const ACCOUNT_AND_SEARCH_FILES = ['auth', 'authEmail', 'push', 'search', 'users'];
+const ACCOUNT_AND_SEARCH_FILES = ['auth', 'authEmail', 'minors', 'push', 'search', 'users'];
 
 /** What the coach and a person with no role get from each function. */
 async function outcomesOfBoth(functions: [string, PublicFunction][]) {

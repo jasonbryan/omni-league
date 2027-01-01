@@ -193,7 +193,7 @@ const TRY_AGAIN = 'Check your connection and try again.';
           headingId="saved-minor-heading"
           [minor]="editing()"
           (saved)="saved($event)"
-          (cancelled)="panel.close()"
+          (cancelled)="cancelled()"
         />
       </ng-template>
     </app-form-panel>
@@ -248,6 +248,10 @@ export class SavedMinors {
         else this.notice.set({ saved: `${name} added.` });
       },
     });
+  }
+
+  protected cancelled(): void {
+    this.panel().close({ whenOpenerGone: () => this.heading().nativeElement.focus() });
   }
 
   protected askToRemove(minor: SavedMinor, opener: HTMLElement): void {

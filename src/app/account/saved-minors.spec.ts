@@ -283,6 +283,18 @@ describe('the Minors section of Account settings', () => {
       expect(document.activeElement).toBe(button('Edit Maya Okafor'));
     });
 
+    it('Cancel moves focus to the heading when the minor was removed elsewhere meanwhile', async () => {
+      await open([LEO, MAYA]);
+      await press('Edit Maya Rivera');
+      convex.answerEvery(LIST, [LEO]);
+      await flush();
+
+      buttonNamed(panel()!, 'Cancel')!.click();
+      await flush();
+
+      expect(document.activeElement?.id).toBe('minors-heading');
+    });
+
     it('Cancel sends nothing, and the next panel starts from its own name', async () => {
       await open([LEO, MAYA]);
       await press('Edit Maya Rivera');
