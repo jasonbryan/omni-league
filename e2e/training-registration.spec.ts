@@ -113,7 +113,7 @@ test.describe('register for a training series', () => {
     await expect(page.getByRole('heading', { level: 1, name: /^Adult Clinic/ })).toBeVisible();
     await expect(page.getByRole('group', { name: "Who's attending" })).toBeVisible();
     await expect(page.getByRole('radio', { name: 'Me' })).toBeChecked();
-    await expect(page.getByRole('radio', { name: 'Add a minor' })).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: 'A new minor' })).toHaveCount(0);
     await expect(ageBox(page)).not.toBeChecked();
     await expect(page).toHaveTitle(/^Register for a training series \| Adult Clinic/);
     await expectAccessible(page);
@@ -157,7 +157,7 @@ test.describe('a guardian registers a minor', () => {
     await signUp(page, newUser('Guardian'));
     await page.goto(paths.youth);
     await registerLink(page).click();
-    await expect(page.getByRole('radio', { name: 'Add a minor' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'A new minor' })).toBeChecked();
     await expect(page.getByRole('radio', { name: 'Me' })).toHaveCount(0);
     await expect(ageBox(page)).toHaveAccessibleName(/^This minor is 9 to 17 years old on /);
 

@@ -7,13 +7,12 @@ import {
 } from '../../../convex/lib/minorName';
 import { ConvexOfflineError } from '../core/data/convex';
 import { ShownUntilValid } from '../core/forms/shown-errors';
-import { isTeamFull } from './team-invite-form';
 
 export type MinorNameError =
   | { kind: 'text'; text: string }
   | { kind: 'inSeason'; minorName: string; teamName: string; inTournament: boolean };
 
-export type MinorNameFormAlertKind = 'offline' | 'failed' | 'full';
+export type MinorNameFormAlertKind = 'offline' | 'failed';
 
 export type MinorNameSubmitOutcome<R> =
   | { sent: true; name: string; result: R }
@@ -106,7 +105,6 @@ export class MinorNameForm {
       return { sent: true, name, result: await send(name) };
     } catch (failure) {
       if (failure instanceof ConvexOfflineError) return this.showAlert('offline');
-      if (isTeamFull(failure)) return this.showAlert('full');
       const refusal = minorNameRefusalOf(failure);
       if (refusal === null) return this.showAlert('failed');
       this.serverError.set(refusal);

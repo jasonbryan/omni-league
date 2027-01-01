@@ -6,10 +6,10 @@ import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { FORBIDDEN_CODE } from './lib/forbidden';
 import { hashInviteToken } from './lib/inviteToken';
+import { findOrSaveMinor } from './lib/minors';
 import { PLAYER_PAYMENT_KINDS } from './lib/payments';
 import {
   acceptTeamInvite,
-  addMinorEntry,
   insertTeamInvite,
   insertTeamWithCaptain,
   insertTournamentTeamWithCaptain,
@@ -33,6 +33,7 @@ import {
 } from './paymentWorld.setup';
 import { insertLeagueWithProgram } from './test.setup';
 import { emailOf, TOURNAMENT_SLUGS, type Person } from './tournamentWorld.setup';
+import { addMinorNamed } from './savedMinors.setup';
 
 const PLAYER_ONLY = { teamPriceCents: null, playerPriceCents: 6_000 } as const;
 const SPLIT = { teamPriceCents: 40_000, playerPriceCents: 3_000 } as const;
@@ -1028,7 +1029,7 @@ describe.each(PARENTS)('any order of marking, joining, leaving, and paying in a 
       });
       await acceptTeamInvite(ctx, inviteId, userId, {
         joinSelf: true,
-        minorName: pick(3) === 0 ? `Minor ${people}` : null,
+        minor: pick(3) === 0 ? await findOrSaveMinor(ctx, userId, `Minor ${people}`) : null,
       });
     });
     const markEntry = async () => {
@@ -1042,7 +1043,7 @@ describe.each(PARENTS)('any order of marking, joining, leaving, and paying in a 
         const entry = await anEntry(ctx);
         if (!entry) return;
         people += 1;
-        await addMinorEntry(ctx, row, {
+        await addMinorNamed(ctx, row, {
           guardianUserId: entry.userId,
           minorName: `Minor ${people}`,
           source: 'guardian',

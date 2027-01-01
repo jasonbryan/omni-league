@@ -3,13 +3,12 @@ import { Router } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import { MINOR_MESSAGES } from '../../../../convex/lib/minorName';
 import { ConvexOfflineError } from '../../core/data/convex';
+import { LIST_MINORS, SAVE_MINOR, savedMinor } from '../../minors/testing/saved-minors';
 import { setBrowserOnline } from '../../offline/testing/not-saved';
 import { text } from '../admin/testing/admin-harness';
 import {
-  ADD_MINOR,
   ADULTS_ONLY,
   CHECKOUT,
-  LIST_MINORS,
   OFFERS,
   PART_CREDIT,
   SAM,
@@ -17,7 +16,6 @@ import {
   SERIES,
   START,
   openRegisterProgram,
-  savedMinor,
   type OpenedRegisterProgram,
   type RegisterOffer,
 } from './testing/register-and-pay-harness';
@@ -61,7 +59,7 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
     it('offers the account holder, each saved minor by name, and Add a minor, with nobody chosen', async () => {
       await open({}, { minors: [MAYA_SAVED, SAM_SAVED] });
       expect(text(choice().querySelector('legend'))).toBe("Who's attending");
-      expect(options()).toEqual(['Me', 'Maya R.', 'Sam R.', 'Add a minor']);
+      expect(options()).toEqual(['Me', 'Maya R.', 'Sam R.', 'A new minor']);
       expect(chosen()).toEqual([]);
       expect(ageBox()).toBeNull();
       expect(nameInput()).toBeNull();
@@ -69,7 +67,7 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
 
     it('leaves the account holder out where adults may not attend', async () => {
       await open(MINORS_ONLY);
-      expect(options()).toEqual(['Sam R.', 'Add a minor']);
+      expect(options()).toEqual(['Sam R.', 'A new minor']);
       expect(chosen()).toEqual([]);
     });
 
@@ -82,7 +80,7 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
 
     it('chooses Add a minor when it is the only choice, with its name field', async () => {
       await open(MINORS_ONLY, { minors: [] });
-      expect(options()).toEqual(['Add a minor']);
+      expect(options()).toEqual(['A new minor']);
       expect(chosen()).toEqual(['new']);
       expect(text(o.page.querySelector('label[for="minor-name"]'))).toBe('Minor’s name');
       expect(ageLabel()).toMatch(/^This minor is /);
@@ -90,7 +88,7 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
 
     it('chooses the account holder when the account has no saved minors', async () => {
       await open({}, { minors: [] });
-      expect(options()).toEqual(['Me', 'Add a minor']);
+      expect(options()).toEqual(['Me', 'A new minor']);
       expect(chosen()).toEqual(['self']);
     });
 
@@ -126,7 +124,7 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
       await o.confirmAge();
       o.convex.answerEvery(LIST_MINORS, []);
       await o.flush();
-      expect(options()).toEqual(['Add a minor']);
+      expect(options()).toEqual(['A new minor']);
       expect(chosen()).toEqual([]);
       await submit();
       expect(choiceError()).toBe("Choose who's attending.");
@@ -148,7 +146,7 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
 
       o.convex.answerEvery(LIST_MINORS, [SAM_SAVED]);
       await o.flush();
-      expect(options()).toEqual(['Me', 'Sam R.', 'Add a minor']);
+      expect(options()).toEqual(['Me', 'Sam R.', 'A new minor']);
       expect(chosen()).toEqual([]);
       expect(o.submitButton()!.hasAttribute('aria-disabled')).toBe(false);
     });
@@ -192,7 +190,7 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
           ageConfirmed: true,
         }),
       ]);
-      expect(o.callsOf(ADD_MINOR)).toEqual([]);
+      expect(o.callsOf(SAVE_MINOR)).toEqual([]);
     });
 
     it.each(['alreadyRegistered', 'alreadyWaiting'])(
@@ -247,7 +245,7 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
       await typeName('  Maya   R. ');
       expect(ageLabel()).toMatch(/^Maya R\. is /);
       await o.press();
-      expect(o.callsOf(ADD_MINOR).map(({ args }) => args)).toEqual([{ name: 'Maya R.' }]);
+      expect(o.callsOf(SAVE_MINOR).map(({ args }) => args)).toEqual([{ name: 'Maya R.' }]);
       expect(o.callsOf(offer.register)).toEqual([]);
       const { minorId } = await o.savesMinor();
       expect(o.callsOf(offer.register).map(({ args }) => args)).toEqual([
@@ -295,17 +293,17 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
         const { minorId } = await o.savesMinor();
         await o.refuse(error);
         expect(says()).toBe(expected);
-        expect(options()).toEqual(['Me', 'Sam R.', 'Maya R.', 'Add a minor']);
+        expect(options()).toEqual(['Me', 'Sam R.', 'Maya R.', 'A new minor']);
         expect(chosen()).toEqual([minorId]);
         expect(ageTicked()).toBe(true);
         expect(nameInput()).toBeNull();
 
         o.convex.answerEvery(LIST_MINORS, [MAYA_SAVED, SAM_SAVED]);
         await o.flush();
-        expect(options()).toEqual(['Me', 'Maya R.', 'Sam R.', 'Add a minor']);
+        expect(options()).toEqual(['Me', 'Maya R.', 'Sam R.', 'A new minor']);
         expect(chosen()).toEqual([minorId]);
         await o.press();
-        expect(calls()).toEqual([ADD_MINOR, offer.register, offer.register]);
+        expect(calls()).toEqual([SAVE_MINOR, offer.register, offer.register]);
 
         await o.refuse(error);
         await o.choose('self');
@@ -324,13 +322,13 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
         await open();
         await typeName('Sam R.');
         await o.press();
-        await o.refuse(new ConvexError({ code, field: 'minorName', message }), ADD_MINOR);
+        await o.refuse(new ConvexError({ code, field: 'minorName', message }), SAVE_MINOR);
         expect(nameError()).toBe(message);
         expect(document.activeElement).toBe(nameInput());
         expect(nameInput()!.value).toBe('Sam R.');
         expect(ageTicked()).toBe(true);
         expect(chosen()).toEqual(['new']);
-        expect(calls()).toEqual([ADD_MINOR]);
+        expect(calls()).toEqual([SAVE_MINOR]);
       },
     );
 
@@ -338,7 +336,7 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
       await open();
       await typeName('Maya R.');
       await o.press();
-      await o.refuse(new ConvexOfflineError(), ADD_MINOR);
+      await o.refuse(new ConvexOfflineError(), SAVE_MINOR);
       expect(text(o.page.querySelector('form [role="alert"]'))).toContain('Nothing was sent.');
       expect(nameInput()!.value).toBe('Maya R.');
       expect(chosen()).toEqual(['new']);

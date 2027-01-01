@@ -8,7 +8,7 @@ import {
 
 export type OpenCardKind = 'season' | 'tournament' | 'camp';
 
-export const OPEN_CAMPS_INTRO = 'Register yourself or a child for a camp session.';
+export const OPEN_CAMPS_INTRO = 'Register yourself or a minor for a camp session.';
 
 export const REGISTER_FOR_CAMP = 'Register for a camp';
 
@@ -39,5 +39,5 @@ export function openIntro(kinds: readonly OpenCardKind[]): string {
   if (!season && !tournament) return OPEN_CAMPS_INTRO;
   const teams =
     season && tournament ? 'a season or a tournament' : season ? 'a season' : 'a tournament';
-  return `Register a team for ${teams}, or yourself or a child for a camp session.`;
+  return `Register a team for ${teams}, or yourself or a minor for a camp session.`;
 }

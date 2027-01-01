@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { expectAccessible } from './support/a11y';
+import { expectAccessible, expectPanelAccessible } from './support/a11y';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
@@ -113,6 +113,8 @@ async function openTeam(page: Page, teamId: string, name: string): Promise<void>
 }
 
 test.describe('a guardian adds a minor', () => {
+  test.use({ expectedConvexErrors: ['rosterEntries:addMinor'] });
+
   test('accepts an invite with only "Add a minor": the minor is on the roster, and the guardian is not', async ({
     page,
   }, testInfo) => {
@@ -140,6 +142,7 @@ test.describe('a guardian adds a minor', () => {
     await screenshot(page, testInfo, '139-join-choice-error');
 
     await minor.click();
+    await expect(page.getByRole('radio', { name: 'A new minor' })).toBeChecked();
     await page.getByRole('button', { name: 'Accept invite' }).click();
     await expect(page.locator('#minor-name-error')).toHaveText('Enter the minor’s name.');
     await expect(page.locator('#minor-name')).toBeFocused();
@@ -166,6 +169,18 @@ test.describe('a guardian adds a minor', () => {
     await expect(page.getByTestId('viewer-note')).toHaveText(
       'You’re the guardian of a minor on this team.',
     );
+
+    await addMinorButton(page).click();
+    const panel = page.getByRole('region', { name: 'Add a minor' });
+    const maya = panel.getByRole('radio', { name: 'Maya Rivera' });
+    await maya.click();
+    await panel.getByRole('button', { name: 'Add minor' }).click();
+    await expect(panel.locator('#participant-error')).toHaveText(
+      'Maya Rivera is already on Sand Sharks in this season.',
+    );
+    await expect(maya).toBeFocused();
+    await expectPanelAccessible(page);
+    await screenshot(page, testInfo, '1257-add-saved-minor-error');
   });
 });
 

@@ -157,13 +157,12 @@ test('a player joins a free season: the team is confirmed, and only the admin se
     await deliverInvoice(tenant.slug, 'uncollectible', 400);
     await playerPage.getByRole('button', { name: 'Add a minor' }).click();
     const addMinor = playerPage.getByRole('region', { name: 'Add a minor' });
-    const minorName = addMinor.getByLabel('Minor’s name');
-    await minorName.fill('Leo Ray');
+    await addMinor.getByLabel('Minor’s name').fill('Leo Ray');
     await addMinor.getByRole('button', { name: 'Add minor' }).click();
     const refusal = addMinor.getByRole('alert');
     await expect(refusal).toHaveText(/Joining this season is paused\.\s*Ask the organizer\./);
     await expect(refusal).toBeFocused();
-    await expect(minorName).toHaveValue('Leo Ray');
+    await expect(addMinor.getByRole('radio', { name: 'Leo Ray' })).toBeChecked();
 
     await page.goto('/app/organizations/new');
     const id = randomBytes(4).toString('hex');

@@ -15,7 +15,7 @@ import { authEmailOf, authUserIdByEmail } from './lib/authUsers';
 import { INVITE_LIFETIME_MS } from './lib/inviteInput';
 import { findUsableTeamInvite, publishedTeamParent, teamParentName } from './lib/inviteLookup';
 import { generateInviteToken, hashInviteToken, timingSafeEqual } from './lib/inviteToken';
-import { checkMinorName } from './lib/minorName';
+import { ownRosterMinor } from './lib/minors';
 import {
   acceptTeamInvite,
   adultEntryInTeamParent,
@@ -206,7 +206,11 @@ function refuseAccept(code: Extract<TeamInviteAcceptCode, 'invalid' | 'emailMism
 }
 
 export const accept = mutation({
-  args: { token: v.string(), joinSelf: v.optional(v.boolean()), minorName: v.optional(v.string()) },
+  args: {
+    token: v.string(),
+    joinSelf: v.optional(v.boolean()),
+    minorId: v.optional(v.id('minors')),
+  },
   returns: v.object({
     teamId: v.id('teams'),
     teamName: v.string(),
@@ -217,14 +221,8 @@ export const accept = mutation({
     rosterEntryId: v.union(v.null(), v.id('rosterEntries')),
     minorRosterEntryId: v.union(v.null(), v.id('rosterEntries')),
   }),
-  handler: async (ctx, { token, joinSelf = true, minorName: enteredMinorName }) => {
+  handler: async (ctx, { token, joinSelf = true, minorId }) => {
     const user = await requireUser(ctx);
-    let minorName: string | null = null;
-    if (enteredMinorName !== undefined) {
-      const checked = checkMinorName(enteredMinorName);
-      if (!checked.ok) throw new ConvexError({ ...checked.error });
-      minorName = checked.name;
-    }
     const found = await findUsableTeamInvite(ctx, token, Date.now());
     if (!found) refuseAccept('invalid');
     const { invite, team, parent } = found;
@@ -243,7 +241,8 @@ export const accept = mutation({
       });
     }
 
-    const added = await acceptTeamInvite(ctx, invite._id, user._id, { joinSelf, minorName });
+    const minor = minorId === undefined ? null : await ownRosterMinor(ctx, user._id, minorId);
+    const added = await acceptTeamInvite(ctx, invite._id, user._id, { joinSelf, minor });
     const captain = await ctx.db.get('users', team.captainUserId);
     return {
       teamId: team._id,
@@ -251,7 +250,7 @@ export const accept = mutation({
       seasonName: teamParentName(parent),
       captainName: captain?.name ?? '',
       joinedSelf: joinSelf,
-      minorName,
+      minorName: minor?.minorName ?? null,
       ...added,
     };
   },

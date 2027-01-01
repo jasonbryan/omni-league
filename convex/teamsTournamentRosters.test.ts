@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { FORBIDDEN_CODE } from './lib/forbidden';
-import { addMinorEntry, addRosterEntry, removeRosterEntry } from './lib/rosterWrites';
+import { addRosterEntry, removeRosterEntry } from './lib/rosterWrites';
 import {
   OPEN_NOW,
   TOURNAMENT_SLUGS,
@@ -12,6 +12,7 @@ import {
   type Person,
   type TournamentWorld,
 } from './tournamentWorld.setup';
+import { addMinorNamed } from './savedMinors.setup';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -36,7 +37,7 @@ async function registered() {
       source: 'invite',
       addedByUserId: s.captain.userId,
     });
-    await addMinorEntry(ctx, (await ctx.db.get('teams', teamId))!, {
+    await addMinorNamed(ctx, (await ctx.db.get('teams', teamId))!, {
       guardianUserId: s.guardian.userId,
       minorName: 'Maya Rose',
       source: 'invite',
@@ -102,7 +103,7 @@ describe('teams.getForMember: other teams in the tournament see a roster', () =>
         (row) => row.userId === s.rivalPlayer.userId,
       )!;
       await removeRosterEntry(ctx, entry, s.rival.userId);
-      await addMinorEntry(ctx, (await ctx.db.get('teams', rivalsId))!, {
+      await addMinorNamed(ctx, (await ctx.db.get('teams', rivalsId))!, {
         guardianUserId: s.rivalPlayer.userId,
         minorName: 'Kid Kline',
         source: 'invite',

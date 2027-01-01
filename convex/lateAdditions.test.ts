@@ -7,13 +7,9 @@ import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { newBilledFeeCents } from './lib/feeAssessmentWrites';
 import { hashInviteToken } from './lib/inviteToken';
+import { findOrSaveMinor } from './lib/minors';
 import { PLAYER_PAYMENT_KINDS } from './lib/payments';
-import {
-  acceptTeamInvite,
-  addMinorEntry,
-  insertTeamInvite,
-  removeRosterEntry,
-} from './lib/rosterWrites';
+import { acceptTeamInvite, insertTeamInvite, removeRosterEntry } from './lib/rosterWrites';
 import { activeRosterEntryIds, evaluateTeam } from './lib/teamConfirmation';
 import { editableOf } from './lib/tournamentEdit';
 import { deleteUserRecord } from './lib/users';
@@ -29,6 +25,7 @@ import {
   type PaymentWorld,
 } from './paymentWorld.setup';
 import { emailOf, type Person } from './tournamentWorld.setup';
+import { addMinorNamed } from './savedMinors.setup';
 
 const TEAM_ONLY = { teamPriceCents: 40_000, minimumRosterSize: 4 } as const;
 const SPLIT = { ...TEAM_ONLY, playerPriceCents: 6_000 } as const;
@@ -1193,7 +1190,7 @@ describe('any order of joining, leaving, and paying, on both sides of the start'
         });
         await acceptTeamInvite(ctx, inviteId, userId, {
           joinSelf: true,
-          minorName: pick(3) === 0 ? `Minor ${people}` : null,
+          minor: pick(3) === 0 ? await findOrSaveMinor(ctx, userId, `Minor ${people}`) : null,
         });
       });
       const leave = onTeam(async (ctx) => {
@@ -1216,7 +1213,7 @@ describe('any order of joining, leaving, and paying, on both sides of the start'
           const entry = await anEntry(ctx);
           if (!entry) return;
           people += 1;
-          await addMinorEntry(ctx, team, {
+          await addMinorNamed(ctx, team, {
             guardianUserId: entry.userId,
             minorName: `Minor ${people}`,
             source: 'guardian',

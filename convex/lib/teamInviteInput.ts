@@ -40,8 +40,6 @@ export type TeamInviteAcceptCode =
   | 'onWaitlist'
   | 'teamFull'
   | 'nothingChosen'
-  | 'minorNameEmpty'
-  | 'minorNameTooLong'
-  | 'minorNameInvisible'
+  | 'minorGone'
   | 'minorInSeason'
   | 'minorLimit';

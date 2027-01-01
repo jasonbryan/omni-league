@@ -3,6 +3,12 @@ import { TestBed } from '@angular/core/testing';
 import type { FunctionReturnType } from 'convex/server';
 import { onTestFinished, vi } from 'vitest';
 import type { api } from '../../../core/data/convex';
+import {
+  LIST_MINORS,
+  SAVE_MINOR,
+  savedMinor,
+  type SavedMinor,
+} from '../../../minors/testing/saved-minors';
 import { REPLACE_PAGE } from '../../../payments/checkout-after-form';
 import { Elsewhere, openAdmin } from '../../admin/testing/admin-harness';
 import { CONFIGURED, PAYMENTS, type Payments } from '../../admin/testing/payments-harness';
@@ -147,15 +153,6 @@ export const SERIES: RegisterOffer = {
 
 type ClassCredit = NonNullable<TrainingAnswer['credits']>[number];
 
-type SavedMinor = FunctionReturnType<typeof api.minors.listMine>[number];
-
-export const LIST_MINORS = 'minors:listMine';
-export const ADD_MINOR = 'minors:add';
-
-export const savedMinor = (name: string): SavedMinor => ({
-  minorId: `minor_${name.toLowerCase().replace(/\W+/g, '_')}` as never,
-  name,
-});
 export const SAM_SAVED = savedMinor('Sam R.');
 export const SAM = { kind: 'minor', minorId: SAM_SAVED.minorId, minorName: 'Sam R.' } as const;
 
@@ -257,7 +254,7 @@ export async function openRegisterProgram(
     await o.flush();
   };
   const savesMinor = async () => {
-    const add = callsOf(ADD_MINOR).at(-1)!;
+    const add = callsOf(SAVE_MINOR).at(-1)!;
     const minor = savedMinor((add.args as { name: string }).name);
     add.resolve(minor);
     await o.flush();

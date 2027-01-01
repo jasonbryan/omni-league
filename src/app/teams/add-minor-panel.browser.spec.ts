@@ -6,9 +6,11 @@ import {
   expectTouchTargets,
 } from '../core/testing/browser/accessible';
 import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testing/browser/screen';
+import { radioOf } from '../minors/testing/saved-minors';
 import {
   answerOf,
   DUE,
+  MAYA_SAVED,
   minors,
   NEW_ENTRY,
   openLoadingPlayerPrice,
@@ -40,7 +42,7 @@ const sheet = () => panel().closest<HTMLElement>('hlm-sheet-content')!;
 
 async function opening(): Promise<Opened> {
   const o = await open({ newEntry: FEE })();
-  await userEvent.fill(panel().querySelector('#minor-name')!, 'Leo Ray');
+  await userEvent.click(radioOf(panel(), MAYA_SAVED)!);
   await userEvent.click(panel().querySelector('button[type="submit"]')!);
   await o.flush();
   await o.answer(answerOf([PAID, minors(DUE)], { newEntry: FEE }));
@@ -64,7 +66,7 @@ const COVERED: Partial<PlayerPayments> = {
 
 async function refusedWhileCovered(): Promise<Opened> {
   const o = await open(COVERED)();
-  await userEvent.fill(panel().querySelector('#minor-name')!, 'Leo Ray');
+  await userEvent.click(radioOf(panel(), MAYA_SAVED)!);
   await userEvent.click(panel().querySelector('button[type="submit"]')!);
   await o.flush();
   o.convex.calls[0].reject(new ConvexError({ code: 'payments_unavailable' }));
@@ -76,7 +78,7 @@ async function refusedWhileCovered(): Promise<Opened> {
 async function paused(): Promise<Opened> {
   const o = await openLoadingPlayerPrice('', { ...PLAYER_TEAM, hasPlayerPrice: undefined });
   await openMinorPanel(o);
-  await userEvent.fill(panel().querySelector('#minor-name')!, 'Leo Ray');
+  await userEvent.click(radioOf(panel(), MAYA_SAVED)!);
   await userEvent.click(panel().querySelector('button[type="submit"]')!);
   await o.flush();
   o.convex.calls[0].reject(new ConvexError({ code: 'platform_bill_past_due' }));

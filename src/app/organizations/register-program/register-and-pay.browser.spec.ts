@@ -14,6 +14,7 @@ import {
   useTouch,
 } from '../../core/testing/browser/screen';
 import { CONFIGURED, PAYMENTS } from '../admin/testing/payments-harness';
+import { LIST_MINORS, savedMinor } from '../../minors/testing/saved-minors';
 import {
   CAMP,
   FULL_CREDIT,
@@ -21,10 +22,8 @@ import {
   ORGANIZATION,
   PART_CREDIT,
   PART_CREDIT_WITH_FEE,
-  LIST_MINORS,
   SAM,
   SAM_SAVED,
-  savedMinor,
   SERIES,
   UNAVAILABLE,
   type OpenedRegisterProgram,

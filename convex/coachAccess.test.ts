@@ -745,6 +745,7 @@ async function sampleIds(world: World): Promise<Record<string, string>> {
       ...{ programCoaches: world.campCoach, memberships: world.membershipId },
       ...{ organizations: a, seasons: seasonId, leagues: season.leagueId, tournaments: gulf },
       ...{ teams: teamId, users: captain.userId, locations: location._id },
+      minors: (await first('minors'))!,
       rosterEntries: (await first('rosterEntries'))!,
       campRegistrations: (await first('campRegistrations'))!,
       trainingRegistrations: (await first('trainingRegistrations'))!,

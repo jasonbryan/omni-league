@@ -9,7 +9,6 @@ import { refreshTeamConfirmation } from './lib/feeAssessmentWrites';
 import { FORBIDDEN_CODE } from './lib/forbidden';
 import { hashInviteToken } from './lib/inviteToken';
 import {
-  addMinorEntry,
   addRosterEntry,
   insertFreeAgent,
   insertTeamInvite,
@@ -39,6 +38,7 @@ import {
   type PaymentWorld,
 } from './paymentWorld.setup';
 import { emailOf, NEW_TOURNAMENT, type Person } from './tournamentWorld.setup';
+import { acceptInvite, addMinorNamed, addSavedMinor } from './savedMinors.setup';
 
 const FLOOR = 200;
 
@@ -80,9 +80,7 @@ async function invite(world: PaymentWorld, who: Person): Promise<string> {
 
 async function accept(world: PaymentWorld, who: Person, minorName?: string) {
   const token = await invite(world, who);
-  await world
-    .as(who)
-    .mutation(api.teamInvites.accept, { token, ...(minorName !== undefined && { minorName }) });
+  await acceptInvite(world.as(who), token, { ...(minorName !== undefined && { minorName }) });
 }
 
 async function confirmation(world: PaymentWorld, teamId = world.teamId) {
@@ -175,9 +173,7 @@ describe.each(PARENTS)('a free %s', (parent) => {
 
   test('bills a minor added from the team page once', async () => {
     const world = await freeWorldHere();
-    await world
-      .as(world.captain)
-      .mutation(api.rosterEntries.addMinor, { teamId: world.teamId, minorName: 'Leo Ray' });
+    await addSavedMinor(world.as(world.captain), world.teamId, 'Leo Ray');
     expect(await billedNames(world)).toEqual(['Name captain', 'Leo Ray']);
     expect(totals(await world.billed())).toEqual(freeTotals(2));
   });
@@ -879,7 +875,7 @@ describe.each(PARENTS)('any order of writes to two of a %s', (parent) => {
           const entry = await anEntry(ctx);
           if (!entry) return;
           people += 1;
-          await addMinorEntry(ctx, team, {
+          await addMinorNamed(ctx, team, {
             guardianUserId: entry.userId,
             minorName: `Minor ${people}`,
             source: 'guardian',

@@ -99,7 +99,7 @@ import { MAX_CAMP_SESSION_PLACES } from './lib/campSessionInput';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
 import { insertTrainingWaitlistEntry } from './lib/trainingWaitlistWrites';
-import { participantNamed } from './lib/minors';
+import { findOrSaveMinor, participantNamed } from './lib/minors';
 import { insertDraftGame, publishGames } from './lib/leagueGameWrites';
 import { findTournamentBySlugs } from './lib/tournamentLookup';
 import { findTrainingBySlugs } from './lib/trainingLookup';
@@ -1797,7 +1797,7 @@ export const seedBatchRows = internalMutation({
         const guardian = await userByEmail(ctx, guardianEmail);
         await addMinorEntry(ctx, await teamById(ctx, teamId), {
           guardianUserId: guardian._id,
-          minorName,
+          ...(await findOrSaveMinor(ctx, guardian._id, minorName)),
           source: 'invite',
           addedByUserId: captain._id,
         });
@@ -1868,7 +1868,7 @@ export const addMinorToTeam = internalMutation({
     const guardian = await userByEmail(ctx, guardianEmail);
     await addMinorEntry(ctx, team, {
       guardianUserId: guardian._id,
-      minorName,
+      ...(await findOrSaveMinor(ctx, guardian._id, minorName)),
       source: 'invite',
       addedByUserId: team.captainUserId,
     });

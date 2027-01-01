@@ -84,6 +84,7 @@ test('a guardian joins with a minor and pays in one press, pays for the minor la
     });
     await page.goto(`/teams/join#${token}`);
     await page.getByRole('checkbox', { name: 'Add a minor I’m responsible for' }).click();
+    await expect(page.getByRole('radio', { name: 'A new minor' })).toBeChecked();
     await page.getByLabel('Minor’s name').fill('Leo Ray');
     const join = page.getByRole('main').getByRole('button', { name: 'Join and pay $60.00' });
     await expect(join).toHaveAccessibleDescription(

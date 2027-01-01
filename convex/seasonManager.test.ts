@@ -10,7 +10,6 @@ import { feesOf } from './lib/priceWrites';
 import { insertCoach } from './lib/programCoaches';
 import { planRoundRobin } from './lib/roundRobin';
 import {
-  addMinorEntry,
   addRosterEntry,
   insertFreeAgent,
   insertTeamInvite,
@@ -20,6 +19,7 @@ import {
 import { defaultDivision, insertLeague, insertSeason } from './lib/tenantWrites';
 import { connectAccounts, stubPaymentEnv } from './paymentWorld.setup';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
+import { addMinorNamed } from './savedMinors.setup';
 import schema from './schema';
 import { insertCampProgram, insertTrainingProgram } from './test.setup';
 import { tournamentWorld } from './tournamentWorld.setup';
@@ -80,7 +80,7 @@ async function insertRun(ctx: MutationCtx, league: Doc<'leagues'>, key: string) 
     ...added,
     userId: await newUser(ctx, `${key}-player`),
   });
-  const minorEntryId = await addMinorEntry(ctx, await team(), {
+  const minorEntryId = await addMinorNamed(ctx, await team(), {
     ...added,
     guardianUserId: captainUserId,
     minorName: 'Leo Ray',

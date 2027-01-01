@@ -20,18 +20,18 @@ describe('openIntro', () => {
 
   it('speaks of a person, not a team, for camp sessions alone', () => {
     expect(intro('camp')).toBe(OPEN_CAMPS_INTRO);
-    expect(OPEN_CAMPS_INTRO).toBe('Register yourself or a child for a camp session.');
+    expect(OPEN_CAMPS_INTRO).toBe('Register yourself or a minor for a camp session.');
   });
 
   it('adds the camp sessions to the team line of the others', () => {
     expect(intro('season', 'camp')).toBe(
-      'Register a team for a season, or yourself or a child for a camp session.',
+      'Register a team for a season, or yourself or a minor for a camp session.',
     );
     expect(intro('tournament', 'camp')).toBe(
-      'Register a team for a tournament, or yourself or a child for a camp session.',
+      'Register a team for a tournament, or yourself or a minor for a camp session.',
     );
     expect(intro('season', 'tournament', 'camp')).toBe(
-      'Register a team for a season or a tournament, or yourself or a child for a camp session.',
+      'Register a team for a season or a tournament, or yourself or a minor for a camp session.',
     );
   });
 });

@@ -9,13 +9,14 @@ import {
   minorNameKey,
   type SavedMinorRefusal,
 } from './minorName';
+import type { RosterMinor } from './rosterWrites';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type WriteCtx = Pick<MutationCtx, 'db'>;
 
 const DELETION_BATCH = 100;
 
-const TABLES_WITH_COPIES = [
+const TABLES_WITH_PARTICIPANT = [
   'campRegistrations',
   'campWaitlistEntries',
   'trainingRegistrations',
@@ -87,14 +88,15 @@ export async function saveMinor(
   return { minorId, name };
 }
 
-async function findOrSaveMinor(
+export async function findOrSaveMinor(
   ctx: WriteCtx,
   guardianUserId: Id<'users'>,
-  name: string,
-): Promise<{ minorId: Id<'minors'>; name: string }> {
-  const same = await minorNamed(ctx, guardianUserId, name);
-  if (same && same.removedAt === undefined) return { minorId: same._id, name: same.name };
-  return saveMinor(ctx, guardianUserId, name, { skipLimit: true });
+  enteredName: string,
+): Promise<RosterMinor> {
+  const same = await minorNamed(ctx, guardianUserId, enteredName);
+  if (same && same.removedAt === undefined) return { minorId: same._id, minorName: same.name };
+  const { minorId, name } = await saveMinor(ctx, guardianUserId, enteredName, { skipLimit: true });
+  return { minorId, minorName: name };
 }
 
 export async function participantNamed(
@@ -103,8 +105,7 @@ export async function participantNamed(
   participant: ParticipantName,
 ): Promise<Participant> {
   if (participant.kind === 'self') return participant;
-  const { minorId, name } = await findOrSaveMinor(ctx, userId, participant.minorName);
-  return { kind: 'minor', minorId, minorName: name };
+  return { kind: 'minor', ...(await findOrSaveMinor(ctx, userId, participant.minorName)) };
 }
 
 export async function ownMinor(
@@ -119,9 +120,17 @@ export async function ownMinor(
   return minor;
 }
 
+export async function ownRosterMinor(
+  ctx: ReadCtx,
+  guardianUserId: Id<'users'>,
+  minorId: Id<'minors'>,
+): Promise<RosterMinor> {
+  return { minorId, minorName: (await ownMinor(ctx, guardianUserId, minorId)).name };
+}
+
 function copiesAfter(
   ctx: ReadCtx,
-  table: (typeof TABLES_WITH_COPIES)[number],
+  table: (typeof TABLES_WITH_PARTICIPANT)[number],
   minorId: Id<'minors'>,
   creationTime: number,
 ) {
@@ -132,25 +141,65 @@ function copiesAfter(
     );
 }
 
+function rosterEntriesAfter(ctx: ReadCtx, minorId: Id<'minors'>, creationTime: number) {
+  return ctx.db
+    .query('rosterEntries')
+    .withIndex('by_minorId', (q) => q.eq('minorId', minorId).gt('_creationTime', creationTime));
+}
+
 async function hasCopies(ctx: ReadCtx, minorId: Id<'minors'>): Promise<boolean> {
-  for (const table of TABLES_WITH_COPIES) {
+  if ((await rosterEntriesAfter(ctx, minorId, 0).first()) !== null) return true;
+  for (const table of TABLES_WITH_PARTICIPANT) {
     if ((await copiesAfter(ctx, table, minorId, 0).first()) !== null) return true;
   }
   return false;
 }
 
-async function setName(ctx: WriteCtx, minor: Doc<'minors'>, name: string): Promise<void> {
-  if (name === minor.name) return;
-  await ctx.db.patch('minors', minor._id, { name, nameKey: minorNameKey(name) });
-  const participant = { kind: 'minor', minorId: minor._id, minorName: name } as const;
-  for (const table of TABLES_WITH_COPIES) {
-    for (let after = 0; ;) {
-      const page = await copiesAfter(ctx, table, minor._id, after).take(COPIES_PAGE);
-      for (const row of page) await ctx.db.patch(table, row._id, { participant });
-      if (page.length < COPIES_PAGE) break;
-      after = page[page.length - 1]._creationTime;
-    }
+async function forEachCopy<Row extends { _creationTime: number }>(
+  copiesAfterTime: (creationTime: number) => { take: (count: number) => Promise<Row[]> },
+  change: (row: Row) => Promise<void>,
+): Promise<void> {
+  for (let after = 0; ;) {
+    const page = await copiesAfterTime(after).take(COPIES_PAGE);
+    for (const row of page) await change(row);
+    if (page.length < COPIES_PAGE) return;
+    after = page[page.length - 1]._creationTime;
   }
+}
+
+async function setName(
+  ctx: WriteCtx,
+  { _id: minorId, name: currentName }: Doc<'minors'>,
+  minorName: string,
+): Promise<void> {
+  await forEachCopy(
+    (after) => rosterEntriesAfter(ctx, minorId, after),
+    (entry) => ctx.db.patch('rosterEntries', entry._id, { minorName }),
+  );
+  if (minorName === currentName) return;
+  await ctx.db.patch('minors', minorId, { name: minorName, nameKey: minorNameKey(minorName) });
+  const participant = { kind: 'minor', minorId, minorName } as const;
+  for (const table of TABLES_WITH_PARTICIPANT) {
+    await forEachCopy(
+      (after) => copiesAfter(ctx, table, minorId, after),
+      (row) => ctx.db.patch(table, row._id, { participant }),
+    );
+  }
+}
+
+async function rename(
+  ctx: WriteCtx,
+  minor: Doc<'minors'>,
+  enteredName: string,
+): Promise<{ minorId: Id<'minors'>; name: string }> {
+  const name = checkedName(enteredName);
+  const same = await minorNamed(ctx, minor.guardianUserId, name);
+  if (same && same._id !== minor._id) {
+    if (same.removedAt === undefined) refuse('minorSaved', MINOR_MESSAGES.minorSaved(same.name));
+    refuse('minorRemoved', MINOR_MESSAGES.minorRemoved(same.name));
+  }
+  await setName(ctx, minor, name);
+  return { minorId: minor._id, name };
 }
 
 export async function renameSavedMinor(
@@ -159,15 +208,17 @@ export async function renameSavedMinor(
   minorId: Id<'minors'>,
   enteredName: string,
 ): Promise<{ minorId: Id<'minors'>; name: string }> {
-  const minor = await ownMinor(ctx, guardianUserId, minorId);
-  const name = checkedName(enteredName);
-  const same = await minorNamed(ctx, guardianUserId, name);
-  if (same && same._id !== minorId) {
-    if (same.removedAt === undefined) refuse('minorSaved', MINOR_MESSAGES.minorSaved(same.name));
-    refuse('minorRemoved', MINOR_MESSAGES.minorRemoved(same.name));
-  }
-  await setName(ctx, minor, name);
-  return { minorId, name };
+  return rename(ctx, await ownMinor(ctx, guardianUserId, minorId), enteredName);
+}
+
+export async function renameRosteredMinor(
+  ctx: WriteCtx,
+  { minorId }: Doc<'rosterEntries'>,
+  enteredName: string,
+): Promise<string> {
+  const minor = minorId === undefined ? null : await ctx.db.get('minors', minorId);
+  if (!minor) throw new Error('No saved minor has this id');
+  return (await rename(ctx, minor, enteredName)).name;
 }
 
 export async function removeSavedMinor(

@@ -12,7 +12,6 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { FormField } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -45,6 +44,8 @@ import { JOIN_TEAM_PATH } from '../invites/capture-invite-token';
 import { InviteAlert, type InviteAlertKind } from '../invites/invite-alert';
 import { InviteOfflineAlert } from '../invites/invite-offline-alert';
 import { TeamInviteTokenStore } from '../invites/invite-token-store';
+import { PersonChoice } from '../minors/person-choice';
+import { PersonPicker } from '../minors/person-picker';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../organizations/admin/button-classes';
 import { formatDay } from '../organizations/admin/format-day';
 import { publicProgramPath } from '../organizations/public-program/public-program-path';
@@ -59,13 +60,11 @@ import { ServerErrorView } from '../server-error/server-error-view';
 import { HlmAlertImports } from '../ui/alert';
 import { Checkbox } from '../ui/checkbox';
 import { HlmFieldImports, HlmFieldSetImports } from '../ui/field';
-import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
 import { ROW_LINK } from './team-links';
 import { joiningPausedText } from './joining-paused';
 import { teamPath } from './team-paths';
-import { MinorNameErrorText } from './minor-name-error-text';
-import { MinorNameForm, minorNameRefusalOf, type MinorNameError } from './minor-name-form';
+import { minorNameRefusalOf, type MinorNameError } from './minor-name-form';
 import { HlmCard } from '../ui/card';
 import { HlmSkeleton } from '../ui/skeleton';
 import { PageTitle } from '../core/page-title';
@@ -166,20 +165,18 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
   selector: 'app-join-team-page',
   imports: [
     Checkbox,
-    FormField,
     HlmAlertImports,
     HlmCard,
     HlmFieldImports,
     HlmFieldSetImports,
-    HlmInputImports,
     HlmSkeleton,
     HlmSpinner,
     InviteAlert,
     InviteOfflineAlert,
-    MinorNameErrorText,
     MousePressKeepsFocus,
     NgIcon,
     PageLoadStatus,
+    PersonPicker,
     PublicLayout,
     RouterLink,
     ServerErrorView,
@@ -517,7 +514,8 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
                                     >Add a minor I’m responsible for</label
                                   >
                                   <p hlmFieldDescription id="join-minor-description">
-                                    For a child who plays. Only their name is stored.
+                                    For a child who plays. Only their name is stored, and players on
+                                    other teams see their first name and last initial.
                                   </p>
                                 </div>
                               </div>
@@ -533,50 +531,12 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
                               </div>
                             }
                             @if (addMinor()) {
-                              <div class="ps-6">
-                                <div
-                                  hlmField
-                                  [attr.data-matches-spartan-invalid]="
-                                    minor.error() ? 'true' : null
-                                  "
-                                  [attr.data-invalid]="minor.error() ? 'true' : null"
-                                >
-                                  <label hlmFieldLabel for="minor-name">Minor’s name</label>
-                                  <input
-                                    hlmInput
-                                    #minorInput
-                                    id="minor-name"
-                                    type="text"
-                                    autocomplete="off"
-                                    [formField]="minor.fields.name"
-                                    (blur)="minor.left()"
-                                    [attr.aria-describedby]="
-                                      minor.error()
-                                        ? 'minor-name-description minor-name-error'
-                                        : 'minor-name-description'
-                                    "
-                                    [attr.aria-invalid]="minor.error() ? 'true' : null"
-                                    [attr.data-invalid]="minor.error() ? 'true' : null"
-                                    [attr.data-matches-spartan-invalid]="
-                                      minor.error() ? 'true' : null
-                                    "
-                                  />
-                                  <p hlmFieldDescription id="minor-name-description">
-                                    Up to 60 characters. Players on other teams see their first name
-                                    and last initial.
-                                  </p>
-                                  @if (minor.error(); as error) {
-                                    <div hlmFieldError id="minor-name-error">
-                                      <ng-icon
-                                        name="lucideCircleAlert"
-                                        class="mt-0.5 shrink-0 text-base"
-                                        aria-hidden="true"
-                                      />
-                                      <app-minor-name-error-text [error]="error" />
-                                    </div>
-                                  }
-                                </div>
-                              </div>
+                              <app-person-picker
+                                class="ps-6"
+                                [choice]="minor"
+                                legend="Which minor?"
+                                [retryHref]="path"
+                              />
                             }
                           </fieldset>
                           @if (entryPayment() === 'pay' && simulated()) {
@@ -586,12 +546,9 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
                             type="submit"
                             appMousePressKeepsFocus
                             data-slot="button"
-                            [class]="
-                              online()
-                                ? primaryButton + ' mt-4 w-full'
-                                : primaryButton + ' mt-4 w-full opacity-50'
-                            "
-                            [attr.aria-disabled]="accepting() || !online() ? 'true' : null"
+                            [class]="primaryButton + ' mt-4 w-full'"
+                            [class.opacity-50]="dimmed()"
+                            [attr.aria-disabled]="accepting() || !canSend() ? 'true' : null"
                             [attr.aria-describedby]="notes().length > 0 ? 'accept-notes' : null"
                           >
                             @if (accepting()) {
@@ -704,7 +661,14 @@ export class JoinTeamPage {
       ? 'Choose at least one: join yourself, add a minor, or both.'
       : 'One place is free right now. Choose yourself or your minor.',
   );
-  protected readonly minor = new MinorNameForm();
+  protected readonly minor = new PersonChoice(
+    computed(() => (this.addMinor() ? ['minor'] : [])),
+    'Choose a minor.',
+  );
+  protected readonly canSend = computed(() => this.online() && this.minor.status() === 'ready');
+  protected readonly dimmed = computed(
+    () => !this.online() || ['failed', 'offline'].includes(this.minor.status()),
+  );
 
   protected readonly joinSelfDescription = computed(() => {
     const blocked = this.selfBlocked();
@@ -769,7 +733,8 @@ export class JoinTeamPage {
       organizationName: this.summary()?.organizationName ?? '',
       payAt: 'from the team page',
     });
-    const minorName = this.minor.model().name.trim() || 'your minor';
+    const minor = this.minor.person();
+    const minorName = (minor?.kind === 'minor' && minor.minorName) || 'your minor';
     return [
       ...(note === null ? [] : [note]),
       ...(payment === 'pay' && this.bothChosen()
@@ -899,7 +864,7 @@ export class JoinTeamPage {
           alert: 'full',
           title: `${teamName} is full.`,
           description:
-            'Nothing was added. If you chose two entries, there may be room for one; otherwise ask the captain whether a place opens.',
+            'Nobody joined the team. If you chose two entries, there may be room for one; otherwise ask the captain whether a place opens.',
         };
       case 'paymentsUnavailable':
         return this.entryPayment() === 'covered' && !this.choiceError() ? NOT_ACCEPTED : null;
@@ -932,7 +897,7 @@ export class JoinTeamPage {
   private readonly notice = viewChild<ElementRef<HTMLElement>>('notice');
   private readonly joinSelfBox = viewChild<Checkbox>('joinSelfBox');
   private readonly addMinorBox = viewChild<Checkbox>('addMinorBox');
-  private readonly minorInput = viewChild<ElementRef<HTMLInputElement>>('minorInput');
+  private readonly minorPicker = viewChild(PersonPicker);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
 
   constructor() {
@@ -969,14 +934,11 @@ export class JoinTeamPage {
       return;
     }
     const joinSelf = this.joinSelfChosen();
-    let minorName: string | undefined;
-    if (this.addMinor()) {
-      const checked = this.minor.check();
-      if (checked === null) {
-        this.focusAfterRender('minor');
-        return;
-      }
-      minorName = checked;
+    const addsMinor = this.addMinor();
+    if (this.minor.status() === 'loading') return;
+    if (this.minor.status() !== 'ready' || (addsMinor && !this.minor.check())) {
+      this.focusAfterRender('minor');
+      return;
     }
     if (!this.online()) {
       this.refusal.set({ kind: 'offline' });
@@ -986,13 +948,17 @@ export class JoinTeamPage {
     this.refusal.set(null);
     const payment = this.entryPayment();
     this.pressed.set(payment);
+    this.minor.hold();
     let result: JoinedTeam;
     try {
-      result = await this.acceptInvite.run(
-        minorName === undefined ? { token, joinSelf } : { token, joinSelf, minorName },
-      );
+      result = await this.acceptInvite.run({
+        token,
+        joinSelf,
+        ...(addsMinor && { minorId: await this.minor.askedMinorId() }),
+      });
     } catch (failure) {
       this.pressed.set(null);
+      this.minor.release();
       this.showFailure(failure);
       return;
     }
@@ -1000,6 +966,7 @@ export class JoinTeamPage {
     this.joined.set(result);
     if (payment === 'pay' && (await this.leftForCheckout(result))) return;
     this.pressed.set(null);
+    this.minor.release();
     if (!this.destroyRef.destroyed) this.focusAfterRender('heading');
   }
 
@@ -1065,7 +1032,7 @@ export class JoinTeamPage {
         if (target === 'alert') this.alert()?.focus();
         else if (target === 'notice') this.notice()?.nativeElement.focus();
         else if (target === 'heading') this.heading()?.nativeElement.focus();
-        else if (target === 'minor') this.minorInput()?.nativeElement.focus();
+        else if (target === 'minor') this.minorPicker()?.focus();
         else if (this.selfBlocked()) this.addMinorBox()?.focus();
         else this.joinSelfBox()?.focus();
       },

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { MAX_MINORS_PER_GUARDIAN_IN_SEASON } from './lib/minorName';
-import { addMinorEntry, addRosterEntry } from './lib/rosterWrites';
+import { addRosterEntry } from './lib/rosterWrites';
 import {
   NOT_MANAGERS,
   OPEN_NOW,
@@ -13,6 +13,7 @@ import {
   type Person,
   type TournamentWorld,
 } from './tournamentWorld.setup';
+import { addMinorNamed, addSavedMinor, savedMinorId } from './savedMinors.setup';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -37,7 +38,7 @@ async function registered() {
       source: 'invite',
       addedByUserId: s.captain.userId,
     });
-    const minorEntry = await addMinorEntry(ctx, (await ctx.db.get('teams', teamId))!, {
+    const minorEntry = await addMinorNamed(ctx, (await ctx.db.get('teams', teamId))!, {
       guardianUserId: s.guardian.userId,
       minorName: 'Maya R.',
       source: 'invite',
@@ -60,7 +61,7 @@ const remove = (s: TournamentWorld, who: Person, rosterEntryId: Id<'rosterEntrie
   s.as(who).mutation(api.rosterEntries.remove, { rosterEntryId });
 
 const addMinor = (s: TournamentWorld, who: Person, teamId: Id<'teams'>, minorName: string) =>
-  s.as(who).mutation(api.rosterEntries.addMinor, { teamId, minorName });
+  addSavedMinor(s.as(who), teamId, minorName);
 
 describe('rosterEntries.remove for a tournament team', () => {
   test.each([
@@ -96,7 +97,7 @@ describe('rosterEntries.remove for a tournament team', () => {
     expect(await entryRow(s, minorEntry)).toMatchObject({ status: 'removed' });
     const other = await s.t.run(async (ctx) => {
       const team = (await ctx.db.query('teams').first())!;
-      return addMinorEntry(ctx, team, {
+      return addMinorNamed(ctx, team, {
         guardianUserId: s.guardian.userId,
         minorName: 'Kid K.',
         source: 'guardian',
@@ -175,12 +176,11 @@ describe('rosterEntries.addMinor for a tournament team', () => {
 
   test('refuses a signed-out caller', async () => {
     const { s, teamId } = await registered();
-    await expect(
-      s.t.mutation(api.rosterEntries.addMinor, { teamId, minorName: 'Kai L.' }),
-    ).rejects.toThrow();
+    const minorId = await savedMinorId(s.as(s.guardian), 'Kai L.');
+    await expect(s.t.mutation(api.rosterEntries.addMinor, { teamId, minorId })).rejects.toThrow();
   });
 
-  test('refuses a minor with the same name under the guardian, in the tournament’s words', async () => {
+  test('refuses a minor already in the tournament, in the tournament’s words', async () => {
     const { s, teamId } = await registered();
     expect(await addMinor(s, s.guardian, teamId, 'maya  r.').catch(refusalOf)).toEqual({
       field: 'minorName',
@@ -192,7 +192,7 @@ describe('rosterEntries.addMinor for a tournament team', () => {
     });
   });
 
-  test('allows the same minor name in another tournament', async () => {
+  test('allows the same minor in another tournament', async () => {
     const { s } = await registered();
     const { teamId: otherTeam } = await s.as(s.guardian).mutation(api.teams.registerForTournament, {
       ...TOURNAMENT_SLUGS,
@@ -277,13 +277,12 @@ describe('rosterEntries.renameMinor for a tournament team', () => {
     },
   );
 
-  test('refuses a name another minor of the guardian already has in the tournament', async () => {
+  test('refuses the guardian a name another of their saved minors has', async () => {
     const { s, teamId, minorEntry } = await registered();
     await addMinor(s, s.guardian, teamId, 'Kai L.');
     expect(await rename(s, s.guardian, minorEntry, 'kai l.').catch(refusalOf)).toMatchObject({
       field: 'minorName',
-      code: 'minorInSeason',
-      inTournament: true,
+      code: 'minorSaved',
     });
     expect(await entryRow(s, minorEntry)).toMatchObject({ minorName: 'Maya R.' });
   });

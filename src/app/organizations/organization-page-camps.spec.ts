@@ -796,7 +796,7 @@ describe('the Registration open section with camp sessions', () => {
       'Register for a camp',
     );
     expect(text(openSection(harness)?.querySelector('h2')?.nextElementSibling)).toBe(
-      'Register yourself or a child for a camp session.',
+      'Register yourself or a minor for a camp session.',
     );
   });
 
@@ -810,7 +810,7 @@ describe('the Registration open section with camp sessions', () => {
       'Register for a season',
     );
     expect(text(openSection(harness)?.querySelector('h2')?.nextElementSibling)).toBe(
-      'Register a team for a season, or yourself or a child for a camp session.',
+      'Register a team for a season, or yourself or a minor for a camp session.',
     );
   });
 

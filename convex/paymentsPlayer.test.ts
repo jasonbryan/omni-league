@@ -24,6 +24,7 @@ import {
   waitingChecks,
   type PaymentWorld,
 } from './paymentWorld.setup';
+import { savedMinorId } from './savedMinors.setup';
 
 const PLAYER_PRICED = {
   teamPriceCents: null,
@@ -676,21 +677,35 @@ describe.each(PARENTS)('payments.playerPayments of a %s team', (parent) => {
   });
 
   describe('of someone rostered again after a removal', () => {
-    async function rosteredAgain(who: 'player' | 'minor', newName = 'leo  ray') {
+    async function rosteredAgain(
+      who: 'player' | 'minor' | 'renamed minor' | 'minor an organizer renamed',
+      newName = who === 'renamed minor' ? 'Leo Stone' : 'leo  ray',
+    ) {
       const world = await paymentWorld({ ...PLAYER_PRICED, parent });
       const person = who === 'player' ? world.player : world.guardian;
-      const first = await world.join(person, who === 'minor' ? 'Leo Ray' : undefined);
+      const first = await world.join(person, who === 'player' ? undefined : 'Leo Ray');
       await world.startPlayer(person, first);
       await deliver(world, checkoutEvent(await world.onlyPayment(), 'completed'));
+      if (who === 'minor an organizer renamed') {
+        await world.as(world.organizer).mutation(api.rosterEntries.renameMinor, {
+          rosterEntryId: first,
+          minorName: 'Leonard Stone',
+        });
+      }
       await world.t.run(async (ctx) =>
         removeRosterEntry(ctx, (await ctx.db.get('rosterEntries', first))!, world.captain.userId),
       );
-      const again = await world.join(person, who === 'minor' ? newName : undefined);
+      if (who === 'renamed minor') {
+        const guardian = world.as(person);
+        const minorId = await savedMinorId(guardian, 'Leo Ray');
+        await guardian.mutation(api.minors.rename, { minorId, name: newName });
+      }
+      const again = await world.join(person, who === 'player' ? undefined : newName);
       await deliver(world, refundEvent(await world.onlyPayment(), {}));
       return { world, person, again };
     }
 
-    test.each(['player', 'minor'] as const)(
+    test.each(['player', 'minor', 'renamed minor', 'minor an organizer renamed'] as const)(
       'the refund of the payment before it shows beside the price that is due (%s)',
       async (who) => {
         const { world, person, again } = await rosteredAgain(who);

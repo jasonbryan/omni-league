@@ -13,41 +13,48 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { FormField } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleAlert, lucidePlus } from '@ng-icons/lucide';
+import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { isBillingRefusal, isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
 import { formatUsd } from '../../../convex/lib/price';
 import { MousePressKeepsFocus } from '../core/forms/mouse-press-keeps-focus';
 import { keepFocusWhenAlertGoes } from '../core/replaced-focus';
-import { api, injectAction, injectMutation, injectOnline } from '../core/data/convex';
+import {
+  api,
+  ConvexOfflineError,
+  injectAction,
+  injectMutation,
+  injectOnline,
+} from '../core/data/convex';
+import { PersonChoice } from '../minors/person-choice';
+import { PersonPicker } from '../minors/person-picker';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
 import { newEntryNote, newEntryPayment, type NewEntryPayment } from '../payments/new-entry-payment';
 import { LOAD_PAGE } from '../shell/follow-link';
 import { HlmAlertImports } from '../ui/alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../ui/button/button-classes';
-import { HlmFieldImports } from '../ui/field';
-import { HlmInputImports } from '../ui/input';
 import { HlmSkeleton } from '../ui/skeleton';
 import { HlmSpinner } from '../ui/spinner';
 import { joiningPausedText } from './joining-paused';
-import { MinorNameErrorText } from './minor-name-error-text';
-import { MinorNameForm, type MinorNameFormAlertKind } from './minor-name-form';
+import { minorNameRefusalOf } from './minor-name-form';
 import type { PlayerPayments } from './player-price-section';
+import { isTeamFull } from './team-invite-form';
 
 export const ADD_MINOR_ALERTS = {
   failed: {
     title: 'The minor could not be added.',
     description: 'Check your connection and try again.',
   },
-  offline: { description: 'The name is still here. Try again when you’re connected.' },
+  offline: { description: 'Your choice is still here. Try again when you’re connected.' },
   full: { title: 'The team is full.', description: 'Ask the captain to remove a player first.' },
 } as const;
 
 type Refusal = 'unavailable' | 'paused';
+type Alert = 'offline' | 'failed' | 'full';
 
 type PanelState = NewEntryPayment | 'loading' | 'failed';
 
@@ -56,15 +63,12 @@ type PanelState = NewEntryPayment | 'loading' | 'failed';
   imports: [
     AdminAlert,
     AdminOfflineAlert,
-    FormField,
     HlmAlertImports,
-    HlmFieldImports,
-    HlmInputImports,
     HlmSkeleton,
     HlmSpinner,
-    MinorNameErrorText,
     MousePressKeepsFocus,
     NgIcon,
+    PersonPicker,
   ],
   providers: [provideIcons({ lucideCircleAlert, lucidePlus })],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -114,45 +118,16 @@ type PanelState = NewEntryPayment | 'loading' | 'failed';
             />
           }
         }
-        <p id="add-minor-note" class="mb-5 text-sm text-muted-foreground">
+        <p
+          id="add-minor-note"
+          tabindex="-1"
+          [attr.data-autofocus]="choice.status() === 'loading' ? '' : null"
+          class="mb-5 text-sm text-muted-foreground focus:outline-none"
+        >
           For a child you’re responsible for. Only their name is stored, and you manage their place
           on the roster. Players on other teams see their first name and last initial.
         </p>
-        <div hlmFieldGroup>
-          <div
-            hlmField
-            [attr.data-matches-spartan-invalid]="form.error() ? 'true' : null"
-            [attr.data-invalid]="form.error() ? 'true' : null"
-          >
-            <label hlmFieldLabel for="minor-name">Minor’s name</label>
-            <input
-              hlmInput
-              #nameInput
-              id="minor-name"
-              type="text"
-              autocomplete="off"
-              [formField]="form.fields.name"
-              (blur)="form.left()"
-              [attr.aria-describedby]="
-                form.error() ? 'minor-name-description minor-name-error' : 'minor-name-description'
-              "
-              [attr.aria-invalid]="form.error() ? 'true' : null"
-              [attr.data-invalid]="form.error() ? 'true' : null"
-              [attr.data-matches-spartan-invalid]="form.error() ? 'true' : null"
-            />
-            <p hlmFieldDescription id="minor-name-description">Up to 60 characters.</p>
-            @if (form.error(); as error) {
-              <div hlmFieldError id="minor-name-error">
-                <ng-icon
-                  name="lucideCircleAlert"
-                  class="mt-0.5 shrink-0 text-base"
-                  aria-hidden="true"
-                />
-                <app-minor-name-error-text [error]="error" />
-              </div>
-            }
-          </div>
-        </div>
+        <app-person-picker [choice]="choice" legend="Which minor?" [retryHref]="retryHref" />
         @if (state() === 'loading') {
           <div
             hlmSkeleton
@@ -165,8 +140,8 @@ type PanelState = NewEntryPayment | 'loading' | 'failed';
             appMousePressKeepsFocus
             data-slot="button"
             [class]="primaryButton + ' mt-6 w-full'"
-            [class.opacity-50]="!online() && !submitting()"
-            [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
+            [class.opacity-50]="dimmed()"
+            [attr.aria-disabled]="submitting() || !canSend() ? 'true' : null"
             [attr.aria-describedby]="note() === null ? null : 'add-minor-price-note'"
           >
             @if (submitting()) {
@@ -203,7 +178,14 @@ export class AddMinorPanel {
   readonly added = output<{ minorName: string; notOpened: Id<'rosterEntries'> | null }>();
 
   protected readonly online = injectOnline();
-  protected readonly form = new MinorNameForm();
+  protected readonly choice = new PersonChoice(signal(['minor'] as const), 'Choose a minor.');
+  protected readonly canSend = computed(() => this.online() && this.choice.status() === 'ready');
+  protected readonly dimmed = computed(
+    () =>
+      !this.canSend() &&
+      !this.submitting() &&
+      !(this.online() && this.choice.status() === 'loading'),
+  );
   protected readonly alertTexts = computed(() => ({
     ...ADD_MINOR_ALERTS,
     paused: joiningPausedText(this.program()),
@@ -237,9 +219,10 @@ export class AddMinorPanel {
     () => this.state() === 'unavailable' || (this.refused() && this.state() !== 'covered'),
   );
 
-  protected readonly failure = computed<MinorNameFormAlertKind | 'paused' | null>(() => {
+  private readonly alert = signal<Alert | null>(null);
+  protected readonly failure = computed<Alert | 'paused' | null>(() => {
     if (this.refusal() === 'paused') return 'paused';
-    return this.form.alert() ?? (this.refused() && this.state() === 'covered' ? 'failed' : null);
+    return this.alert() ?? (this.refused() && this.state() === 'covered' ? 'failed' : null);
   });
 
   protected readonly submitLabel = computed(() => {
@@ -267,7 +250,7 @@ export class AddMinorPanel {
   });
 
   private addedMinor: string | null = null;
-  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+  private readonly picker = viewChild(PersonPicker);
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
   private readonly failureHost = viewChild<string, ElementRef<HTMLElement>>('failureAlert', {
     read: ElementRef,
@@ -286,33 +269,39 @@ export class AddMinorPanel {
     const state = this.state();
     if (this.submitting() || state === 'loading') return;
     this.refusal.set(null);
-    this.pressed.set(state);
-    const teamId = this.teamId();
-    const outcome = await this.form.submit(this.online(), (minorName) =>
-      this.addUnlessRefused({ teamId, minorName }),
-    );
-    const result = outcome.sent ? outcome.result : null;
-    if (result !== null && typeof result === 'object') {
-      this.form.clear();
-      const { rosterEntryId, minorName } = result;
-      if (state === 'pay') {
-        await this.openCheckout(rosterEntryId, minorName);
-        return;
-      }
-      this.pressed.set(null);
-      if (!this.destroyRef.destroyed) this.added.emit({ minorName, notOpened: null });
+    this.alert.set(null);
+    const choiceStatus = this.choice.status();
+    if (choiceStatus !== 'ready') {
+      if (choiceStatus !== 'loading') this.picker()?.focus();
       return;
     }
-    this.pressed.set(null);
-    if (this.destroyRef.destroyed) return;
-    if (result !== null) {
-      this.refusal.set(result);
-      this.focusAfterRender(() => (this.notice()?.nativeElement ?? this.failureAlert())?.focus());
-    } else if ('focus' in outcome) {
-      this.focusAfterRender(() => this.nameInput()?.nativeElement.focus());
-    } else {
-      this.focusAfterRender(() => this.failureAlert()?.focus());
+    if (!this.choice.check()) {
+      this.focusAfterRender(() => this.picker()?.focus());
+      return;
     }
+    if (!this.online()) {
+      this.showAlert('offline');
+      return;
+    }
+    const teamId = this.teamId();
+    this.pressed.set(state);
+    this.choice.hold();
+    let added: FunctionReturnType<typeof api.rosterEntries.addMinor>;
+    try {
+      const minorId = await this.choice.askedMinorId();
+      added = await this.addMinor.run({ teamId, minorId });
+    } catch (failure) {
+      this.endPress();
+      if (!this.destroyRef.destroyed) this.showFailure(failure);
+      return;
+    }
+    const { rosterEntryId, minorName } = added;
+    if (state === 'pay') {
+      await this.openCheckout(rosterEntryId, minorName);
+      return;
+    }
+    this.endPress();
+    if (!this.destroyRef.destroyed) this.added.emit({ minorName, notOpened: null });
   }
 
   protected pageShown({ persisted }: PageTransitionEvent): void {
@@ -322,14 +311,30 @@ export class AddMinorPanel {
     this.added.emit({ minorName, notOpened: null });
   }
 
-  private async addUnlessRefused(minor: { teamId: Id<'teams'>; minorName: string }) {
-    try {
-      return await this.addMinor.run(minor);
-    } catch (failure) {
-      if (isPaymentRefusal(failure, 'payments_unavailable')) return 'unavailable';
-      if (isBillingRefusal(failure)) return 'paused';
-      throw failure;
+  private showFailure(failure: unknown): void {
+    if (isPaymentRefusal(failure, 'payments_unavailable')) this.showRefusal('unavailable');
+    else if (isBillingRefusal(failure)) this.showRefusal('paused');
+    else if (failure instanceof ConvexOfflineError) this.showAlert('offline');
+    else if (isTeamFull(failure)) this.showAlert('full');
+    else {
+      const refusal = minorNameRefusalOf(failure);
+      if (refusal === null) {
+        this.showAlert('failed');
+        return;
+      }
+      this.choice.showRefusal(refusal);
+      this.focusAfterRender(() => this.picker()?.focus());
     }
+  }
+
+  private showRefusal(refusal: Refusal): void {
+    this.refusal.set(refusal);
+    this.focusAfterRender(() => (this.notice()?.nativeElement ?? this.failureAlert())?.focus());
+  }
+
+  private showAlert(alert: Alert): void {
+    this.alert.set(alert);
+    this.focusAfterRender(() => this.failureAlert()?.focus());
   }
 
   private async openCheckout(rosterEntryId: Id<'rosterEntries'>, minorName: string): Promise<void> {
@@ -348,6 +353,7 @@ export class AddMinorPanel {
   private endPress(): void {
     this.openingCheckout.set(false);
     this.pressed.set(null);
+    this.choice.release();
   }
 
   private focusAfterRender(focus: () => void): void {

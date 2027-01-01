@@ -10,9 +10,18 @@ import { CONVEX_CLIENT, ConvexOfflineError } from '../core/data/convex';
 import { FakeConvexClient } from '../core/data/convex/testing/fake-convex-client';
 import { captureTeamInviteToken } from '../invites/capture-invite-token';
 import { INVITE_TOKEN_KEY, TEAM_INVITE_TOKEN_KEY } from '../invites/invite-token-store';
+import {
+  LIST_MINORS,
+  SAVE_MINOR,
+  chosenPerson,
+  personOptions,
+  radioOf,
+  savedMinor,
+  typeMinorName,
+} from '../minors/testing/saved-minors';
 import { JoinTeamPage } from './join-team-page';
 import { expectBareCard, MESSAGE_CARD_LAYOUT } from '../ui/testing/card';
-import { fieldShape, formShapes, inputShape, shapeOf } from '../ui/testing/form-shapes';
+import { fieldShape, formShapes, shapeOf } from '../ui/testing/form-shapes';
 import { expectSkeletonBoxes } from '../ui/testing/skeleton-boxes';
 import { expectPendingSpinner } from '../ui/testing/spinner';
 
@@ -21,6 +30,8 @@ const STAFF_TOKEN = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOP-_0123456';
 const GET_BY_TOKEN = 'teamInvites:getByToken';
 const ACCEPT = 'teamInvites:accept';
 const ME = 'users:me';
+const LILY = savedMinor('Lily Park');
+const THEO = savedMinor('Theo Bell');
 const NOW = Date.UTC(2026, 9, 11, 12, 0, 0);
 const EXPIRES = NOW + 12 * 24 * 60 * 60 * 1000;
 
@@ -67,6 +78,7 @@ async function open(options: { token?: string | null; signedIn?: boolean } = {})
   const { token = TOKEN, signedIn = false } = options;
   if (token) sessionStorage.setItem(TEAM_INVITE_TOKEN_KEY, token);
   const convex = new FakeConvexClient();
+  convex.answerEvery(LIST_MINORS, [LILY, THEO]);
   const auth = new FakeAuthClient();
   TestBed.configureTestingModule({
     providers: [
@@ -115,20 +127,14 @@ async function open(options: { token?: string | null; signedIn?: boolean } = {})
 
 const checkbox = (page: HTMLElement, id: string) =>
   page.querySelector<HTMLButtonElement>(`button[role="checkbox"]#${id}`)!;
-const minorInput = (page: HTMLElement) => page.querySelector<HTMLInputElement>('#minor-name');
-
-function typeMinor(page: HTMLElement, name: string): void {
-  const input = minorInput(page)!;
-  input.value = name;
-  input.dispatchEvent(new Event('input'));
-}
+const picker = (page: HTMLElement) => page.querySelector<HTMLElement>('#participant');
 
 function expectSelfBlocked(page: HTMLElement, description: string): void {
   const self = checkbox(page, 'join-self');
   expect([self.disabled, self.getAttribute('aria-checked')]).toEqual([true, 'false']);
   expect(text(page.querySelector('#join-self-description'))).toBe(description);
   expect(checkbox(page, 'join-minor').getAttribute('aria-checked')).toBe('true');
-  expect(minorInput(page)).not.toBeNull();
+  expect(picker(page)).not.toBeNull();
   expect(
     [...page.querySelectorAll('button')].some((b) => text(b)?.startsWith('Accept invite')),
   ).toBe(true);
@@ -377,13 +383,13 @@ describe('JoinTeamPage', () => {
       );
     });
 
-    it('a minor already in the tournament shows the tournament’s words under the field', async () => {
+    it('a minor already in the tournament shows the tournament’s words under the choice', async () => {
       const ctx = await open({ signedIn: true });
       await ctx.emitInvite(TOURNAMENT_INVITE);
       await ctx.signIn();
       checkbox(ctx.page, 'join-minor').click();
       await ctx.flush();
-      typeMinor(ctx.page, 'theo  bell');
+      radioOf(ctx.page, THEO)!.click();
       await ctx.flush();
       ctx.accept()?.click();
       await ctx.flush();
@@ -398,7 +404,7 @@ describe('JoinTeamPage', () => {
         }),
       );
       await ctx.flush();
-      expect(text(ctx.page.querySelector('#minor-name-error'))).toBe(
+      expect(text(ctx.page.querySelector('#participant-error'))).toBe(
         'Theo Bell is already on Net Results in this tournament.',
       );
     });
@@ -461,12 +467,13 @@ describe('JoinTeamPage', () => {
       return ctx;
     }
 
-    it('"Who’s joining?" starts with "Join the roster myself" checked and no name field', async () => {
-      const { page } = await ready();
+    it('"Who’s joining?" starts with "Join the roster myself" checked, and asks for no saved minors', async () => {
+      const { page, convex } = await ready();
       expect(text(page.querySelector('fieldset legend'))).toBe('Who’s joining?');
       expect(checkbox(page, 'join-self').getAttribute('aria-checked')).toBe('true');
       expect(checkbox(page, 'join-minor').getAttribute('aria-checked')).toBe('false');
-      expect(minorInput(page)).toBeNull();
+      expect(picker(page)).toBeNull();
+      expect(convex.subscriptions.some(({ name }) => name === LIST_MINORS)).toBe(false);
     });
 
     it('neither box checked: the error under the group, focus on the first box, nothing sent', async () => {
@@ -488,36 +495,121 @@ describe('JoinTeamPage', () => {
       expect(page.querySelector('#choices-error')).toBeNull();
     });
 
-    it('"Add a minor" reveals the name field; an empty name shows its error with focus, and nothing is sent', async () => {
+    it('"Add a minor" offers the saved minors with nobody chosen; a press asks for one, and nothing is sent', async () => {
       const { page, flush, accept, convex } = await ready();
       checkbox(page, 'join-minor').click();
       await flush();
-      expect(text(page.querySelector('#minor-name-description'))).toBe(
-        'Up to 60 characters. Players on other teams see their first name and last initial.',
+      expect(text(picker(page)!.querySelector('legend'))).toBe('Which minor?');
+      expect(personOptions(page)).toEqual(['Lily Park', 'Theo Bell', 'A new minor']);
+      expect(chosenPerson(page)).toBeNull();
+      expect(text(page.querySelector('#join-minor-description'))).toBe(
+        'For a child who plays. Only their name is stored, and players on other teams see their first name and last initial.',
       );
       accept()?.click();
       await flush();
-      expect(text(page.querySelector('#minor-name-error'))).toBe('Enter the minor’s name.');
-      expect(minorInput(page)?.getAttribute('aria-invalid')).toBe('true');
-      expect(document.activeElement).toBe(minorInput(page));
-      expect(convex.calls.filter((c) => c.name === ACCEPT)).toEqual([]);
+      expect(text(page.querySelector('#participant-error'))).toBe('Choose a minor.');
+      expect(document.activeElement).toBe(radioOf(page, LILY));
+      expect(convex.calls).toEqual([]);
     });
 
-    it('both choices send the minor’s name, and the accepted view names both', async () => {
+    it('both choices send the saved minor by id, and the accepted view names both', async () => {
       const { page, flush, accept, call } = await ready();
       checkbox(page, 'join-minor').click();
       await flush();
-      typeMinor(page, '  Lily   Park ');
+      radioOf(page, LILY)!.click();
       await flush();
       accept()?.click();
       await flush();
-      expect(call()?.args).toEqual({ token: TOKEN, joinSelf: true, minorName: 'Lily Park' });
+      expect(call()?.args).toEqual({ token: TOKEN, joinSelf: true, minorId: LILY.minorId });
       call()?.resolve({ ...JOINED, minorName: 'Lily Park' });
       await flush();
       expect(text(page.querySelector('h1'))).toBe('You’re on Sand Sharks');
       expect(text(page.querySelector('main p'))).toBe(
         'You and Lily Park are on the roster for Summer 2027. Tasha Greene is the captain.',
       );
+    });
+
+    it('a new minor is saved first, then joins; a refusal keeps them saved and chosen', async () => {
+      const { page, flush, accept, convex } = await ready();
+      convex.answerEvery(LIST_MINORS, []);
+      checkbox(page, 'join-minor').click();
+      await flush();
+      expect(chosenPerson(page)).toBe('new');
+      accept()?.click();
+      await flush();
+      expect(text(page.querySelector('#minor-name-error'))).toBe('Enter the minor’s name.');
+      expect(convex.calls).toEqual([]);
+
+      typeMinorName(page, '  Lily   Park ');
+      await flush();
+      accept()?.click();
+      await flush();
+      expect(convex.calls.map(({ name, args }) => [name, args])).toEqual([
+        [SAVE_MINOR, { name: 'Lily Park' }],
+      ]);
+      convex.calls[0].resolve(LILY);
+      await flush();
+      const sent = [ACCEPT, { token: TOKEN, joinSelf: true, minorId: LILY.minorId }];
+      expect(convex.calls.slice(1).map(({ name, args }) => [name, args])).toEqual([sent]);
+      convex.calls[1].reject(new ConvexError({ code: 'teamFull', message: 'The team is full.' }));
+      await flush();
+      expect(document.activeElement).toBe(page.querySelector('[role="alert"]'));
+      expect(chosenPerson(page)).toBe(LILY.minorId);
+      accept()?.click();
+      await flush();
+      expect(convex.calls.slice(2).map(({ name, args }) => [name, args])).toEqual([sent]);
+    });
+
+    it('unticked again, the minor is not sent, and the choice is kept for the next tick', async () => {
+      const { page, flush, accept, call } = await ready();
+      checkbox(page, 'join-minor').click();
+      await flush();
+      radioOf(page, THEO)!.click();
+      await flush();
+      checkbox(page, 'join-minor').click();
+      await flush();
+      expect(picker(page)).toBeNull();
+      checkbox(page, 'join-minor').click();
+      await flush();
+      expect(chosenPerson(page)).toBe(THEO.minorId);
+      checkbox(page, 'join-minor').click();
+      await flush();
+      accept()?.click();
+      await flush();
+      expect(call()?.args).toEqual({ token: TOKEN, joinSelf: true });
+    });
+
+    it('while the saved minors load, a press with a minor sends nothing; without one it joins', async () => {
+      const { page, flush, accept, convex, call } = await ready();
+      convex.stopAnswering(LIST_MINORS);
+      checkbox(page, 'join-minor').click();
+      await flush();
+      expect(page.querySelector('[data-testid="person-skeleton"]')).not.toBeNull();
+      expect(accept()?.getAttribute('aria-disabled')).toBe('true');
+      accept()?.click();
+      await flush();
+      expect(convex.calls).toEqual([]);
+      checkbox(page, 'join-minor').click();
+      await flush();
+      accept()?.click();
+      await flush();
+      expect(call()?.args).toEqual({ token: TOKEN, joinSelf: true });
+    });
+
+    it('when the saved minors fail to load, says so with Try again, and a press goes there', async () => {
+      const { page, flush, accept, convex, sub } = await ready();
+      convex.stopAnswering(LIST_MINORS);
+      checkbox(page, 'join-minor').click();
+      await flush();
+      sub(LIST_MINORS)!.fail(new Error('Server Error'));
+      await flush();
+      const alert = picker(page)!.querySelector('[role="alert"]')!;
+      expect(text(alert)).toContain('Your minors could not be loaded.');
+      expect(alert.querySelector('a')!.getAttribute('href')).toBe('/teams/join');
+      accept()?.click();
+      await flush();
+      expect(document.activeElement).toBe(alert);
+      expect(convex.calls).toEqual([]);
     });
 
     describe('the field markup the helm directives draw', () => {
@@ -534,7 +626,7 @@ describe('JoinTeamPage', () => {
         shapeOf('field-description', { id: `${id}-description` }),
       ];
 
-      const shapes = (state: { choices?: boolean; minor?: 'valid' | 'invalid' }) => [
+      const shapes = (state: { choices?: boolean }) => [
         shapeOf(
           'field-set',
           {
@@ -555,29 +647,6 @@ describe('JoinTeamPage', () => {
         ...choice('join-self', !!state.choices),
         ...choice('join-minor', !!state.choices),
         ...(state.choices ? [shapeOf('field-error', { id: 'choices-error' })] : []),
-        ...(state.minor
-          ? [
-              fieldShape(state.minor === 'invalid'),
-              shapeOf('field-label', { for: 'minor-name' }),
-              inputShape(
-                'minor-name',
-                {
-                  name: 'form.name',
-                  type: 'text',
-                  autocomplete: 'off',
-                  'aria-describedby':
-                    state.minor === 'invalid'
-                      ? 'minor-name-description minor-name-error'
-                      : 'minor-name-description',
-                },
-                state.minor === 'invalid',
-              ),
-              shapeOf('field-description', { id: 'minor-name-description' }),
-              ...(state.minor === 'invalid'
-                ? [shapeOf('field-error', { id: 'minor-name-error' })]
-                : []),
-            ]
-          : []),
       ];
 
       const form = (page: HTMLElement) =>
@@ -595,43 +664,6 @@ describe('JoinTeamPage', () => {
         accept()?.click();
         await flush();
         expect(formShapes(form(page))).toEqual(shapes({ choices: true }));
-      });
-
-      it('draws the Minor’s name field beside the choices', async () => {
-        const { page, flush } = await ready();
-        checkbox(page, 'join-minor').click();
-        await flush();
-        expect(formShapes(form(page))).toEqual(shapes({ minor: 'valid' }));
-      });
-
-      it('marks the Minor’s name invalid after an empty submit', async () => {
-        const { page, flush, accept } = await ready();
-        checkbox(page, 'join-minor').click();
-        await flush();
-        accept()?.click();
-        await flush();
-        expect(formShapes(form(page))).toEqual(shapes({ minor: 'invalid' }));
-      });
-
-      it('marks the Minor’s name invalid when the server refuses it', async () => {
-        const { page, flush, accept, call } = await ready();
-        checkbox(page, 'join-minor').click();
-        await flush();
-        typeMinor(page, 'theo  bell');
-        await flush();
-        accept()?.click();
-        await flush();
-        call()?.reject(
-          new ConvexError({
-            field: 'minorName',
-            code: 'minorInSeason',
-            minorName: 'Theo Bell',
-            teamName: 'Block Party',
-            message: 'Theo Bell is already on Block Party in this season.',
-          }),
-        );
-        await flush();
-        expect(formShapes(form(page))).toEqual(shapes({ minor: 'invalid' }));
       });
     });
   });
@@ -755,7 +787,7 @@ describe('JoinTeamPage', () => {
       const { title, description } = alertOf(page);
       expect([title, description]).toEqual([
         'Sand Sharks is full.',
-        'Nothing was added. If you chose two entries, there may be room for one; otherwise ask the captain whether a place opens.',
+        'Nobody joined the team. If you chose two entries, there may be room for one; otherwise ask the captain whether a place opens.',
       ]);
       expect(page.querySelector('[role="alert"] ng-icon')?.innerHTML).toContain(
         '<circle cx="9" cy="7" r="4"',
@@ -771,12 +803,12 @@ describe('JoinTeamPage', () => {
       const { page, flush, convex, accept } = await refuse(
         new ConvexError({ code: 'alreadyOnAnotherTeam', teamName: 'Net Results' }),
       );
-      typeMinor(page, 'Lily Park');
+      radioOf(page, LILY)!.click();
       await flush();
       accept()?.click();
       await flush();
       const calls = convex.calls.filter((c) => c.name === ACCEPT);
-      expect(calls[1]?.args).toEqual({ token: TOKEN, joinSelf: false, minorName: 'Lily Park' });
+      expect(calls[1]?.args).toEqual({ token: TOKEN, joinSelf: false, minorId: LILY.minorId });
       calls[1]?.resolve({ ...JOINED, joinedSelf: false, minorName: 'Lily Park' });
       await flush();
       expect(text(page.querySelector('h1'))).toBe('Lily Park is on Sand Sharks');
@@ -785,13 +817,13 @@ describe('JoinTeamPage', () => {
       );
     });
 
-    it('the same minor already in the season: the field error names the minor in bold and the team, with focus on the field', async () => {
+    it('a minor already in the season: the error under the choice names the minor in bold and the team, with focus on it', async () => {
       const ctx = await open({ signedIn: true });
       await ctx.emitInvite(INVITE);
       await ctx.signIn();
       checkbox(ctx.page, 'join-minor').click();
       await ctx.flush();
-      typeMinor(ctx.page, 'theo  bell');
+      radioOf(ctx.page, THEO)!.click();
       await ctx.flush();
       ctx.accept()?.click();
       await ctx.flush();
@@ -805,10 +837,10 @@ describe('JoinTeamPage', () => {
         }),
       );
       await ctx.flush();
-      const error = ctx.page.querySelector('#minor-name-error');
+      const error = ctx.page.querySelector('#participant-error');
       expect(text(error)).toBe('Theo Bell is already on Block Party in this season.');
       expect(text(error?.querySelector('strong'))).toBe('Theo Bell');
-      expect(document.activeElement).toBe(minorInput(ctx.page));
+      expect(document.activeElement).toBe(radioOf(ctx.page, THEO));
       expect(sessionStorage.getItem(TEAM_INVITE_TOKEN_KEY)).toBe(TOKEN);
     });
 

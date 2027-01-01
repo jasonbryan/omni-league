@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, components } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { MAX_MINORS_PER_GUARDIAN_IN_SEASON } from './lib/minorName';
-import { addMinorEntry, addRosterEntry, insertTeamWithCaptain } from './lib/rosterWrites';
+import { addRosterEntry, insertTeamWithCaptain } from './lib/rosterWrites';
 import { insertSeason, insertTenant, type NewSeason, defaultDivision } from './lib/tenantWrites';
+import { acceptInvite, addMinorNamed, addSavedMinor, savedMinorId } from './savedMinors.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -174,13 +175,13 @@ async function acceptAs(
   choices: { joinSelf?: boolean; minorName?: string },
 ) {
   const token = await inviteToken(s, `${who}@example.test`, teamId, CAPTAIN_OF(s, teamId));
-  const result = await s.as(who).mutation(api.teamInvites.accept, { token, ...choices });
+  const result = await acceptInvite(s.as(who), token, choices);
   return { token, result };
 }
 
 async function seedMinor(s: Setup, guardian: Who, teamId: Id<'teams'>, minorName: string) {
   return s.t.run(async (ctx) =>
-    addMinorEntry(ctx, (await ctx.db.get('teams', teamId))!, {
+    addMinorNamed(ctx, (await ctx.db.get('teams', teamId))!, {
       guardianUserId: s.people[guardian].userId,
       minorName,
       source: 'invite',
@@ -247,21 +248,13 @@ describe('teamInvites.accept with choices', () => {
     expect(await rosterCount(s, s.sharks)).toBe(before + 2);
   });
 
-  test.each([
-    ['neither choice', { joinSelf: false }, 'nothingChosen'],
-    ['an empty minor name', { joinSelf: false, minorName: '   ' }, 'minorNameEmpty'],
-    [
-      'a 61-character minor name',
-      { joinSelf: true, minorName: 'M'.repeat(61) },
-      'minorNameTooLong',
-    ],
-  ])('%s is refused, writes nothing, and leaves the invite pending', async (_, choices, code) => {
+  test('neither choice is refused, writes nothing, and leaves the invite pending', async () => {
     const s = await setup();
     const token = await inviteToken(s, 'guardian@example.test', s.sharks, 'captain');
     const before = await snapshot(s);
     expect(
-      await refusalOf(s.as('guardian').mutation(api.teamInvites.accept, { token, ...choices })),
-    ).toMatchObject({ code });
+      await refusalOf(acceptInvite(s.as('guardian'), token, { joinSelf: false })),
+    ).toMatchObject({ code: 'nothingChosen' });
     const after = await snapshot(s);
     expect(after.entries).toEqual(before.entries);
     expect(after.invites.map((invite) => invite.status)).toEqual(['pending']);
@@ -274,11 +267,7 @@ describe('teamInvites.accept with choices', () => {
     expect(
       await refusalOf(s.as('guardian').mutation(api.teamInvites.accept, { token })),
     ).toMatchObject({ code: 'alreadyOnAnotherTeam', teamName: 'Block Party' });
-    await s.as('guardian').mutation(api.teamInvites.accept, {
-      token,
-      joinSelf: false,
-      minorName: 'Maya Rivera',
-    });
+    await acceptInvite(s.as('guardian'), token, { joinSelf: false, minorName: 'Maya Rivera' });
     const mine = (await snapshot(s)).entries.filter(
       (entry) => entry.userId === s.people.guardian.userId,
     );
@@ -307,9 +296,7 @@ describe('rosterEntries.addMinor', () => {
     await seedPlayer(s, 'guardian', s.sharks);
     await seedMinor(s, 'guardian', s.sharks, 'Maya Rivera');
     const before = await rosterCount(s, s.sharks);
-    const added = await s
-      .as('guardian')
-      .mutation(api.rosterEntries.addMinor, { teamId: s.sharks, minorName: 'Leo Rivera' });
+    const added = await addSavedMinor(s.as('guardian'), s.sharks, 'Leo Rivera');
     expect(added.minorName).toBe('Leo Rivera');
     const entry = (await snapshot(s)).entries.find((row) => row._id === added.rosterEntryId);
     expect(entry).toMatchObject({
@@ -324,9 +311,7 @@ describe('rosterEntries.addMinor', () => {
   test('a guardian whose only entry on the team is a minor’s adds a second minor', async () => {
     const s = await setup();
     await seedMinor(s, 'guardian', s.sharks, 'Maya Rivera');
-    await s
-      .as('guardian')
-      .mutation(api.rosterEntries.addMinor, { teamId: s.sharks, minorName: 'Leo Rivera' });
+    await addSavedMinor(s.as('guardian'), s.sharks, 'Leo Rivera');
     const minors = (await snapshot(s)).entries.filter(
       (entry) => entry.userId === s.people.guardian.userId,
     );
@@ -335,20 +320,17 @@ describe('rosterEntries.addMinor', () => {
 
   test('a member of another team, a removed member, and an unauthenticated caller are refused', async () => {
     const s = await setup();
-    const add = { teamId: s.sharks, minorName: 'Leo Rivera' };
-    expect(
-      await refusalOf(s.as('rivalPlayer').mutation(api.rosterEntries.addMinor, add)),
-    ).toContain('Not allowed');
+    const add = (who: Who) => addSavedMinor(s.as(who), s.sharks, 'Leo Rivera');
+    expect(await refusalOf(add('rivalPlayer'))).toContain('Not allowed');
     const playerEntry = (await snapshot(s)).entries.find(
       (entry) => entry.userId === s.people.player.userId,
     )!;
     await s.as('captain').mutation(api.rosterEntries.remove, { rosterEntryId: playerEntry._id });
-    expect(await refusalOf(s.as('player').mutation(api.rosterEntries.addMinor, add))).toContain(
-      'Not allowed',
-    );
-    expect(await refusalOf(s.t.mutation(api.rosterEntries.addMinor, add))).toContain(
-      'Sign in required',
-    );
+    expect(await refusalOf(add('player'))).toContain('Not allowed');
+    const minorId = await savedMinorId(s.as('player'), 'Leo Rivera');
+    expect(
+      await refusalOf(s.t.mutation(api.rosterEntries.addMinor, { teamId: s.sharks, minorId })),
+    ).toContain('Sign in required');
     expect(
       (await snapshot(s)).entries.filter((entry) => entry.minorName !== undefined),
     ).toHaveLength(0);
@@ -361,13 +343,7 @@ describe('the same minor in a season', () => {
     await seedPlayer(s, 'guardian', s.sharks);
     await seedMinor(s, 'guardian', s.sharks, 'Maya Rivera');
     const before = await snapshot(s);
-    expect(
-      await refusalOf(
-        s
-          .as('guardian')
-          .mutation(api.rosterEntries.addMinor, { teamId: s.sharks, minorName: 'maya  rivera' }),
-      ),
-    ).toEqual({
+    expect(await refusalOf(addSavedMinor(s.as('guardian'), s.sharks, 'maya  rivera'))).toEqual({
       field: 'minorName',
       code: 'minorInSeason',
       minorName: 'Maya Rivera',
@@ -378,22 +354,14 @@ describe('the same minor in a season', () => {
     const token = await inviteToken(s, 'guardian@example.test', s.party, 'rivalCaptain');
     expect(
       await refusalOf(
-        s.as('guardian').mutation(api.teamInvites.accept, {
-          token,
-          joinSelf: false,
-          minorName: 'MAYA RIVERA',
-        }),
+        acceptInvite(s.as('guardian'), token, { joinSelf: false, minorName: 'MAYA RIVERA' }),
       ),
     ).toMatchObject({ code: 'minorInSeason', teamName: 'Sand Sharks' });
     const refused = await snapshot(s);
     expect(refused.entries).toEqual(before.entries);
     expect(refused.invites.map((invite) => invite.status)).toEqual(['pending']);
 
-    await s.as('guardian').mutation(api.teamInvites.accept, {
-      token,
-      joinSelf: false,
-      minorName: 'Leo Rivera',
-    });
+    await acceptInvite(s.as('guardian'), token, { joinSelf: false, minorName: 'Leo Rivera' });
     await acceptAs(s, 'guardian', s.fallCrew, { joinSelf: false, minorName: 'Maya Rivera' });
     const minors = (await snapshot(s)).entries.filter((entry) => entry.minorName !== undefined);
     expect(minors.map((entry) => [entry.teamId, entry.minorName])).toEqual([
@@ -403,7 +371,7 @@ describe('the same minor in a season', () => {
     ]);
   });
 
-  test('renaming a minor to the name of the guardian’s other minor in the season is refused; a change of case is not', async () => {
+  test('renaming a minor to the name of the guardian’s other saved minor is refused; a change of case is not', async () => {
     const s = await setup();
     const maya = await seedMinor(s, 'guardian', s.sharks, 'Maya Rivera');
     const leo = await seedMinor(s, 'guardian', s.party, 'Leo Rivera');
@@ -414,7 +382,7 @@ describe('the same minor in a season', () => {
           minorName: 'Maya Rivera',
         }),
       ),
-    ).toMatchObject({ code: 'minorInSeason', teamName: 'Sand Sharks' });
+    ).toMatchObject({ code: 'minorSaved' });
     await s
       .as('guardian')
       .mutation(api.rosterEntries.renameMinor, { rosterEntryId: maya, minorName: 'maya rivera' });
@@ -426,9 +394,7 @@ describe('the same minor in a season', () => {
 
 async function addAndRemoveMinors(s: Setup, guardian: Who, teamId: Id<'teams'>, count: number) {
   for (let i = 0; i < count; i++) {
-    const { rosterEntryId } = await s
-      .as(guardian)
-      .mutation(api.rosterEntries.addMinor, { teamId, minorName: `Cycle ${i}` });
+    const { rosterEntryId } = await addSavedMinor(s.as(guardian), teamId, `Cycle ${i}`);
     await s.as(guardian).mutation(api.rosterEntries.remove, { rosterEntryId });
   }
 }
@@ -439,13 +405,7 @@ describe('a guardian’s minors in a season', () => {
     await seedPlayer(s, 'guardian', s.sharks);
     await addAndRemoveMinors(s, 'guardian', s.sharks, MAX_MINORS_PER_GUARDIAN_IN_SEASON);
     const before = await snapshot(s);
-    expect(
-      await refusalOf(
-        s
-          .as('guardian')
-          .mutation(api.rosterEntries.addMinor, { teamId: s.sharks, minorName: 'Maya Rivera' }),
-      ),
-    ).toEqual({
+    expect(await refusalOf(addSavedMinor(s.as('guardian'), s.sharks, 'Maya Rivera'))).toEqual({
       field: 'minorName',
       code: 'minorLimit',
       message: `You’ve added ${MAX_MINORS_PER_GUARDIAN_IN_SEASON} minors in this season, removed ones included, which is the most one guardian can add.`,
@@ -453,11 +413,7 @@ describe('a guardian’s minors in a season', () => {
     const token = await inviteToken(s, 'guardian@example.test', s.party, 'rivalCaptain');
     expect(
       await refusalOf(
-        s.as('guardian').mutation(api.teamInvites.accept, {
-          token,
-          joinSelf: false,
-          minorName: 'Maya Rivera',
-        }),
+        acceptInvite(s.as('guardian'), token, { joinSelf: false, minorName: 'Maya Rivera' }),
       ),
     ).toMatchObject({ code: 'minorLimit' });
     const refused = await snapshot(s);
@@ -520,23 +476,17 @@ describe('a guardian’s minors in a season', () => {
     const token = await inviteToken(s, 'guardian@example.test', s.party, 'rivalCaptain');
     expect(
       await refusalOf(
-        s.as('guardian').mutation(api.teamInvites.accept, {
-          token,
-          joinSelf: false,
-          minorName: 'maya rivera',
-        }),
+        acceptInvite(s.as('guardian'), token, { joinSelf: false, minorName: 'maya rivera' }),
       ),
     ).toMatchObject({ code: 'minorInSeason', teamName: 'Sand Sharks' });
-    const { rosterEntryId } = await s
-      .as('guardian')
-      .mutation(api.rosterEntries.addMinor, { teamId: s.sharks, minorName: 'Leo Rivera' });
+    const { rosterEntryId } = await addSavedMinor(s.as('guardian'), s.sharks, 'Leo Rivera');
     expect(
       await refusalOf(
         s
           .as('guardian')
           .mutation(api.rosterEntries.renameMinor, { rosterEntryId, minorName: 'Maya Rivera' }),
       ),
-    ).toMatchObject({ code: 'minorInSeason', teamName: 'Sand Sharks' });
+    ).toMatchObject({ code: 'minorSaved' });
     const rostered = (await snapshot(s)).entries.filter(
       (entry) => entry.minorName !== undefined && entry.status === 'rostered',
     );

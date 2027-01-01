@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import { ConvexOfflineError } from '../core/data/convex';
 import { TEAM_INVITE_TOKEN_KEY } from '../invites/invite-token-store';
+import { chosenPerson } from '../minors/testing/saved-minors';
 import { text } from '../organizations/admin/testing/admin-harness';
 import { CONFIGURED } from '../organizations/admin/testing/payments-harness';
 import { expectPendingSpinner } from '../ui/testing/spinner';
@@ -15,6 +16,7 @@ import {
   JOINED_BOTH,
   JOINED_MINOR,
   JOINED_SELF,
+  LEO_SAVED,
   NOT_CONFIGURED,
   openJoin,
   PRICED,
@@ -130,14 +132,14 @@ describe('joining a team in a season with a player price', () => {
 
     it('someone who joins with a minor pays for themself, and is told where to pay for the minor', async () => {
       o = await openJoin(FEE_SHOWN);
-      await o.choose({ minorName: '' });
+      await o.choose({ minor: null });
       expect(notes()).toEqual([
         'Includes a $3.00 platform fee.',
         'You pay for yourself now and for your minor from the team page.',
       ]);
       TestBed.resetTestingModule();
       o = await openJoin(PRICED);
-      await o.choose({ minorName: 'Leo Ray' });
+      await o.choose({ minor: LEO_SAVED });
       expect(notes()).toEqual(['You pay for yourself now and for Leo Ray from the team page.']);
       expect(label()).toBe('Join and pay $60.00');
       await o.press();
@@ -149,7 +151,7 @@ describe('joining a team in a season with a player price', () => {
 
     it('someone who adds only a minor pays for the minor', async () => {
       o = await openJoin(PRICED);
-      await o.choose({ self: false, minorName: 'Leo Ray' });
+      await o.choose({ self: false, minor: LEO_SAVED });
       expect(notes()).toEqual([]);
       await o.press();
       await o.joins(JOINED_MINOR);
@@ -290,7 +292,7 @@ describe('joining a team in a season with a player price', () => {
 
       it('a person and their minor on two places read it too, and the next press says one is left', async () => {
         o = await openJoin(TWO_COVERED);
-        await o.choose({ minorName: 'Leo Ray' });
+        await o.choose({ minor: LEO_SAVED });
         await refusedFirst();
         expect(text(alert()!.querySelector('[data-slot="alert-title"]'))).toBe(FAILED);
         expect(document.activeElement).toBe(alert());
@@ -326,7 +328,7 @@ describe('joining a team in a season with a player price', () => {
 
     it('one such place is not enough for a person and their minor', async () => {
       o = await openJoin(COVERED);
-      await o.choose({ minorName: 'Leo Ray' });
+      await o.choose({ minor: LEO_SAVED });
       await o.press();
       expect(o.convex.calls).toEqual([]);
       expect(text(o.page.querySelector('#choices-error'))).toBe(ONE_PLACE);
@@ -338,13 +340,13 @@ describe('joining a team in a season with a player price', () => {
       expect(o.page.querySelector('#choices-error')).toBeNull();
       await o.press();
       expect(o.callsOf(ACCEPT).map(({ args }) => args)).toEqual([
-        { token: TOKEN, joinSelf: false, minorName: 'Leo Ray' },
+        { token: TOKEN, joinSelf: false, minorId: LEO_SAVED.minorId },
       ]);
     });
 
     it('two such places are enough for both, unless one is taken as they press', async () => {
       o = await openJoin(TWO_COVERED);
-      await o.choose({ minorName: 'Leo Ray' });
+      await o.choose({ minor: LEO_SAVED });
       await o.press();
       await o.answer(COVERED);
       o.callsOf(ACCEPT)[0].reject(unavailable());
@@ -381,10 +383,10 @@ describe('joining a team while billed additions are paused', () => {
     { playsIn: 'season', invite: FREE, code: 'billed_fee_cap' },
     { playsIn: 'tournament', invite: TOURNAMENT_INVITE, code: 'billed_fee_cap' },
   ])(
-    '$code: a refused $playsIn says who to ask, in a focused alert, and keeps the minor’s name',
+    '$code: a refused $playsIn says who to ask, in a focused alert, and keeps the minor chosen',
     async ({ playsIn, invite, code }) => {
       const o = await openJoin(invite);
-      await o.choose({ minorName: 'Leo Ray' });
+      await o.choose({ minor: LEO_SAVED });
       await o.press();
       o.callsOf(ACCEPT)[0].reject(new ConvexError({ code }));
       await o.flush();
@@ -396,13 +398,13 @@ describe('joining a team while billed additions are paused', () => {
         'Ask the organizer.',
       );
       expect(document.activeElement).toBe(alert());
-      expect(o.page.querySelector<HTMLInputElement>('#minor-name')!.value).toBe('Leo Ray');
+      expect(chosenPerson(o.page)).toBe(LEO_SAVED.minorId);
       expect(sessionStorage.getItem(TEAM_INVITE_TOKEN_KEY)).toBe(TOKEN);
 
       await o.press();
       expect(alert()).toBeNull();
       expect(o.callsOf(ACCEPT).map(({ args }) => args)).toEqual(
-        Array(2).fill({ token: TOKEN, joinSelf: true, minorName: 'Leo Ray' }),
+        Array(2).fill({ token: TOKEN, joinSelf: true, minorId: LEO_SAVED.minorId }),
       );
       await o.joins(JOINED_BOTH);
       expect(text(o.page.querySelector('h1'))).toBe('You’re on Sand Sharks');
