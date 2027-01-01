@@ -58,6 +58,16 @@ export default defineSchema({
     passwordChangedAt: v.optional(v.number()),
   }).index('by_authUserId', ['authUserId']),
 
+  // Written only through `convex/lib/minors.ts`, which keeps one row per name of a guardian. Only the
+  // display name of a minor is stored. Deleting the account deletes its rows.
+  minors: defineTable({
+    guardianUserId: v.id('users'),
+    name: v.string(),
+    /** `minorNameKey` of `name`. */
+    nameKey: v.string(),
+    createdAt: v.number(),
+  }).index('by_guardianUserId_and_nameKey', ['guardianUserId', 'nameKey']),
+
   // A row exists for unknown addresses too, so a throttled sign-in cannot reveal which addresses
   // have accounts.
   signInFailures: defineTable({

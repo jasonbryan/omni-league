@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { deleteUserCampRegistrations } from './campRegistrationWrites';
 import { deleteUserCampWaitlistEntries } from './campWaitlistWrites';
 import { deleteUserMemberships } from './memberships';
+import { deleteUserMinors } from './minors';
 import { unlinkUserCoaches } from './programCoaches';
 import { MAX_SUBSCRIPTIONS_PER_USER } from './pushSubscription';
 import { TEST_SEND_LIMIT } from './pushTestSend';
@@ -55,6 +56,7 @@ export async function deleteUserRecord(
   await deleteUserCampWaitlistEntries(ctx, user._id);
   await deleteUserTrainingRegistrations(ctx, user._id);
   await deleteUserTrainingWaitlistEntries(ctx, user._id);
+  await deleteUserMinors(ctx, user._id);
   await ctx.db.delete('users', user._id);
 }
 

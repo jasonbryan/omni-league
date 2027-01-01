@@ -263,6 +263,13 @@ const FORMS: Record<string, Parts> = {
     legends: 1,
     horizontal: 1,
   },
+  'src/app/account/minor-form.ts': {
+    inputs: 1,
+    fields: 1,
+    labels: 1,
+    descriptions: 1,
+    errors: 1,
+  },
   'src/app/teams/add-minor-panel.ts': {
     inputs: 1,
     fields: 1,

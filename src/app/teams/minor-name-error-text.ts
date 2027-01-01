@@ -8,12 +8,12 @@ import type { MinorNameError } from './minor-name-form';
   template: `
     @let shown = error();
     @if (shown.kind === 'inSeason') {
-      <span
+      <span class="min-w-0 wrap-anywhere"
         ><strong class="font-semibold">{{ shown.minorName }}</strong> is already on
         {{ shown.teamName }} in this {{ shown.inTournament ? 'tournament' : 'season' }}.</span
       >
     } @else {
-      <span>{{ shown.text }}</span>
+      <span class="min-w-0 wrap-anywhere">{{ shown.text }}</span>
     }
   `,
 })

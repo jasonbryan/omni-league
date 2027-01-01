@@ -14,10 +14,10 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Captain:** the player who registers a team, invites people to it, and reports its scores.
 - **Coach:** the name of a person who leads a camp or a training program, shown on its public page. A program can have several. The name alone gives no access. An owner or admin gives access by email address, at once to someone on the staff and with a staff invite to anyone else. A coach whose name is linked to a staff account also sees that camp or training program in the signed-in app and changes nothing: its schedule, and who is registered and waiting.
 - **Free agent:** a person who registers for a season without a team, and pays its player price as they do. They are **waiting** until an organizer places them on a team, then **placed**; the organization refunds one it never places.
-- **Guardian:** an adult account holder who adds and manages a minor.
+- **Guardian:** an adult account holder who saves minors on their account, and adds and manages them in programs.
 - **Manager:** a staff role that runs only the whole leagues, tournaments, camps, and training programs assigned to it, never a single season. A manager may also coach one of them, and keeps a manager's rights in it. [ADR 0011](decisions/0011-transactional-email.md) and [ADR 0012](decisions/0012-stripe-connect.md) call it a league organizer.
 - **Membership:** a user's stored role in one organization: `owner`, `admin`, or `assigned` with the leagues and programs a manager runs. The list is empty for someone who only coaches, and their membership ends with the last program they coach.
-- **Minor:** a person below adult age. They hold no account, and only a display name is stored.
+- **Minor:** a person below adult age. They hold no account, and only a display name is stored. A **saved minor** is one a guardian keeps on their own account, by a name no other of their saved minors has.
 - **Organizer:** whoever may run a program: an owner, an admin, or a manager of it. A manager of a league is an organizer of all its seasons.
 - **Owner:** the staff role that manages everything in one organization. Only an owner connects its Stripe account, pays its platform bills, and chooses its owners and admins.
 - **Permission table:** `convex/lib/permissions.ts`, the one place that says what each staff role may do.

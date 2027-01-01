@@ -12,10 +12,11 @@ import { initialsOf } from '../shell/initials';
 import { OUTLINE_BUTTON } from '../ui/button/button-classes';
 import { HlmCard } from '../ui/card';
 import { HlmSkeleton } from '../ui/skeleton';
+import { SavedMinors } from './saved-minors';
 
 @Component({
   selector: 'app-account-settings-page',
-  imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, OfflineLine, Shell],
+  imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, OfflineLine, SavedMinors, Shell],
   providers: [provideIcons({ lucideLogOut })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -85,6 +86,7 @@ import { HlmSkeleton } from '../ui/skeleton';
             </button>
           </div>
         </section>
+        <app-saved-minors class="mt-6 max-w-xl" />
       </div>
     </app-shell>
   `,

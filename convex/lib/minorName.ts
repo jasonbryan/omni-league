@@ -4,6 +4,9 @@ export const MAX_MINOR_NAME_LENGTH = 60;
 
 export const MAX_MINORS_PER_GUARDIAN_IN_SEASON = 20;
 
+/** On one account. */
+export const MAX_SAVED_MINORS = 20;
+
 /** Where a minor plays: the limit and the one-place rule hold within one season or one tournament. */
 export type MinorScope = 'season' | 'tournament';
 
@@ -33,6 +36,13 @@ export interface MinorLimitRefusal {
   message: string;
 }
 
+/** `minorGone` covers another guardian's minor too, so its id reads like an unknown one. */
+export interface SavedMinorRefusal {
+  field: 'minorName';
+  code: 'minorSaved' | 'savedMinorLimit' | 'minorGone';
+  message: string;
+}
+
 export interface NothingChosenRefusal {
   code: 'nothingChosen';
   message: string;
@@ -49,6 +59,9 @@ export const MINOR_MESSAGES = {
     `${minorName} is already on ${teamName} in this tournament.`,
   minorLimit: `You’ve added ${MAX_MINORS_PER_GUARDIAN_IN_SEASON} minors in this season, removed ones included, which is the most one guardian can add.`,
   minorLimitInTournament: `You’ve added ${MAX_MINORS_PER_GUARDIAN_IN_SEASON} minors in this tournament, removed ones included, which is the most one guardian can add.`,
+  minorSaved: (name: string) => `You’ve already saved ${name}.`,
+  savedMinorLimit: `You’ve saved ${MAX_SAVED_MINORS} minors, which is the most one account can have. Remove one to add another.`,
+  minorGone: 'This minor is no longer on your account.',
   nothingChosen: 'Choose at least one: join yourself, add a minor, or both.',
 } as const;
 

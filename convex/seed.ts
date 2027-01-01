@@ -30,6 +30,7 @@ import {
 } from './lib/leagueGameWrites';
 import { outcomeOfScore } from './lib/leagueResults';
 import { insertMembership } from './lib/memberships';
+import { savedMinorsOf, saveMinor } from './lib/minors';
 import { verifyPassword } from './lib/password';
 import type { Gender, StandardLevel } from './lib/divisions';
 import { newestTeamPayment, PAYMENT_CURRENCY } from './lib/payments';
@@ -2290,6 +2291,14 @@ const DEMO_CAMP_WAITLIST = {
   waiting: { kind: 'minor', minorName: 'Maya R.' },
 } as const;
 
+/** Every minor of guardian@ that the demo data places on a team, in a camp, in training, or on a waitlist. */
+const DEMO_SAVED_MINORS = [
+  DEMO_MINOR.minorName,
+  DEMO_PLAYER_PRICED_TEAM.minorName,
+  DEMO_CAMP_WAITLIST.holding.minorName,
+  DEMO_CAMP_WAITLIST.waiting.minorName,
+] as const;
+
 const demoCampRegistrationValidator = v.union(
   v.literal('player'),
   v.literal('guardian'),
@@ -3202,6 +3211,22 @@ export const insertDemoTeamPlayer = internalMutation({
     });
     await acceptTeamInvite(ctx, inviteId, user._id);
     return true;
+  },
+});
+
+/** Inserted once: any saved minor of the account means they were. */
+export const insertDemoSavedMinors = internalMutation({
+  args: { authUserId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { authUserId }) => {
+    assertPreviewDeployment();
+    const user = await ctx.db
+      .query('users')
+      .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
+      .unique();
+    if (!user || (await savedMinorsOf(ctx, user._id)).length > 0) return null;
+    for (const name of DEMO_SAVED_MINORS) await saveMinor(ctx, user._id, name);
+    return null;
   },
 });
 
@@ -4155,6 +4180,9 @@ export const demo = internalAction({
         freeAgents = await ctx.runMutation(internal.seed.insertDemoFreeAgents, { people });
         const guardian = people.find((account) => account.email === DEMO_MINOR.guardianEmail);
         if (guardian) {
+          await ctx.runMutation(internal.seed.insertDemoSavedMinors, {
+            authUserId: guardian.authUserId,
+          });
           await ctx.runMutation(internal.seed.insertDemoMinor, {
             authUserId: guardian.authUserId,
           });
