@@ -204,6 +204,12 @@ const SEASON_TO_REGISTER = {
   payments: null,
 };
 
+const SAVED_MINORS = {
+  'minors:listMine': [
+    { minorId: 'minor_leo', name: 'Leo Rivera' },
+    { minorId: 'minor_maya', name: 'Maya Rivera' },
+  ],
+};
 const REGISTER_PATH = `/app/register/${GULF}/sunday-reverse-coed-4s/summer-2027`;
 
 export const ACCOUNT_SCREENS: NamedScreen[] = [
@@ -565,8 +571,8 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     url: `/app/organizations/${GULF}/camps/junior-beach-volleyball-camp/register?session=week1`,
     today: TODAY,
     signedIn: true,
-    answers: { ...HOME, 'campRegistrations:getForRegistration': CAMP_TO_REGISTER },
-    stops: { phone: 4, desktop: 4 },
+    answers: { ...HOME, ...SAVED_MINORS, 'campRegistrations:getForRegistration': CAMP_TO_REGISTER },
+    stops: { phone: 3, desktop: 3 },
   },
   {
     name: 'the register for a camp page of a session with a price',
@@ -575,6 +581,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     signedIn: true,
     answers: {
       ...HOME,
+      ...SAVED_MINORS,
       'campRegistrations:getForRegistration': {
         ...CAMP_TO_REGISTER,
         payment: { priceCents: 15_000, amountCents: 15_750, platformFeeCents: 750 },
@@ -582,15 +589,19 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
       },
       'payments:configured': { configured: true, simulated: true },
     },
-    stops: { phone: 4, desktop: 4 },
+    stops: { phone: 3, desktop: 3 },
   },
   {
     name: 'the register for a training series page',
     url: `/app/organizations/${GULF}/training/tuesday-serving-clinic/register`,
     today: TODAY,
     signedIn: true,
-    answers: { ...HOME, 'trainingRegistrations:getForRegistration': SERIES_TO_REGISTER },
-    stops: { phone: 4, desktop: 4 },
+    answers: {
+      ...HOME,
+      ...SAVED_MINORS,
+      'trainingRegistrations:getForRegistration': SERIES_TO_REGISTER,
+    },
+    stops: { phone: 3, desktop: 3 },
   },
   {
     name: 'the register for a training series page of a person who has paid for a class',
@@ -601,6 +612,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
       ...HOME,
       'trainingRegistrations:getForRegistration': {
         ...SERIES_TO_REGISTER,
+        minimumAge: 18,
         payment: { priceCents: 12_000, amountCents: 12_600, platformFeeCents: 600 },
         payments: 'available',
         credits: [
