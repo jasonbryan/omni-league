@@ -12,12 +12,7 @@ export const ORGANIZATION_ACTIONS = [
 export type OrganizationAction = (typeof ORGANIZATION_ACTIONS)[number];
 
 /** What a role in one league, tournament, camp, or training program can allow. */
-export const PROGRAM_ACTIONS = [
-  'view',
-  'viewPaymentState',
-  'viewGuardianContact',
-  'manage',
-] as const;
+export const PROGRAM_ACTIONS = ['view', 'viewPaymentState', 'manage'] as const;
 export type ProgramAction = (typeof PROGRAM_ACTIONS)[number];
 
 /** What `programRole` answers. A manager and a coach have the role in that program alone. */

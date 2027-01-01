@@ -24,7 +24,8 @@ import {
 } from './testing/training-harness';
 
 const JOINED = Date.UTC(2026, 10, 1, 18);
-const GUARDIAN = { name: 'Demo Guardian' };
+const GUARDIAN = { name: 'Demo Guardian', email: 'guardian@example.test' };
+const GUARDIAN_LINE = 'Guardian: Demo Guardian, guardian@example.test';
 const MAYA = { name: 'Maya R.', guardian: GUARDIAN, registeredAt: JOINED };
 const PAT = { name: 'Pat Player', guardian: GUARDIAN, requestedAt: JOINED };
 const COACHES = [{ programCoachId: 'pc_sam', name: 'Sam Ortiz' }];
@@ -106,8 +107,8 @@ describe('the management pages as a coach sees them', () => {
     ]);
     expect(headersOf('Registrants of')).toEqual(['Name', 'Registered']);
     expect(headersOf('Waitlist of')).not.toContain('Promote');
-    expect(text(main())).toContain('Maya R. Guardian: Demo Guardian');
-    expect(text(main())).toContain('Pat Player');
+    expect(text(main())).toContain(`Maya R. ${GUARDIAN_LINE}`);
+    expect(text(main())).toContain(`Pat Player ${GUARDIAN_LINE}`);
     expect(text(main().querySelector('#coaches-list'))).toBe('Sam Ortiz');
     expect(text(main())).not.toMatch(CONTROLS);
     expect(text(main())).not.toMatch(/Payment|Free|\$|No place is free/);
@@ -122,8 +123,8 @@ describe('the management pages as a coach sees them', () => {
     expect(headersOf('Registrants of')).toEqual(['Name', 'Registered for', 'Registered']);
     expect(headersOf('Waitlist of')).not.toContain('Promote');
     expect(main().querySelector('[data-slot="promote-hint"]')).toBeNull();
-    expect(text(main())).toContain('Maya R. Guardian: Demo Guardian');
-    expect(text(main())).toContain('Pat Player');
+    expect(text(main())).toContain(`Maya R. ${GUARDIAN_LINE}`);
+    expect(text(main())).toContain(`Pat Player ${GUARDIAN_LINE}`);
     // The class that is off keeps its badge.
     const withoutBadge = text(main())!.replace('Cancelled', '');
     expect(withoutBadge).not.toMatch(CONTROLS);

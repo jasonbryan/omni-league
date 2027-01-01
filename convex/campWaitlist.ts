@@ -104,9 +104,9 @@ export const listForSession = query({
     }),
   ),
   handler: async (ctx, { sessionId }) => {
-    const { may } = await requireCampSessionReader(ctx, sessionId);
+    await requireCampSessionReader(ctx, sessionId);
     const waiting = await waitingEntriesOf(ctx, sessionId);
-    const named = await namedParticipants(ctx, waiting, may);
+    const named = await namedParticipants(ctx, waiting);
     return waiting.map((entry, index) => ({
       campWaitlistEntryId: entry._id,
       requestedAt: entry.requestedAt,

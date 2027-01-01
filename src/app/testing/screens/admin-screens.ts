@@ -271,13 +271,8 @@ const [MAYA_DUE, PAT_MARKED] = [
   { ...REGISTRANTS[0], payment: { state: 'due' } },
   { ...REGISTRANTS[1], payment: { state: 'paid', paidOffline: true } },
 ];
-/** A coach reads names alone: no address, no payment, and of the coaches no access. */
-const REGISTRANTS_FOR_A_COACH = REGISTRANTS.map((row) => ({
-  ...row,
-  guardian: { name: 'Rosa Reyes' },
-}));
 const LEE_WAITING = {
-  ...{ name: 'Lee Park', guardian: { name: 'Jin Park' } },
+  ...{ name: 'Lee Park', guardian: { name: 'Jin Park', email: 'jin@example.test' } },
   requestedAt: NOW - DAY,
 };
 const COACH = {
@@ -821,7 +816,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         registeredCount: 2,
         waitlistCount: 1,
       })),
-      'campRegistrations:listForSession': REGISTRANTS_FOR_A_COACH,
+      'campRegistrations:listForSession': REGISTRANTS,
       'campWaitlist:listForSession': [{ campWaitlistEntryId: 'cw_lee', ...LEE_WAITING }],
     },
   ),
@@ -837,7 +832,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         waitlistCount: 1,
       },
       'trainingClasses:listForTraining': CLASSES,
-      'trainingRegistrations:listForClass': REGISTRANTS_FOR_A_COACH.map((row) => ({
+      'trainingRegistrations:listForClass': REGISTRANTS.map((row) => ({
         ...row,
         kind: 'series',
       })),

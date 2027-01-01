@@ -17,7 +17,7 @@ const PLACE = 'North Beach Sand Courts';
 const CAMP = 'Junior Beach Volleyball Camp';
 const SLUG = 'junior-beach-volleyball-camp';
 
-test('an admin invites a coach by email, and the coach signs up, accepts, lands on the camp, and sees who is registered and no payment', async ({
+test('an admin invites a coach by email, and the coach signs up, accepts, lands on the camp, and sees who is registered, the guardian’s email, and no payment', async ({
   page,
   browser,
 }, testInfo) => {
@@ -96,8 +96,7 @@ test('an admin invites a coach by email, and the coach signs up, accepts, lands 
   const registrants = main.getByRole('region', { name: /^Registrants of/ });
   await expect(registrants.locator('tbody tr')).toHaveCount(1);
   await expect(registrants).toContainText('Maya R.');
-  await expect(registrants).toContainText(`Guardian: ${guardian.name}`);
-  await expect(main).not.toContainText(guardian.email);
+  await expect(registrants).toContainText(`Guardian: ${guardian.name}, ${guardian.email}`);
   await expect(main).not.toContainText('$');
   await expect(main.getByRole('button', { name: /Add|Edit|Publish|Rename|Remove/ })).toHaveCount(0);
   await screenshot(coachPage, testInfo, 'camp-as-coach');

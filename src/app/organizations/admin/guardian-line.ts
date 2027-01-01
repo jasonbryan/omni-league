@@ -1,7 +1,7 @@
 export interface Guardian {
   name: string;
-  /** Absent for a caller who sees the name alone; empty for an account with no address. */
-  email?: string;
+  /** Empty when the guardian's sign-in account is gone. */
+  email: string;
 }
 
 export function guardianLine({ name, email }: Guardian): string {

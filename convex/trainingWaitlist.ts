@@ -142,7 +142,7 @@ export const promote = mutation({
     await requireUser(ctx);
     const entry = await ctx.db.get('trainingWaitlistEntries', trainingWaitlistEntryId);
     if (!entry) throw new Error('Not allowed');
-    const { training, membership, may } = requireNotArchived(
+    const { training, membership } = requireNotArchived(
       await requireTrainingOrganizer(ctx, entry.trainingId),
     );
     if (entry.status !== 'waiting') {
@@ -200,7 +200,7 @@ export const promote = mutation({
       };
     }
     const replaced = await replacedBySeries(ctx, training._id, entry.userId, entry.participant);
-    const [{ name }] = await namedParticipants(ctx, [entry], may);
+    const [{ name }] = await namedParticipants(ctx, [entry]);
     await refuseOpenClassPayments(ctx, replaced, {
       open: TRAINING_WAITLIST_MESSAGES.classPaymentOpen(name),
       unconfirmed: TRAINING_WAITLIST_MESSAGES.classPaymentUnconfirmed(name),
@@ -213,7 +213,6 @@ export const promote = mutation({
   },
 });
 
-/** A guardian's email goes only to the training program's organizers, who contact them. */
 export const listForTraining = query({
   args: { trainingId: v.id('trainings') },
   returns: v.array(
@@ -233,10 +232,10 @@ export const listForTraining = query({
     }),
   ),
   handler: async (ctx, { trainingId }) => {
-    const { may } = await requireTrainingReader(ctx, trainingId);
+    await requireTrainingReader(ctx, trainingId);
     const classes = await classesToAttend(ctx, trainingId, dateAtUtcMinus12(Date.now()));
     const waiting = await waitingQueueOf(ctx, trainingId, classes);
-    const named = await namedParticipants(ctx, waiting, may);
+    const named = await namedParticipants(ctx, waiting);
     const rows = await queueRowsOf(ctx, classes, waiting);
     return waiting.map((entry, index) => {
       const trainingClass = classes.find((row) => row._id === entry.classId);
