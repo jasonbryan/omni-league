@@ -54,6 +54,7 @@ Owner answers, 2026-10-09 (chat), as corrected the same day: "I would like a cor
 - **Minors** are always roster entries, or camp and training registrants, under a guardian, with no account.
 - **Guardian** (owner, chat, 2026-10-10: "As proposed", answering [#139](https://github.com/jasonbryan/omni-league/issues/139#issuecomment-6098208263)): an adult account holder who adds and manages a minor's roster entry, or registers a minor for a camp or training (see Program types), and may also play.
   - A captain invites the guardian's email; on accepting, the guardian joins the roster, adds a minor, or both.
+  - A guardian saves their minors on their account, in Account settings, up to 20 (owner, chat, 2027-01-01: "[I] want minors as something users can add to their account and not used as free form text.").
   - Only the minor's display name is stored.
   - Opponents see a minor's first name and last initial.
 

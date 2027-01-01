@@ -1119,6 +1119,45 @@ describe('seed:demo accounts: the demo teams', () => {
 
 describe('seed:demo accounts: the demo guardian', () => {
   test(
+    'guardian@ has saved every minor the demo data places, and nobody else has saved one, once',
+    async () => {
+      const t = setup();
+      await run(t);
+      await run(t);
+      const { placed, saved } = await t.run(async (ctx) => {
+        const rosterMinors = (await ctx.db.query('rosterEntries').collect()).flatMap(
+          ({ userId, minorName }) => (minorName === undefined ? [] : [{ userId, minorName }]),
+        );
+        const participants = [
+          ...(await ctx.db.query('campRegistrations').collect()),
+          ...(await ctx.db.query('campWaitlistEntries').collect()),
+          ...(await ctx.db.query('trainingRegistrations').collect()),
+          ...(await ctx.db.query('trainingWaitlistEntries').collect()),
+        ].flatMap(({ userId, participant }) =>
+          participant.kind === 'minor' ? [{ userId, minorName: participant.minorName }] : [],
+        );
+        return {
+          placed: [...rosterMinors, ...participants],
+          saved: await ctx.db.query('minors').collect(),
+        };
+      });
+      const names = saved.map(({ name }) => name).sort();
+      expect(names).toEqual(['Ava Lane', 'Leo R.', 'Maya R.', 'Sam R.']);
+      expect([...new Set(placed.map(({ minorName }) => minorName))].sort()).toEqual(names);
+      const guardianIds = [...placed.map(({ userId }) => userId)].concat(
+        saved.map(({ guardianUserId }) => guardianUserId),
+      );
+      expect(new Set(guardianIds).size).toBe(1);
+
+      const guardian = await as(t, EMAILS.guardian);
+      expect((await guardian.query(api.minors.listMine, {})).map(({ name }) => name)).toEqual(
+        names,
+      );
+    },
+    TIMEOUT,
+  );
+
+  test(
     'puts guardian@’s minor on Block Party once, with counters that match a recount, shortened for other teams',
     async () => {
       const t = setup();

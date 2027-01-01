@@ -91,6 +91,9 @@ const EVERY_SIZE = [
   { screen: 'the team page of a captain', button: /^Invite players$/ },
   { screen: 'the team page of a captain', button: /^Add a minor$/ },
   { screen: 'the team page of a captain', button: /^Rename/ },
+  { screen: 'the account settings page', button: /^Add a minor$/ },
+  { screen: 'the account settings page', button: /^Edit Maya Rivera/ },
+  { screen: 'the account settings page', button: /^Remove Maya Rivera/ },
 ];
 
 interface Overlay {

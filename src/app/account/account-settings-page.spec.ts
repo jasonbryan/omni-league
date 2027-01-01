@@ -67,6 +67,8 @@ describe('AccountSettingsPage', () => {
   const emitMe = (me: { name: string; email?: string }) => {
     for (const sub of meSubscriptions()) sub.emit(me);
   };
+  const details = (page: HTMLElement) =>
+    page.querySelector<HTMLElement>('section[aria-labelledby="account-details-heading"]')!;
   const signOutButton = (page: HTMLElement) =>
     [...page.querySelectorAll('button')].find((b) => b.textContent?.includes('Sign'));
   const accepted = () => {
@@ -85,9 +87,10 @@ describe('AccountSettingsPage', () => {
     expect(page.querySelector('h1')?.textContent?.trim()).toBe('Account settings');
 
     accepted();
-    // The page's own query, the account row and the slim bar's initials, and the home sidebar's organizations and teams.
+    // The page's own queries, the account row and the slim bar's initials, and the home sidebar's organizations and teams.
     expect(convex.activeSubscriptions.map((s) => [s.name, s.args])).toEqual([
       ['users:me', {}],
+      ['minors:listMine', {}],
       ['users:me', {}],
       ['users:me', {}],
       ['organizations:listMine', {}],
@@ -107,7 +110,7 @@ describe('AccountSettingsPage', () => {
     expect(text).toContain('Maya Okafor');
     expect(text).toContain('maya@example.test');
     expect(page.querySelector('span[aria-hidden="true"]')?.textContent?.trim()).toBe('MO');
-    expect(page.querySelector('main [role="status"]')).toBeNull();
+    expect(details(page).querySelector('[role="status"]')).toBeNull();
     expect(signOutButton(page)?.textContent?.trim()).toBe('Sign out');
   });
 
@@ -126,7 +129,7 @@ describe('AccountSettingsPage', () => {
     accepted();
     await harness.fixture.whenStable();
 
-    const status = page.querySelector('main [role="status"]');
+    const status = details(page).querySelector('[role="status"]');
     expect(status?.textContent?.trim()).toBe('Loading your account details.');
     expect(status?.classList.contains('sr-only')).toBe(true);
     expect(signOutButton(page)?.textContent?.trim()).toBe('Sign out');
@@ -137,7 +140,7 @@ describe('AccountSettingsPage', () => {
     accepted();
     await harness.fixture.whenStable();
 
-    expectSkeletonBoxes(page.querySelector('main')!, { 'rounded-full': 1, 'rounded-md': 2 });
+    expectSkeletonBoxes(details(page), { 'rounded-full': 1, 'rounded-md': 2 });
   });
 
   it('draws the skeleton avatar rounded-full and its text bars rounded-md', async () => {
@@ -145,7 +148,7 @@ describe('AccountSettingsPage', () => {
     accepted();
     await harness.fixture.whenStable();
 
-    const pieces = page.querySelectorAll('main [aria-hidden="true"] [class*="animate-pulse"]');
+    const pieces = details(page).querySelectorAll('[aria-hidden="true"] [class*="animate-pulse"]');
     expect(allRadiusClasses(pieces)).toEqual([['rounded-full'], ['rounded-md'], ['rounded-md']]);
   });
 
@@ -154,7 +157,7 @@ describe('AccountSettingsPage', () => {
     TestBed.tick();
     await harness.fixture.whenStable();
 
-    expect(page.querySelector('main [role="status"]')).not.toBeNull();
+    expect(details(page).querySelector('[role="status"]')).not.toBeNull();
     expect(convex.subscriptions).toEqual([]);
   });
 
@@ -185,7 +188,7 @@ describe('AccountSettingsPage', () => {
     expect(page.querySelector('[role="alert"]')?.textContent).toContain(
       'Your account details could not be loaded.',
     );
-    expect(page.querySelector('main [role="status"]')).toBeNull();
+    expect(details(page).querySelector('[role="status"]')).toBeNull();
     expect(signOutButton(page)?.textContent?.trim()).toBe('Sign out');
   });
 
@@ -282,8 +285,6 @@ describe('AccountSettingsPage', () => {
       window.dispatchEvent(new Event(online ? 'online' : 'offline'));
       TestBed.tick();
     }
-    const section = (page: HTMLElement) =>
-      page.querySelector('section[aria-labelledby="account-details-heading"]')!;
     const squash = (element: Element) => element.textContent?.replace(/\s+/g, ' ').trim();
 
     afterEach(() => vi.restoreAllMocks());
@@ -300,13 +301,13 @@ describe('AccountSettingsPage', () => {
         await harness.fixture.whenStable();
 
         expect(page.querySelector('h1')?.textContent?.trim()).toBe('Account settings');
-        expect(section(page).querySelector('h2')?.textContent?.trim()).toBe('Your details');
-        const line = section(page).querySelector('p');
+        expect(details(page).querySelector('h2')?.textContent?.trim()).toBe('Your details');
+        const line = details(page).querySelector('p');
         expect(line && squash(line)).toBe(LINE);
         expect(line?.matches('app-offline-line > p[data-slot="offline-line"]')).toBe(true);
         expect(line?.className).toContain('text-muted-foreground');
         expect(line?.querySelector('ng-icon[name="lucideWifiOff"]')).not.toBeNull();
-        expect(page.querySelector('main [data-slot="skeleton"], main [role="status"]')).toBeNull();
+        expect(details(page).querySelector('[data-slot="skeleton"], [role="status"]')).toBeNull();
         expect(page.textContent).not.toContain('Loading your account details.');
         expect(page.querySelector('main [role="alert"]')).toBeNull();
       },
@@ -328,7 +329,7 @@ describe('AccountSettingsPage', () => {
     it('shows the skeleton while online, before online turns false', async () => {
       const page = await open();
       accepted();
-      expect(page.querySelector('main [role="status"]')?.textContent).toContain(
+      expect(details(page).querySelector('[role="status"]')?.textContent).toContain(
         'Loading your account details.',
       );
       expect(page.textContent).not.toContain(LINE);

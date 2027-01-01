@@ -285,8 +285,25 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     url: '/app/account',
     today: TODAY,
     signedIn: true,
-    answers: HOME,
-    stops: { phone: 1, desktop: 1 },
+    answers: {
+      ...HOME,
+      'minors:listMine': [
+        {
+          minorId: 'minor_max',
+          name: 'Maximiliano Montgomery-Featherstonehaugh de la Cruz Rivera',
+        },
+        { minorId: 'minor_maya', name: 'Maya Rivera' },
+      ],
+    },
+    stops: { phone: 6, desktop: 6 },
+  },
+  {
+    name: 'the account settings page with no minors saved',
+    url: '/app/account',
+    today: TODAY,
+    signedIn: true,
+    answers: { ...HOME, 'minors:listMine': [] },
+    stops: { phone: 2, desktop: 2 },
   },
   {
     name: 'the notifications page',
