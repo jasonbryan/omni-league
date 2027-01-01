@@ -8,13 +8,13 @@ import type { Id } from './_generated/dataModel';
 import { INVITE_LIFETIME_MS } from './lib/inviteInput';
 import { hashInviteToken } from './lib/inviteToken';
 import {
-  addMinorEntry,
   addRosterEntry,
   insertFreeAgent,
   insertTeamInvite,
   insertTeamWithCaptain,
 } from './lib/rosterWrites';
 import { insertSeason, insertTenant, type NewSeason, defaultDivision } from './lib/tenantWrites';
+import { acceptInvite, addMinorNamed, addSavedMinor } from './savedMinors.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -229,7 +229,7 @@ const accept = (
   who: { authUserId: string },
   token: string,
   choices: { joinSelf?: boolean; minorName?: string } = {},
-) => s.as(who).mutation(api.teamInvites.accept, { token, ...choices });
+) => acceptInvite(s.as(who), token, choices);
 
 async function inviteStatus(s: Setup, email: string) {
   return s.t.run(async (ctx) => {
@@ -291,7 +291,7 @@ describe('the roster writer at the maximum', () => {
         ),
       (team: NonNullable<Awaited<ReturnType<typeof sharks>>>) =>
         s.t.run((ctx) =>
-          addMinorEntry(ctx, team, {
+          addMinorNamed(ctx, team, {
             guardianUserId: s.guardian.userId,
             minorName: 'Lily Park',
             source: 'guardian',
@@ -326,11 +326,7 @@ describe('the roster writer at the maximum', () => {
           freeAgentId: s.freeAgentId,
           teamId: s.sharks,
         }),
-      () =>
-        s.as(s.second).mutation(api.rosterEntries.addMinor, {
-          teamId: s.sharks,
-          minorName: 'Theo Bell',
-        }),
+      () => addSavedMinor(s.as(s.second), s.sharks, 'Theo Bell'),
     ];
     for (const attempt of attempts) {
       expect(refusalOf(await attempt().catch((e: unknown) => e))).toEqual(FULL);

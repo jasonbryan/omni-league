@@ -7,7 +7,6 @@ import { canManageTeamOf, organizesTeam, requireTeamManager } from './access';
 import { hashInviteToken } from './inviteToken';
 import { findUsableTeamInvite, publishedTeamParent, teamParentName } from './inviteLookup';
 import {
-  addMinorEntry,
   addRosterEntry,
   adultEntryInTeamParent,
   insertTeamInvite,
@@ -16,6 +15,7 @@ import {
   rosteredEntriesInTeamParent,
   rosteredEntriesInTournament,
 } from './rosterWrites';
+import { addMinorNamed } from '../savedMinors.setup';
 
 const NOW = OPEN_NOW;
 
@@ -182,13 +182,13 @@ describe('entries in the season or tournament a team plays in', () => {
     const { s, crabs } = await teams();
     const entries = await s.t.run(async (ctx) => {
       const crabsDoc = async () => (await ctx.db.get('teams', crabs))!;
-      await addMinorEntry(ctx, await crabsDoc(), {
+      await addMinorNamed(ctx, await crabsDoc(), {
         guardianUserId: s.captain.userId,
         minorName: 'Kid One',
         source: 'guardian',
         addedByUserId: s.captain.userId,
       });
-      const second = await addMinorEntry(ctx, await crabsDoc(), {
+      const second = await addMinorNamed(ctx, await crabsDoc(), {
         guardianUserId: s.captain.userId,
         minorName: 'Kid Two',
         source: 'guardian',
@@ -203,7 +203,7 @@ describe('entries in the season or tournament a team plays in', () => {
   test('rosteredEntriesInTournament lists a guardian with only a minor, and nobody else’s entries', async () => {
     const { s, crabs } = await teams();
     await s.t.run(async (ctx) =>
-      addMinorEntry(ctx, (await ctx.db.get('teams', crabs))!, {
+      addMinorNamed(ctx, (await ctx.db.get('teams', crabs))!, {
         guardianUserId: s.guardian.userId,
         minorName: 'Maya R.',
         source: 'invite',
@@ -242,7 +242,7 @@ describe('entries in the season or tournament a team plays in', () => {
         }
       });
     await s.t.run(async (ctx) =>
-      addMinorEntry(ctx, (await ctx.db.get('teams', crabs))!, {
+      addMinorNamed(ctx, (await ctx.db.get('teams', crabs))!, {
         guardianUserId: s.guardian.userId,
         minorName: 'Maya R.',
         source: 'guardian',
@@ -252,7 +252,7 @@ describe('entries in the season or tournament a team plays in', () => {
     await addAdultRounds(120);
     await expect(
       s.t.run(async (ctx) =>
-        addMinorEntry(ctx, (await ctx.db.get('teams', crabs))!, {
+        addMinorNamed(ctx, (await ctx.db.get('teams', crabs))!, {
           guardianUserId: s.guardian.userId,
           minorName: 'maya r.',
           source: 'guardian',

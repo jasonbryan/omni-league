@@ -1,5 +1,13 @@
 import { ConvexError } from 'convex/values';
 import { ConvexOfflineError } from '../core/data/convex';
+import {
+  LIST_MINORS,
+  chosenPerson,
+  personOptions,
+  radioOf,
+  savedMinor,
+  type SavedMinor,
+} from '../minors/testing/saved-minors';
 import { openAdmin, text } from '../organizations/admin/testing/admin-harness';
 import { TeamPage } from './team-page';
 import { expectPendingSpinner } from '../ui/testing/spinner';
@@ -9,6 +17,8 @@ import { fieldShape, formShapes, inputShape, shapeOf } from '../ui/testing/form-
 const GET = 'teams:getForMember';
 const ADD_MINOR = 'rosterEntries:addMinor';
 const RENAME_MINOR = 'rosterEntries:renameMinor';
+const NORA = savedMinor('Nora Bell');
+const THEO = savedMinor('Theo Bell');
 const URL = '/app/teams/team_sharks';
 const ROUTES = [{ path: 'app/teams/:teamId', component: TeamPage }];
 
@@ -50,6 +60,7 @@ describe('TeamPage: minors', () => {
   async function open(team: object = SHARKS) {
     o = await openAdmin(ROUTES, URL);
     o.acceptToken();
+    o.convex.answerEvery(LIST_MINORS, [NORA, THEO]);
     await o.flush();
     o.subscription(GET)!.emit(team);
     await o.flush();
@@ -75,6 +86,11 @@ describe('TeamPage: minors', () => {
   async function openAdd(team: object = SHARKS) {
     await open(team);
     addButton()!.click();
+    await o.flush();
+  }
+
+  async function choose(minor: SavedMinor) {
+    radioOf(addPanel()!, minor)!.click();
     await o.flush();
   }
 
@@ -233,14 +249,15 @@ describe('TeamPage: minors', () => {
         o.convex.calls[0].reject(
           new ConvexError({
             field: 'minorName',
-            code: 'minorInSeason',
-            minorName: 'Elena Ruiz',
-            teamName: 'Sand Sharks',
-            message: 'Elena Ruiz is already on Sand Sharks in this season.',
+            code: 'minorSaved',
+            message: 'You’ve already saved Elena Ruiz.',
           }),
         );
         await o.flush();
         expect(formShapes(renamePanel())).toEqual(shapes(true));
+        expect(text(document.querySelector('#rename-name-error'))).toBe(
+          'You’ve already saved Elena Ruiz.',
+        );
       });
     });
 
@@ -276,38 +293,28 @@ describe('TeamPage: minors', () => {
       expect(addButton()!.getAttribute('aria-haspopup')).toBe('dialog');
       addButton()!.click();
       await o.flush();
-      expect(field('minor-name')).not.toBeNull();
+      expect(radioOf(addPanel()!, NORA)).not.toBeNull();
       expect(main().querySelector('form')).toBeNull();
       expect(rows()).toHaveLength(4);
     });
 
-    it('is shown to anyone on the team, with its note and field', async () => {
+    it('is shown to anyone on the team, with its note and the saved minors', async () => {
       await openAdd();
       expect(text(addPanel()!.querySelector('h2'))).toBe('Add a minor');
       expect(text(addPanel()!.querySelector('#add-minor-note'))).toBe(
         'For a child you’re responsible for. Only their name is stored, and you manage their place on the roster. Players on other teams see their first name and last initial.',
       );
-      expect(text(addPanel()!.querySelector('label'))).toBe('Minor’s name');
-    });
-
-    it('submitted empty: the error under the field, with focus, and nothing sent', async () => {
-      await openAdd();
-      submit().click();
-      await o.flush();
-      expect(text(document.querySelector('#minor-name-error'))).toBe('Enter the minor’s name.');
-      expect(field('minor-name').getAttribute('aria-describedby')).toBe(
-        'minor-name-description minor-name-error',
-      );
-      expect(document.activeElement).toBe(field('minor-name'));
-      expect(calls()).toEqual([]);
+      expect(text(addPanel()!.querySelector('legend'))).toBe('Which minor?');
+      expect(personOptions(addPanel()!)).toEqual(['Nora Bell', 'Theo Bell', 'Add a minor']);
+      expect(document.activeElement).toBe(radioOf(addPanel()!, NORA));
     });
 
     it('adds: the panel closes, the page says so, and focus is back on Add a minor', async () => {
       await openAdd();
-      await type('minor-name', 'Nora  Bell');
+      await choose(NORA);
       submit().click();
       await o.flush();
-      expect(calls()).toEqual([[ADD_MINOR, { teamId: 'team_sharks', minorName: 'Nora Bell' }]]);
+      expect(calls()).toEqual([[ADD_MINOR, { teamId: 'team_sharks', minorId: NORA.minorId }]]);
       const pending = button(addPanel()!, 'Adding')!;
       expect(text(pending)).toBe('Adding…');
       expect(pending.getAttribute('aria-disabled')).toBe('true');
@@ -321,7 +328,7 @@ describe('TeamPage: minors', () => {
 
     it('a minor who takes the last place: the button goes, and the notice takes focus', async () => {
       await openAdd({ ...SHARKS, maxRosterSize: 5 });
-      await type('minor-name', 'Nora Bell');
+      await choose(NORA);
       submit().click();
       await o.flush();
       o.subscription(GET)!.emit({ ...SHARKS, maxRosterSize: 5, rosterCount: 5 });
@@ -344,7 +351,7 @@ describe('TeamPage: minors', () => {
 
     it('stays open while the minor is being added', async () => {
       await openAdd();
-      await type('minor-name', 'Nora Bell');
+      await choose(NORA);
       submit().click();
       await o.flush();
       addPanel()!
@@ -352,12 +359,12 @@ describe('TeamPage: minors', () => {
         .querySelector<HTMLButtonElement>('button[aria-label="Close"]')!
         .click();
       await o.flush();
-      expect(field('minor-name').value).toBe('Nora Bell');
+      expect(chosenPerson(addPanel()!)).toBe(NORA.minorId);
     });
 
-    it('the same minor already in the season: the stored name in bold and the team, with focus on the field', async () => {
+    it('a minor already in the season: the name in bold and the team under the choice, with focus on it', async () => {
       await openAdd();
-      await type('minor-name', 'theo  bell');
+      await choose(THEO);
       submit().click();
       await o.flush();
       o.convex.calls[0].reject(
@@ -370,75 +377,23 @@ describe('TeamPage: minors', () => {
         }),
       );
       await o.flush();
-      const error = document.querySelector('#minor-name-error');
+      const error = document.querySelector('#participant-error');
       expect(text(error)).toBe('Theo Bell is already on Sand Sharks in this season.');
       expect(text(error?.querySelector('strong'))).toBe('Theo Bell');
-      expect(document.activeElement).toBe(field('minor-name'));
+      expect(document.activeElement).toBe(radioOf(addPanel()!, THEO));
     });
 
-    it('offline at call time: the offline alert, and the name stays', async () => {
+    it('offline at call time: the offline alert, and the choice stays', async () => {
       await openAdd();
-      await type('minor-name', 'Nora Bell');
+      await choose(NORA);
       submit().click();
       await o.flush();
       o.convex.calls[0].reject(new ConvexOfflineError());
       await o.flush();
       expect(text(addPanel()!.querySelector('[role="alert"]'))).toContain(
-        'The name is still here. Try again when you’re connected.',
+        'Your choice is still here. Try again when you’re connected.',
       );
-      expect(field('minor-name').value).toBe('Nora Bell');
-    });
-
-    describe('the field markup the helm directives draw', () => {
-      const shapes = (invalid: boolean) => [
-        shapeOf('field-group'),
-        fieldShape(invalid),
-        shapeOf('field-label', { for: 'minor-name' }),
-        inputShape(
-          'minor-name',
-          {
-            name: 'form.name',
-            type: 'text',
-            autocomplete: 'off',
-            'aria-describedby': invalid
-              ? 'minor-name-description minor-name-error'
-              : 'minor-name-description',
-          },
-          invalid,
-        ),
-        shapeOf('field-description', { id: 'minor-name-description' }),
-        ...(invalid ? [shapeOf('field-error', { id: 'minor-name-error' })] : []),
-      ];
-
-      it('draws the same elements, class sets, and attributes when valid', async () => {
-        await openAdd();
-        expect(formShapes(addPanel()!)).toEqual(shapes(false));
-      });
-
-      it('marks the field invalid and ties its error to it after an empty submit', async () => {
-        await openAdd();
-        submit().click();
-        await o.flush();
-        expect(formShapes(addPanel()!)).toEqual(shapes(true));
-      });
-
-      it('marks the field invalid when the server refuses the name', async () => {
-        await openAdd();
-        await type('minor-name', 'theo  bell');
-        submit().click();
-        await o.flush();
-        o.convex.calls[0].reject(
-          new ConvexError({
-            field: 'minorName',
-            code: 'minorInSeason',
-            minorName: 'Theo Bell',
-            teamName: 'Sand Sharks',
-            message: 'Theo Bell is already on Sand Sharks in this season.',
-          }),
-        );
-        await o.flush();
-        expect(formShapes(addPanel()!)).toEqual(shapes(true));
-      });
+      expect(chosenPerson(addPanel()!)).toBe(NORA.minorId);
     });
   });
 });

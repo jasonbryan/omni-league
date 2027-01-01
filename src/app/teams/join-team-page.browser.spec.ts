@@ -7,11 +7,13 @@ import {
   expectTouchTargets,
 } from '../core/testing/browser/accessible';
 import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testing/browser/screen';
+import { savedMinor } from '../minors/testing/saved-minors';
 import {
   ACCEPT,
   COVERED,
   FEE_SHOWN,
   FREE,
+  LEO_SAVED,
   openJoin,
   PRICED,
   TEAM_PAYING,
@@ -20,11 +22,17 @@ import {
 
 type Opened = Awaited<ReturnType<typeof openJoin>>;
 
-const LONG_NAME = 'Bartholomewmontgomeryfitzgeraldwashington Okafor';
+const LONG_SAVED = savedMinor('Bartholomewmontgomeryfitzgeraldwashington Okafor');
 
-async function choosingBoth(...args: Parameters<typeof openJoin>): Promise<Opened> {
-  const o = await openJoin(...args);
-  await o.choose({ minorName: LONG_NAME });
+async function choosingBoth(invite: Parameters<typeof openJoin>[0]): Promise<Opened> {
+  const o = await openJoin(invite, { saved: [LONG_SAVED, LEO_SAVED] });
+  await o.choose({ minor: LONG_SAVED });
+  return o;
+}
+
+async function addingMinor(): Promise<Opened> {
+  const o = await openJoin(FREE, { saved: [] });
+  await o.choose({ minor: null });
   return o;
 }
 
@@ -69,6 +77,7 @@ const STATES = [
   { state: 'pay', open: () => openJoin(PRICED), stops: 3 },
   { state: 'pay, simulated', open: () => openJoin(FEE_SHOWN, { simulated: true }), stops: 3 },
   { state: 'pay with a minor', open: () => choosingBoth(FEE_SHOWN), stops: 4 },
+  { state: 'with a new minor', open: addingMinor, stops: 5 },
   { state: 'opening Checkout', open: opening, stops: 3 },
   { state: 'team payment in progress', open: () => openJoin(TEAM_PAYING), stops: 3 },
   { state: 'covered', open: () => openJoin(COVERED), stops: 3 },

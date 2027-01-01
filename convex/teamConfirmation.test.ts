@@ -5,10 +5,10 @@ import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { refreshTeamConfirmation } from './lib/feeAssessmentWrites';
 import { hashInviteToken } from './lib/inviteToken';
+import { findOrSaveMinor } from './lib/minors';
 import { isTournament } from './lib/parent';
 import {
   acceptTeamInvite,
-  addMinorEntry,
   insertFreeAgent,
   insertTeamInvite,
   insertTeamWithCaptain,
@@ -29,6 +29,7 @@ import {
 } from './paymentWorld.setup';
 import { modules } from './test.setup';
 import { emailOf, type Person } from './tournamentWorld.setup';
+import { acceptInvite, addMinorNamed, addSavedMinor } from './savedMinors.setup';
 
 const SEASON_SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'summer-2030' };
 
@@ -68,9 +69,7 @@ async function invite(world: PaymentWorld, who: Person): Promise<string> {
 
 async function accept(world: PaymentWorld, who: Person, minorName?: string) {
   const token = await invite(world, who);
-  await world
-    .as(who)
-    .mutation(api.teamInvites.accept, { token, ...(minorName !== undefined && { minorName }) });
+  await acceptInvite(world.as(who), token, { ...(minorName !== undefined && { minorName }) });
 }
 
 async function pay(world: PaymentWorld): Promise<Doc<'payments'>> {
@@ -175,9 +174,7 @@ describe.each(PARENTS)('prepaid slots of a %s team', (parent) => {
   test('a minor added from the team page takes a slot', async () => {
     const world = await worldIn(parent, { rostered: 3 });
     await pay(world);
-    await world
-      .as(world.captain)
-      .mutation(api.rosterEntries.addMinor, { teamId: world.teamId, minorName: 'Leo Ray' });
+    await addSavedMinor(world.as(world.captain), world.teamId, 'Leo Ray');
     expect((await holders(world)).at(-1)).toBe('Leo Ray');
     expect(await shown(world)).toEqual(['Confirmed']);
   });
@@ -408,9 +405,7 @@ describe('a free agent placed on a season team', () => {
       .as(world.admin)
       .mutation(api.freeAgents.place, { freeAgentId, teamId: world.teamId });
     expect(await shown(world)).toEqual(['Needs 1 more player']);
-    await world
-      .as(world.captain)
-      .mutation(api.rosterEntries.addMinor, { teamId: world.teamId, minorName: 'Leo Ray' });
+    await addSavedMinor(world.as(world.captain), world.teamId, 'Leo Ray');
 
     expect((await holders(world)).slice(2)).toEqual(['Name player', 'Leo Ray']);
     expect(await shown(world)).toEqual(['Confirmed']);
@@ -654,7 +649,7 @@ describe.each(PARENTS)('any order of writes to a %s team', (parent) => {
         });
         await acceptTeamInvite(ctx, inviteId, userId, {
           joinSelf: true,
-          minorName: withMinor ? `Minor ${people}` : null,
+          minor: withMinor ? await findOrSaveMinor(ctx, userId, `Minor ${people}`) : null,
         });
       });
     const send =
@@ -673,7 +668,7 @@ describe.each(PARENTS)('any order of writes to a %s team', (parent) => {
         const entry = await anEntry(ctx);
         if (!entry) return;
         people += 1;
-        await addMinorEntry(ctx, team, {
+        await addMinorNamed(ctx, team, {
           guardianUserId: entry.userId,
           minorName: `Minor ${people}`,
           source: 'guardian',

@@ -16,7 +16,6 @@ import {
   MINOR_MESSAGES,
   minorInMessage,
   minorLimitMessage,
-  minorNameKey,
   type MinorScope,
   type MinorInSeasonRefusal,
   type MinorLimitRefusal,
@@ -750,9 +749,13 @@ async function insertRosterEntry(
   return entryId;
 }
 
-export interface NewMinorEntry {
-  guardianUserId: Id<'users'>;
+export interface RosterMinor {
+  minorId: Id<'minors'>;
   minorName: string;
+}
+
+export interface NewMinorEntry extends RosterMinor {
+  guardianUserId: Id<'users'>;
   source: RosterEntrySource;
   addedByUserId: Id<'users'>;
 }
@@ -760,28 +763,20 @@ export interface NewMinorEntry {
 async function assertMinorNotIn(
   ctx: ReadCtx,
   scope: MinorScope,
-  minors: Doc<'rosterEntries'>[],
-  minorName: string,
-  renamedEntryId: Id<'rosterEntries'> | null,
+  entries: Doc<'rosterEntries'>[],
+  { minorId, minorName }: RosterMinor,
 ): Promise<void> {
-  const key = minorNameKey(minorName);
-  const same = minors.find(
-    (entry) =>
-      entry._id !== renamedEntryId &&
-      entry.status === 'rostered' &&
-      entry.minorName !== undefined &&
-      minorNameKey(entry.minorName) === key,
-  );
-  if (!same?.minorName) return;
+  const same = entries.find((entry) => entry.status === 'rostered' && entry.minorId === minorId);
+  if (!same) return;
   const team = await ctx.db.get('teams', same.teamId);
   const teamName = team?.name ?? '';
   refuse({
     field: 'minorName',
     code: 'minorInSeason',
-    minorName: same.minorName,
+    minorName,
     teamName,
     ...(scope === 'tournament' && { inTournament: true as const }),
-    message: minorInMessage(scope, same.minorName, teamName),
+    message: minorInMessage(scope, minorName, teamName),
   });
 }
 
@@ -798,7 +793,7 @@ export async function addMinorEntry(
   }
   const minors = await minorEntriesIn(ctx, parent, entry.guardianUserId);
   const scope = scopeOf(team);
-  await assertMinorNotIn(ctx, scope, minors, entry.minorName, null);
+  await assertMinorNotIn(ctx, scope, minors, entry);
   if (minors.length >= MAX_MINORS_PER_GUARDIAN_IN_SEASON) {
     refuse({ field: 'minorName', code: 'minorLimit', message: minorLimitMessage(scope) });
   }
@@ -808,6 +803,7 @@ export async function addMinorEntry(
     ...parent,
     teamId: team._id,
     userId: entry.guardianUserId,
+    minorId: entry.minorId,
     minorName: entry.minorName,
     status: 'rostered',
     source: entry.source,
@@ -827,8 +823,6 @@ export async function renameMinorEntry(
   if (!isMinorEntry(entry) || entry.status !== 'rostered') {
     throw new Error('Only a rostered minor can be renamed');
   }
-  const minors = await minorEntriesIn(ctx, entry, entry.userId);
-  await assertMinorNotIn(ctx, scopeOf(entry), minors, minorName, entry._id);
   await ctx.db.patch('rosterEntries', entry._id, { minorName });
 }
 
@@ -1060,7 +1054,7 @@ export async function revokeTeamInvite(
 
 export interface InviteChoices {
   joinSelf: boolean;
-  minorName: string | null;
+  minor: RosterMinor | null;
 }
 
 export interface AcceptedEntries {
@@ -1072,22 +1066,22 @@ export async function acceptTeamInvite(
   ctx: MutationCtx,
   inviteId: Id<'teamInvites'>,
   userId: Id<'users'>,
-  { joinSelf, minorName }: InviteChoices = { joinSelf: true, minorName: null },
+  { joinSelf, minor }: InviteChoices = { joinSelf: true, minor: null },
 ): Promise<AcceptedEntries> {
-  if (!joinSelf && minorName === null) {
+  if (!joinSelf && minor === null) {
     refuse({ code: 'nothingChosen', message: MINOR_MESSAGES.nothingChosen });
   }
   const invite = await ctx.db.get('teamInvites', inviteId);
   if (invite?.status !== 'pending') throw new Error('Only a pending invite can be accepted');
   const team = await ctx.db.get('teams', invite.teamId);
   if (!team) throw new Error('No team has this id');
-  await assertEntriesPayable(ctx, team, joinSelf && minorName !== null ? 2 : 1);
+  await assertEntriesPayable(ctx, team, joinSelf && minor !== null ? 2 : 1);
   const added = { source: 'invite', addedByUserId: invite.invitedByUserId } as const;
   const rosterEntryId = joinSelf ? await addRosterEntry(ctx, team, { ...added, userId }) : null;
   const minorRosterEntryId =
-    minorName === null
+    minor === null
       ? null
-      : await addMinorEntry(ctx, team, { ...added, guardianUserId: userId, minorName });
+      : await addMinorEntry(ctx, team, { ...added, guardianUserId: userId, ...minor });
   await ctx.db.patch('teamInvites', inviteId, { status: 'accepted' });
   await changePendingInviteCount(ctx, team._id, -1);
   return { rosterEntryId, minorRosterEntryId };

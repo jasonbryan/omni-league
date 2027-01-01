@@ -127,8 +127,8 @@ const TRY_AGAIN = 'Check your connection and try again.';
           /></span>
           <p class="mt-4 font-medium">No minors saved yet</p>
           <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
-            Add each minor you’re responsible for, and choose them when you register for a camp or
-            training. Only their name is stored.
+            Add each minor you’re responsible for, and choose them when you join a team or register
+            for a camp or training. Only their name is stored.
           </p>
         </div>
       } @else {

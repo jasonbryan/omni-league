@@ -1,8 +1,8 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { minorNameKey } from './minorName';
 import { playerPaymentsOfTeam } from './payments';
 import { formatUsd } from './price';
+import { rosterPersonId } from './rosterEntry';
 
 type AdjustedPayment = Pick<
   Doc<'payments'>,
@@ -44,10 +44,6 @@ export function adjustmentText(payment: AdjustedPayment): string | null {
   return texts.length === 0 ? null : texts.join(' · ');
 }
 
-function personKey({ userId, minorName }: Doc<'rosterEntries'>): string {
-  return JSON.stringify(minorName === undefined ? [userId] : [userId, minorNameKey(minorName)]);
-}
-
 export async function playerAdjustments(
   ctx: Pick<QueryCtx, 'db'>,
   teamId: Id<'teams'>,
@@ -56,7 +52,7 @@ export async function playerAdjustments(
   const current = new Map<Id<'rosterEntries'>, string[]>();
   const earlier = new Map<Id<'rosterEntries'>, string[]>();
   const rostered = new Set(entries.map(({ _id }) => _id));
-  const entryOfPerson = new Map(entries.map((entry) => [personKey(entry), entry._id]));
+  const entryOfPerson = new Map(entries.map((entry) => [rosterPersonId(entry), entry._id]));
   for (const payment of await playerPaymentsOfTeam(ctx, teamId, 'paid')) {
     const text = adjustmentText(payment);
     const paidFor = payment.rosterEntryId;
@@ -66,7 +62,8 @@ export async function playerAdjustments(
       continue;
     }
     const removed = await ctx.db.get('rosterEntries', paidFor);
-    const now = removed?.status === 'removed' ? entryOfPerson.get(personKey(removed)) : undefined;
+    const now =
+      removed?.status === 'removed' ? entryOfPerson.get(rosterPersonId(removed)) : undefined;
     if (now !== undefined) {
       earlier.set(now, [...(earlier.get(now) ?? []), `Earlier payment: ${text}`]);
     }

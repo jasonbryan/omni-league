@@ -14,6 +14,7 @@ import {
   insertTeamWithCaptain,
 } from './lib/rosterWrites';
 import { insertSeason, insertTenant, type NewSeason, defaultDivision } from './lib/tenantWrites';
+import { acceptInvite, addSavedMinor } from './savedMinors.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -365,9 +366,9 @@ describe('one place per season with a waiting entry', () => {
       await as(s, 'late').mutation(api.teamInvites.accept, { token }).catch(refusalOf),
     ).toEqual(ON_WAITLIST);
     expect(
-      await as(s, 'late')
-        .mutation(api.teamInvites.accept, { token, joinSelf: false, minorName: 'Ava Lane' })
-        .catch(refusalOf),
+      await acceptInvite(as(s, 'late'), token, { joinSelf: false, minorName: 'Ava Lane' }).catch(
+        refusalOf,
+      ),
     ).toEqual(ON_WAITLIST);
     const after = await snapshot(s);
     expect(after).toEqual(before);
@@ -377,21 +378,15 @@ describe('one place per season with a waiting entry', () => {
   test('a waiting captain who holds a minor-only place adds no further minor to that team', async () => {
     const s = await setup();
     const token = await inviteTo(s, s.teamOne, 'late');
-    await as(s, 'late').mutation(api.teamInvites.accept, {
-      token,
-      joinSelf: false,
-      minorName: 'Ava Lane',
-    });
+    await acceptInvite(as(s, 'late'), token, { joinSelf: false, minorName: 'Ava Lane' });
     expect(await register(s, 'late', 'Late Lobsters')).toEqual({
       status: 'waitlisted',
       position: 1,
     });
     const before = await snapshot(s);
-    expect(
-      await as(s, 'late')
-        .mutation(api.rosterEntries.addMinor, { teamId: s.teamOne, minorName: 'Ben Lane' })
-        .catch(refusalOf),
-    ).toEqual(ON_WAITLIST);
+    expect(await addSavedMinor(as(s, 'late'), s.teamOne, 'Ben Lane').catch(refusalOf)).toEqual(
+      ON_WAITLIST,
+    );
     expect(await snapshot(s)).toEqual(before);
     await expectCountersMatchRecount(s);
   });

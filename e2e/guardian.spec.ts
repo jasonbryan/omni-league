@@ -140,6 +140,7 @@ test.describe('a guardian adds a minor', () => {
     await screenshot(page, testInfo, '139-join-choice-error');
 
     await minor.click();
+    await expect(page.getByRole('radio', { name: 'Add a minor' })).toBeChecked();
     await page.getByRole('button', { name: 'Accept invite' }).click();
     await expect(page.locator('#minor-name-error')).toHaveText('Enter the minor’s name.');
     await expect(page.locator('#minor-name')).toBeFocused();
@@ -166,6 +167,18 @@ test.describe('a guardian adds a minor', () => {
     await expect(page.getByTestId('viewer-note')).toHaveText(
       'You’re the guardian of a minor on this team.',
     );
+
+    await addMinorButton(page).click();
+    const panel = page.getByRole('region', { name: 'Add a minor' });
+    const maya = panel.getByRole('radio', { name: 'Maya Rivera' });
+    await maya.click();
+    await panel.getByRole('button', { name: 'Add minor' }).click();
+    await expect(panel.locator('#participant-error')).toHaveText(
+      'Maya Rivera is already on Sand Sharks in this season.',
+    );
+    await expect(maya).toBeFocused();
+    await expectAccessible(page);
+    await screenshot(page, testInfo, '1257-add-saved-minor-error');
   });
 });
 

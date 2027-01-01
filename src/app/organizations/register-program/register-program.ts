@@ -44,6 +44,7 @@ import { NotSavedView } from '../../offline/not-saved-view';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { Shell } from '../../shell';
 import { registeringPausedText } from '../../teams/joining-paused';
+import { minorNameRefusalOf } from '../../teams/minor-name-form';
 import { RegisterSkeleton } from '../../teams/register-card';
 import {
   injectRegisterPayments,
@@ -639,8 +640,9 @@ export class RegisterProgram {
       this.focusAgeBoxAfterRender();
       return;
     }
-    if (data?.['field'] === 'minorName' && typeof data['message'] === 'string') {
-      this.choice.showRefusal(data['message']);
+    const minorRefusal = minorNameRefusalOf(failure);
+    if (minorRefusal !== null) {
+      this.choice.showRefusal(minorRefusal);
       this.focusPickerAfterRender();
       return;
     }

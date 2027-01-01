@@ -15,6 +15,7 @@ import {
   type TournamentWorld,
 } from './tournamentWorld.setup';
 import { addRosterEntry } from './lib/rosterWrites';
+import { acceptInvite, addMinorNamed } from './savedMinors.setup';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -43,7 +44,7 @@ const accept = (
   who: Person,
   token: string,
   choices: { joinSelf?: boolean; minorName?: string } = {},
-) => s.as(who).mutation(api.teamInvites.accept, { token, ...choices });
+) => acceptInvite(s.as(who), token, choices);
 
 const snapshot = (s: TournamentWorld) =>
   s.t.run(async (ctx) => ({
@@ -348,15 +349,10 @@ describe('teamInvites.accept for a tournament team', () => {
   test('refuses a minor already on a team in the tournament under the guardian, in the tournament’s words, and writes nothing', async () => {
     const { s, teamId, rivalsId } = await registered();
     await s.t.run(async (ctx) => {
-      await ctx.db.insert('rosterEntries', {
-        organizationId: (await ctx.db.get('teams', teamId))!.organizationId,
-        tournamentId: s.gulf,
-        teamId: rivalsId,
-        userId: s.guardian.userId,
+      await addMinorNamed(ctx, (await ctx.db.get('teams', rivalsId))!, {
+        guardianUserId: s.guardian.userId,
         minorName: 'maya r.',
-        status: 'rostered',
         source: 'guardian',
-        addedAt: 1,
         addedByUserId: s.guardian.userId,
       });
     });

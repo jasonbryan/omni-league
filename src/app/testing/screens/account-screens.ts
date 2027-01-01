@@ -357,6 +357,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     signedIn: true,
     answers: {
       ...HOME,
+      'minors:listMine': [{ minorId: 'minor_maya', name: 'Maya Rivera' }],
       'teams:getForMember': {
         ...SHARKS,
         season: { ...SHARKS.season, startDate: '2027-06-06', hasPrice: true },

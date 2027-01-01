@@ -9,7 +9,6 @@ import type { ConnectedAccountStatus } from './lib/connectedAccounts';
 import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
 import type { ParentDoc } from './lib/parent';
 import {
-  addMinorEntry,
   addRosterEntry,
   insertFreeAgent,
   insertTeamInvite,
@@ -32,6 +31,7 @@ import {
   type Person,
   type TournamentWorld,
 } from './tournamentWorld.setup';
+import { acceptInvite, addMinorNamed, addSavedMinor } from './savedMinors.setup';
 
 export const NOW = OPEN_NOW;
 export const MINUTE = 60_000;
@@ -221,7 +221,7 @@ export async function paymentWorld({
         const added = { source: 'invite', addedByUserId: who.userId } as const;
         return minorName === undefined
           ? addRosterEntry(ctx, team, { ...added, userId: who.userId })
-          : addMinorEntry(ctx, team, { ...added, guardianUserId: who.userId, minorName });
+          : addMinorNamed(ctx, team, { ...added, guardianUserId: who.userId, minorName });
       }),
     entryOf: (who: Pick<Person, 'userId'>) =>
       t.run(async (ctx) => {
@@ -268,10 +268,10 @@ export const accept = (
   who: Person,
   token: string,
   choices: { joinSelf?: boolean; minorName?: string } = {},
-) => as(who).mutation(api.teamInvites.accept, { token, ...choices });
+) => acceptInvite(as(who), token, choices);
 
 export const addMinor = ({ as, teamId }: PaymentWorld, who: Person, minorName = 'Leo Ray') =>
-  as(who).mutation(api.rosterEntries.addMinor, { teamId, minorName });
+  addSavedMinor(as(who), teamId, minorName);
 
 export const freeAgentOf = ({ t, season }: PaymentWorld, who: Person): Promise<Id<'freeAgents'>> =>
   t.run(

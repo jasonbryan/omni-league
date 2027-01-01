@@ -1117,9 +1117,10 @@ describe('seed:demo accounts: the demo guardian', () => {
       const t = setup();
       await run(t);
       await run(t);
-      const { placed, participants, saved } = await t.run(async (ctx) => {
+      const { placed, saved } = await t.run(async (ctx) => {
         const rosterMinors = (await ctx.db.query('rosterEntries').collect()).flatMap(
-          ({ userId, minorName }) => (minorName === undefined ? [] : [{ userId, minorName }]),
+          ({ userId, minorId, minorName }) =>
+            minorName === undefined ? [] : [{ userId, minorId, minorName }],
         );
         const participants = [
           ...(await ctx.db.query('campRegistrations').collect()),
@@ -1133,15 +1134,14 @@ describe('seed:demo accounts: the demo guardian', () => {
         );
         return {
           placed: [...rosterMinors, ...participants],
-          participants,
           saved: await ctx.db.query('minors').collect(),
         };
       });
       const names = saved.map(({ name }) => name).sort();
       expect(names).toEqual(['Ava Lane', 'Leo R.', 'Maya R.', 'Sam R.']);
       expect([...new Set(placed.map(({ minorName }) => minorName))].sort()).toEqual(names);
-      expect(participants).toHaveLength(6);
-      for (const { minorId, minorName } of participants) {
+      expect(placed).toHaveLength(8);
+      for (const { minorId, minorName } of placed) {
         expect(saved.find(({ _id }) => _id === minorId)?.name).toBe(minorName);
       }
       const guardianIds = [...placed.map(({ userId }) => userId)].concat(

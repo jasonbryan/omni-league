@@ -102,7 +102,7 @@ import type { PersonChoice } from './person-choice';
                 class="mt-0.5 shrink-0 text-base"
                 aria-hidden="true"
               />
-              <span class="min-w-0 wrap-anywhere">{{ error }}</span>
+              <app-minor-name-error-text [error]="error" />
             </div>
           }
         }

@@ -9,7 +9,7 @@ import {
 import { requireNotArchived } from './lib/archived';
 import { forbidden } from './lib/forbidden';
 import { resultViewOf } from './lib/leagueGameResults';
-import { minorNameKey } from './lib/minorName';
+import { rosterPersonId } from './lib/rosterEntry';
 import { rosterEntryName, seesFullMinorNames } from './lib/rosterNames';
 import type { StatField } from './lib/sports';
 import {
@@ -165,9 +165,6 @@ function refuse(refusal: {
   throw new ConvexError({ ...refusal });
 }
 
-const personOf = ({ userId, minorName }: Entry): string =>
-  minorName === undefined ? userId : `${userId} ${minorNameKey(minorName)}`;
-
 async function entriesOfLines(
   ctx: ReadCtx,
   teamId: Id<'teams'>,
@@ -187,7 +184,7 @@ async function peopleWith(ctx: ReadCtx, lines: readonly Doc<'statLines'>[]): Pro
   const people = new Set<string>();
   for (const { rosterEntryId } of lines) {
     const entry = await ctx.db.get('rosterEntries', rosterEntryId);
-    if (entry) people.add(personOf(entry));
+    if (entry) people.add(rosterPersonId(entry));
   }
   return people;
 }
@@ -239,7 +236,7 @@ export const save = mutation({
       };
       if (entry.status !== 'rostered') await refuseEntry('entryNotRostered');
       if (!active.has(rosterEntryId)) await refuseEntry('entryNotActive');
-      const person = personOf(entry);
+      const person = rosterPersonId(entry);
       if (people.has(person)) await refuseEntry('alreadyHasLine');
       people.add(person);
       const invalid = checkStatValues(fields, lines[index].values);

@@ -2,12 +2,23 @@ import { ConvexError } from 'convex/values';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { text } from '../organizations/admin/testing/admin-harness';
+import {
+  LIST_MINORS,
+  NEW_MINOR_RADIO,
+  SAVE_MINOR,
+  chosenPerson,
+  personOptions,
+  radioOf,
+  savedMinor,
+  typeMinorName,
+} from '../minors/testing/saved-minors';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import { expectPendingSpinner } from '../ui/testing/spinner';
 import {
   answerOf,
   DUE,
   MANAGED_TEAM,
+  MAYA_SAVED,
   minors,
   NEW_ENTRY,
   openLoadingPlayerPrice,
@@ -37,7 +48,8 @@ describe('adding a minor in a season with a player price', () => {
   const pageStatus = () => o.page.querySelector<HTMLElement>('app-admin-alert [role="status"]');
   const addButton = () =>
     [...o.page.querySelectorAll('button')].find((button) => text(button) === 'Add a minor');
-  const nameField = () => panel().querySelector<HTMLInputElement>('#minor-name')!;
+  const chosen = () => chosenPerson(panel());
+  const choiceError = () => panel().querySelector('#participant-error');
   const submitButton = () => panel().querySelector<HTMLButtonElement>('button[type="submit"]');
   const label = () => text(submitButton());
   const progress = () => text(panel().querySelector('form > p[role="status"]'));
@@ -58,13 +70,12 @@ describe('adding a minor in a season with a player price', () => {
     o = await openLoadingPlayerPrice('', team);
     await openMinorPanel(o);
   };
-  const type = async (name: string) => {
-    nameField().value = name;
-    nameField().dispatchEvent(new Event('input'));
+  const choose = async () => {
+    radioOf(panel(), MAYA_SAVED)!.click();
     await o.flush();
   };
-  const press = async (name = 'Maya Ray') => {
-    await type(name);
+  const press = async () => {
+    if (chosen() === null) await choose();
     submitButton()!.focus();
     submitButton()!.click();
     await o.flush();
@@ -84,14 +95,14 @@ describe('adding a minor in a season with a player price', () => {
     expect(label()).toBe('Add and pay $60.00');
     expect(note()).toBeNull();
     await press();
-    expect(calls()).toEqual([[ADD, { teamId: 'team_sharks', minorName: 'Maya Ray' }]]);
+    expect(calls()).toEqual([[ADD, { teamId: 'team_sharks', minorId: MAYA_SAVED.minorId }]]);
     expect(label()).toBe('Adding minor…');
     expect(progress()).toBe('Adding the minor.');
     expect(submitButton()!.getAttribute('aria-disabled')).toBe('true');
 
     await adds();
     expect(calls().slice(1)).toEqual([[START, { kind: 'player', rosterEntryId: NEW_MINOR }]]);
-    expect(nameField().value).toBe('');
+    expect(chosen()).toBe(MAYA_SAVED.minorId);
     expect(label()).toBe('Opening checkout…');
     expect(progress()).toBe('Opening checkout.');
     expectPendingSpinner(submitButton());
@@ -191,7 +202,7 @@ describe('adding a minor in a season with a player price', () => {
     expect(o.opened).toEqual([]);
   });
 
-  it('the same minor sent again is refused under the field, with no Checkout', async () => {
+  it('a minor already on a team is refused under the choice, with no Checkout', async () => {
     await open();
     await press();
     o.convex.calls[0].reject(
@@ -203,9 +214,8 @@ describe('adding a minor in a season with a player price', () => {
       }),
     );
     await o.flush();
-    expect(text(panel().querySelector('#minor-name-error'))).toBe(
-      'Maya Ray is already on Sand Sharks in this season.',
-    );
+    expect(text(choiceError())).toBe('Maya Ray is already on Sand Sharks in this season.');
+    expect(document.activeElement).toBe(radioOf(panel(), MAYA_SAVED));
     expect(label()).toBe('Add and pay $60.00');
     expect(o.convex.calls).toHaveLength(1);
   });
@@ -215,14 +225,14 @@ describe('adding a minor in a season with a player price', () => {
     expect(submitButton()).toBeNull();
     expect(panel().querySelector('[data-slot="skeleton"]')).not.toBeNull();
     expect(progress()).toBe('Loading the player price.');
-    await type('Maya Ray');
+    await choose();
     panel()
       .querySelector('form')!
       .dispatchEvent(new Event('submit', { cancelable: true }));
     await o.flush();
     expect(o.convex.calls).toEqual([]);
     await o.answer(answerOf([PAID]));
-    expect(nameField().value).toBe('Maya Ray');
+    expect(chosen()).toBe(MAYA_SAVED.minorId);
     expect(label()).toBe('Add and pay $60.00');
   });
 
@@ -242,7 +252,7 @@ describe('adding a minor in a season with a player price', () => {
     await o.flush();
     expect(submitButton()!.getAttribute('aria-disabled')).toBe('true');
     await press();
-    expect(text(panel().querySelector('[role="alert"]'))).toContain('The name is still here.');
+    expect(text(panel().querySelector('[role="alert"]'))).toContain('Your choice is still here.');
     expect(o.convex.calls).toEqual([]);
     setBrowserOnline(true);
   });
@@ -297,7 +307,7 @@ describe('adding a minor in a season with a player price', () => {
         'The minor could not be added. Check your connection and try again.',
       );
       expect(document.activeElement).toBe(alert());
-      expect(nameField().value).toBe('Maya Ray');
+      expect(chosen()).toBe(MAYA_SAVED.minorId);
 
       submitButton()!.focus();
       submitButton()!.click();
@@ -318,7 +328,7 @@ describe('adding a minor in a season with a player price', () => {
       expect(text(notice())).toBe(REFUSED);
       expect(document.activeElement).toBe(notice());
       await o.answer(answerOf([PAID]));
-      expect(nameField().value).toBe('Maya Ray');
+      expect(chosen()).toBe(MAYA_SAVED.minorId);
       expect(alert()).toBeNull();
     });
 
@@ -342,7 +352,7 @@ describe('adding a minor in a season with a player price', () => {
       expect(document.activeElement).toBe(notice());
       await o.answer(answerOf([PAID]));
       expect(label()).toBe('Add and pay $60.00');
-      expect(nameField().value).toBe('Maya Ray');
+      expect(chosen()).toBe(MAYA_SAVED.minorId);
     });
   });
 
@@ -366,6 +376,117 @@ describe('adding a minor in a season with a player price', () => {
     expect(addButton()).toBeUndefined();
     expect(panel()).toBeNull();
   });
+
+  describe('the choice of minor', () => {
+    const LEO_SAVED = savedMinor('Leo Ray');
+    const openWith = async (saved: Parameters<typeof openMinorPanel>[1]) => {
+      o = await openPlayerPrice(answerOf([PAID]));
+      await openMinorPanel(o, saved);
+    };
+    const callsTo = (name: string) => o.convex.calls.filter((call) => call.name === name);
+
+    it('offers the saved minors and Add a minor, with nobody chosen, and asks for one', async () => {
+      await openWith([LEO_SAVED, MAYA_SAVED]);
+      expect(text(panel().querySelector('#participant legend'))).toBe('Which minor?');
+      expect(personOptions(panel())).toEqual(['Leo Ray', 'Maya Ray', 'Add a minor']);
+      expect(chosen()).toBeNull();
+      submitButton()!.click();
+      await o.flush();
+      expect(text(choiceError())).toBe('Choose a minor.');
+      expect(document.activeElement).toBe(radioOf(panel(), LEO_SAVED));
+      expect(calls()).toEqual([]);
+    });
+
+    it('chooses Add a minor when nobody is saved, and refuses an empty name under the field', async () => {
+      await openWith([]);
+      expect(chosen()).toBe('new');
+      submitButton()!.click();
+      await o.flush();
+      expect(text(panel().querySelector('#minor-name-error'))).toBe('Enter the minor’s name.');
+      expect(document.activeElement).toBe(panel().querySelector('#minor-name'));
+      expect(calls()).toEqual([]);
+    });
+
+    it('saves a new minor first, then adds and pays for that saved minor', async () => {
+      await openWith([]);
+      typeMinorName(panel(), '  Maya   Ray ');
+      await press();
+      expect(calls()).toEqual([[SAVE_MINOR, { name: 'Maya Ray' }]]);
+      callsTo(SAVE_MINOR)[0].resolve(MAYA_SAVED);
+      await o.flush();
+      expect(calls().slice(1)).toEqual([
+        [ADD, { teamId: 'team_sharks', minorId: MAYA_SAVED.minorId }],
+      ]);
+      callsTo(ADD)[0].resolve({ rosterEntryId: NEW_MINOR, minorName: 'Maya Ray' });
+      await o.flush();
+      expect(calls().slice(2)).toEqual([[START, { kind: 'player', rosterEntryId: NEW_MINOR }]]);
+    });
+
+    it.each([
+      {
+        name: 'the team is full',
+        error: new ConvexError({ code: 'teamFull' }),
+        says: 'The team is full. Ask the captain to remove a player first.',
+      },
+      {
+        name: 'the connection is lost',
+        error: new Error('network'),
+        says: 'The minor could not be added. Check your connection and try again.',
+      },
+    ])('keeps the new minor saved and chosen when $name', async ({ error, says }) => {
+      await openWith([LEO_SAVED]);
+      panel().querySelector<HTMLInputElement>(NEW_MINOR_RADIO)!.click();
+      await o.flush();
+      typeMinorName(panel(), 'Maya Ray');
+      await press();
+      callsTo(SAVE_MINOR)[0].resolve(MAYA_SAVED);
+      await o.flush();
+      callsTo(ADD)[0].reject(error);
+      await o.flush();
+      const alert = panel().querySelector('form [role="alert"]');
+      expect(text(alert)).toBe(says);
+      expect(document.activeElement).toBe(alert);
+      expect(chosen()).toBe(MAYA_SAVED.minorId);
+      await press();
+      expect(callsTo(SAVE_MINOR)).toHaveLength(1);
+      expect(callsTo(ADD)).toHaveLength(2);
+    });
+
+    it('a minor taken off the account meanwhile is refused under the choice', async () => {
+      await openWith([LEO_SAVED, MAYA_SAVED]);
+      await press();
+      const message = 'This minor is no longer on your account.';
+      callsTo(ADD)[0].reject(new ConvexError({ code: 'minorGone', field: 'minorName', message }));
+      await o.flush();
+      expect(text(choiceError())).toBe(message);
+    });
+
+    it('until the saved minors load, the note holds focus and a press sends nothing', async () => {
+      await openWith(null);
+      expect(panel().querySelector('[data-testid="person-skeleton"]')).not.toBeNull();
+      expect(document.activeElement).toBe(panel().querySelector('#add-minor-note'));
+      expect(submitButton()!.getAttribute('aria-disabled')).toBe('true');
+      submitButton()!.click();
+      await o.flush();
+      expect(calls()).toEqual([]);
+      o.convex.answerEvery(LIST_MINORS, [MAYA_SAVED]);
+      await o.flush();
+      expect(submitButton()!.hasAttribute('aria-disabled')).toBe(false);
+    });
+
+    it('when the saved minors fail to load, says so with Try again, and a press goes there', async () => {
+      await openWith(null);
+      o.subscription(LIST_MINORS)!.fail(new Error('Server Error'));
+      await o.flush();
+      const alert = panel().querySelector('#participant [role="alert"]')!;
+      expect(text(alert)).toContain('Your minors could not be loaded.');
+      expect(alert.querySelector('a')!.getAttribute('href')).toBe('/app/teams/team_sharks');
+      submitButton()!.click();
+      await o.flush();
+      expect(document.activeElement).toBe(alert);
+      expect(calls()).toEqual([]);
+    });
+  });
 });
 
 describe('adding a minor while billed additions are paused', () => {
@@ -377,25 +498,24 @@ describe('adding a minor while billed additions are paused', () => {
     { playsIn: 'season', team: PLAYER_TEAM, code: 'billed_fee_cap' },
     { playsIn: 'tournament', team: TOURNAMENT_TEAM, code: 'billed_fee_cap' },
   ])(
-    '$code: a refused $playsIn says who to ask, in a focused alert, and keeps the name',
+    '$code: a refused $playsIn says who to ask, in a focused alert, and keeps the minor chosen',
     async ({ playsIn, team, code }) => {
       const o = await openLoadingPlayerPrice('', { ...team, hasPlayerPrice: undefined });
       await openMinorPanel(o);
       const panel = () => document.querySelector<HTMLElement>('#add-minor-form')!;
       const alert = () => panel().querySelector<HTMLElement>('form [role="alert"]');
-      const nameField = () => panel().querySelector<HTMLInputElement>('#minor-name')!;
       const press = async () => {
         panel().querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
         await o.flush();
       };
-      nameField().value = 'Maya Ray';
-      nameField().dispatchEvent(new Event('input'));
+      radioOf(panel(), MAYA_SAVED)!.click();
+      await o.flush();
       await press();
       o.convex.calls[0].reject(new ConvexError({ code }));
       await o.flush();
       expect(text(alert())).toBe(`Joining this ${playsIn} is paused. Ask the organizer.`);
       expect(document.activeElement).toBe(alert());
-      expect(nameField().value).toBe('Maya Ray');
+      expect(chosenPerson(panel())).toBe(MAYA_SAVED.minorId);
 
       await press();
       expect(alert()).toBeNull();

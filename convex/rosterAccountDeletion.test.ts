@@ -5,7 +5,6 @@ import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { insertDraftGame } from './lib/leagueGameWrites';
 import {
-  addMinorEntry,
   addRosterEntry,
   insertFreeAgent,
   insertPlacedFreeAgent,
@@ -26,6 +25,7 @@ import {
   type Person,
   type TournamentWorld,
 } from './tournamentWorld.setup';
+import { addMinorNamed } from './savedMinors.setup';
 
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
@@ -80,7 +80,7 @@ const join = (s: TournamentWorld, teamId: Id<'teams'>, who: Who) =>
 
 const joinMinor = (s: TournamentWorld, teamId: Id<'teams'>, guardian: Who, minorName: string) =>
   s.t.run(async (ctx) =>
-    addMinorEntry(ctx, (await ctx.db.get('teams', teamId))!, {
+    addMinorNamed(ctx, (await ctx.db.get('teams', teamId))!, {
       guardianUserId: guardian.userId,
       minorName,
       source: 'guardian',

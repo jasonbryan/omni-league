@@ -4,6 +4,12 @@ import type { FunctionReturnType } from 'convex/server';
 import type { api } from '../../core/data/convex';
 import { captureTeamInviteToken } from '../../invites/capture-invite-token';
 import { TEAM_INVITE_TOKEN_KEY } from '../../invites/invite-token-store';
+import {
+  LIST_MINORS,
+  radioOf,
+  savedMinor,
+  type SavedMinor,
+} from '../../minors/testing/saved-minors';
 import { Elsewhere, ME, openAdmin } from '../../organizations/admin/testing/admin-harness';
 import {
   CONFIGURED,
@@ -19,6 +25,7 @@ import { MINOR_ENTRY, NEW_ENTRY, OWN_ENTRY } from './player-price-harness';
 type Invite = Extract<FunctionReturnType<typeof api.teamInvites.getByToken>, { status: 'valid' }>;
 type Joined = FunctionReturnType<typeof api.teamInvites.accept>;
 
+export const LEO_SAVED = savedMinor('Leo Ray');
 export const TOKEN = 'teamtokenABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_abc';
 export const GET_BY_TOKEN = 'teamInvites:getByToken';
 export const ACCEPT = 'teamInvites:accept';
@@ -86,7 +93,11 @@ export const JOINED_BOTH: Joined = {
 
 export async function openJoin(
   invite: Invite,
-  { signedIn = true, ...payments }: { signedIn?: boolean } & Partial<Payments> = {},
+  {
+    signedIn = true,
+    saved = [LEO_SAVED],
+    ...payments
+  }: { signedIn?: boolean; saved?: readonly SavedMinor[] } & Partial<Payments> = {},
 ) {
   sessionStorage.setItem(TEAM_INVITE_TOKEN_KEY, TOKEN);
   onTestFinished(() => sessionStorage.clear());
@@ -113,6 +124,7 @@ export async function openJoin(
   );
   o.convex.answerEvery(CONFIGURED, { ...PAYMENTS, ...payments });
   if (signedIn) o.acceptToken();
+  o.convex.answerEvery(LIST_MINORS, saved);
   o.convex.answerEvery(ME, { name: 'Demo Player' });
   const answer = async (value: Invite | { status: 'invalid' }) => {
     o.subscription(GET_BY_TOKEN)!.emit(value);
@@ -126,14 +138,12 @@ export async function openJoin(
     submitButton()!.click();
     await o.flush();
   };
-  const choose = async ({ self = true, minorName }: { self?: boolean; minorName?: string }) => {
+  const choose = async ({ self = true, minor }: { self?: boolean; minor?: SavedMinor | null }) => {
     if (!self) o.page.querySelector<HTMLElement>('#join-self')!.click();
-    if (minorName !== undefined) {
+    if (minor !== undefined) {
       o.page.querySelector<HTMLElement>('#join-minor')!.click();
       await o.flush();
-      const input = o.page.querySelector<HTMLInputElement>('#minor-name')!;
-      input.value = minorName;
-      input.dispatchEvent(new Event('input'));
+      if (minor !== null) radioOf(o.page, minor)!.click();
     }
     await o.flush();
   };

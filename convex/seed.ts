@@ -30,7 +30,7 @@ import {
 } from './lib/leagueGameWrites';
 import { outcomeOfScore } from './lib/leagueResults';
 import { insertMembership } from './lib/memberships';
-import { participantNamed, savedMinorsOf, saveMinor } from './lib/minors';
+import { findOrSaveMinor, participantNamed, savedMinorsOf, saveMinor } from './lib/minors';
 import { verifyPassword } from './lib/password';
 import type { Gender, StandardLevel } from './lib/divisions';
 import { newestTeamPayment, PAYMENT_CURRENCY } from './lib/payments';
@@ -3060,7 +3060,7 @@ export const insertDemoMinor = internalMutation({
     if (seeded) return false;
     await addMinorEntry(ctx, team, {
       guardianUserId: user._id,
-      minorName: DEMO_MINOR.minorName,
+      ...(await findOrSaveMinor(ctx, user._id, DEMO_MINOR.minorName)),
       source: 'invite',
       addedByUserId: team.captainUserId,
     });
@@ -3446,7 +3446,7 @@ export const insertDemoPlayerPricedTeam = internalMutation({
       await addMinorEntry(ctx, team, {
         ...added,
         guardianUserId: guardian._id,
-        minorName: demo.minorName,
+        ...(await findOrSaveMinor(ctx, guardian._id, demo.minorName)),
       });
     }
 

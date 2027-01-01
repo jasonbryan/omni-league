@@ -4,6 +4,7 @@ import { mutation, type MutationCtx } from './_generated/server';
 import { canManageTeamOf, organizesTeam, requireUser } from './lib/access';
 import { requireTeamNotArchived } from './lib/archived';
 import { checkMinorName } from './lib/minorName';
+import { ownRosterMinor, renameRosteredMinor } from './lib/minors';
 import {
   addMinorEntry,
   isMinorEntry,
@@ -62,24 +63,24 @@ export const remove = mutation({
 });
 
 export const addMinor = mutation({
-  args: { teamId: v.id('teams'), minorName: v.string() },
+  args: { teamId: v.id('teams'), minorId: v.id('minors') },
   returns: v.object({ rosterEntryId: v.id('rosterEntries'), minorName: v.string() }),
-  handler: async (ctx, { teamId, minorName }) => {
+  handler: async (ctx, { teamId, minorId }) => {
     const user = await requireUser(ctx);
     const team = await ctx.db.get('teams', teamId);
     if (!team) throw new Error('Not allowed');
     const entries = await rosteredEntriesInTeamParent(ctx, team, user._id);
     if (!entries.some((entry) => entry.teamId === team._id)) throw new Error('Not allowed');
     await requireTeamNotArchived(ctx, team);
-    const name = checkedMinorName(minorName);
+    const minor = await ownRosterMinor(ctx, user._id, minorId);
     await assertEntriesPayable(ctx, team, 1);
     const rosterEntryId = await addMinorEntry(ctx, team, {
       guardianUserId: user._id,
-      minorName: name,
+      ...minor,
       source: 'guardian',
       addedByUserId: user._id,
     });
-    return { rosterEntryId, minorName: name };
+    return { rosterEntryId, minorName: minor.minorName };
   },
 });
 
@@ -94,6 +95,7 @@ export const renameMinor = mutation({
     if (!isGuardian && !(await organizesTeam(ctx, user._id, team))) throw new Error('Not allowed');
     if (!isGuardian) await requireTeamNotArchived(ctx, team);
     if (entry.status !== 'rostered') refuseNotRostered();
+    if (isGuardian) return { minorName: await renameRosteredMinor(ctx, entry, minorName) };
     const name = checkedMinorName(minorName);
     await renameMinorEntry(ctx, entry, name);
     return { minorName: name };

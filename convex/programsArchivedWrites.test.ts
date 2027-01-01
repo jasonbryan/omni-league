@@ -10,7 +10,6 @@ import { PROGRAM_ARCHIVED_CODE, programArchivedMessage } from './lib/archiveInpu
 import type { ProgramType } from './lib/programs';
 import type { Score } from './lib/sports';
 import {
-  addMinorEntry,
   addRosterEntry,
   insertFreeAgent,
   insertTeamInvite,
@@ -27,6 +26,7 @@ import { SAM } from './registrationWorld.setup';
 import { modules } from './test.setup';
 import { OPEN_NOW } from './tournamentWorld.setup';
 import { participantNamed } from './lib/minors';
+import { addMinorNamed, addSavedMinor } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: OPEN_NOW });
@@ -79,7 +79,7 @@ async function fullWorld() {
       ...added,
       userId: player.userId,
     });
-    const minorEntry = await addMinorEntry(ctx, await teamOf(teamA), {
+    const minorEntry = await addMinorNamed(ctx, await teamOf(teamA), {
       ...added,
       guardianUserId: guardian.userId,
       minorName: 'Leo Ray',
@@ -292,11 +292,7 @@ const REFUSED: Record<ProgramType, Record<string, Write>> = {
     'leagues.publish': (w) => w.org.mutation(api.leagues.publish, { leagueId: w.leagueId }),
     'rosterEntries.remove': (w) =>
       w.as(w.captain).mutation(api.rosterEntries.remove, { rosterEntryId: w.playerEntry }),
-    'rosterEntries.addMinor': (w) =>
-      w.as(w.guardian).mutation(api.rosterEntries.addMinor, {
-        teamId: w.teamA,
-        minorName: 'Ana Ray',
-      }),
+    'rosterEntries.addMinor': (w) => addSavedMinor(w.as(w.guardian), w.teamA, 'Ana Ray'),
     'rosterEntries.renameMinor': (w) =>
       w.org.mutation(api.rosterEntries.renameMinor, {
         rosterEntryId: w.minorEntry,
@@ -341,10 +337,7 @@ const REFUSED: Record<ProgramType, Record<string, Write>> = {
       w
         .as(w.captain)
         .mutation(api.rosterEntries.remove, { rosterEntryId: w.tournamentPlayerEntry }),
-    'rosterEntries.addMinor': (w) =>
-      w
-        .as(w.captain)
-        .mutation(api.rosterEntries.addMinor, { teamId: w.tourA, minorName: 'Ana Ray' }),
+    'rosterEntries.addMinor': (w) => addSavedMinor(w.as(w.captain), w.tourA, 'Ana Ray'),
     'scoreReports.report': (w) =>
       w.as(w.captain).mutation(api.scoreReports.report, {
         gameId: w.tournamentGame,

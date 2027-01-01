@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import type { api } from '../../core/data/convex';
+import { LIST_MINORS, savedMinor, type SavedMinor } from '../../minors/testing/saved-minors';
 import { openAdmin } from '../../organizations/admin/testing/admin-harness';
 import {
   CONFIGURED,
@@ -19,6 +20,7 @@ export const PLAYER_PAYMENTS = 'payments:playerPayments';
 export const OWN_ENTRY = 're_own' as Id<'rosterEntries'>;
 export const MINOR_ENTRY = 're_leo' as Id<'rosterEntries'>;
 export const CAPTAIN_ENTRY = 're_1' as Id<'rosterEntries'>;
+export const MAYA_SAVED = savedMinor('Maya Ray');
 export const PLAYER_PAYMENT_ID = 'payment_9' as Id<'payments'>;
 
 const rosterRow = (rosterEntryId: string, name: string, more: object = {}) => ({
@@ -169,7 +171,11 @@ export async function openPlayerPrice(
   return o;
 }
 
-export async function openMinorPanel(o: Awaited<ReturnType<typeof openLoadingPlayerPrice>>) {
+export async function openMinorPanel(
+  o: Awaited<ReturnType<typeof openLoadingPlayerPrice>>,
+  saved: readonly SavedMinor[] | null = [MAYA_SAVED],
+) {
+  if (saved !== null) o.convex.answerEvery(LIST_MINORS, saved);
   [...o.page.querySelectorAll('button')]
     .find((button) => button.textContent.trim() === 'Add a minor')!
     .click();

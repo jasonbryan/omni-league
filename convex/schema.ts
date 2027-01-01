@@ -605,6 +605,7 @@ export default defineSchema({
     tournamentId: v.optional(v.id('tournaments')),
     teamId: v.id('teams'),
     userId: v.id('users'),
+    minorId: v.optional(v.id('minors')),
     minorName: v.optional(v.string()),
     status: rosterEntryStatusValidator,
     source: rosterEntrySourceValidator,
@@ -621,6 +622,7 @@ export default defineSchema({
       'status',
     ])
     .index('by_tournamentId_and_userId_and_minorName', ['tournamentId', 'userId', 'minorName'])
+    .index('by_minorId', ['minorId'])
     .index('by_userId_and_status', ['userId', 'status']),
 
   teamInvites: defineTable({

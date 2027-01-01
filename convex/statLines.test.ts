@@ -5,7 +5,6 @@ import type { Id } from './_generated/dataModel';
 import { insertDraftGame, publishGames, saveGameResult } from './lib/leagueGameWrites';
 import { outcomeOfScore } from './lib/leagueResults';
 import {
-  addMinorEntry,
   addRosterEntry,
   insertFreeAgent,
   insertTeamInvite,
@@ -16,6 +15,7 @@ import { STAT_FIELDS, type Score } from './lib/sports';
 import { DAY, NOW, paymentWorld, stubPaymentEnv } from './paymentWorld.setup';
 import { on, refusalOf, scheduleWorld, type TeamName } from './scheduleWorld.setup';
 import type { Person } from './tournamentWorld.setup';
+import { addMinorNamed } from './savedMinors.setup';
 
 const set = (a: number, b: number): Score => ({ kind: 'sets', sets: [{ a, b }] });
 const DATE = '2027-03-06';
@@ -61,7 +61,7 @@ async function playedToday() {
     return t.run((ctx) =>
       minorName === undefined
         ? addRosterEntry(ctx, team, { ...added, userId: who.userId })
-        : addMinorEntry(ctx, team, { ...added, guardianUserId: who.userId, minorName }),
+        : addMinorNamed(ctx, team, { ...added, guardianUserId: who.userId, minorName }),
     );
   };
   const entryOf = (name: TeamName, who: Pick<Person, 'userId'>) =>
@@ -483,6 +483,27 @@ describe('whose line it may be', () => {
         world.save([line(placed)], { who: world.captains.Sandstorm, team: 'Sandstorm' }),
       ),
     ).toMatchObject({ code: 'alreadyHasLine', rosterEntryId: placed });
+  });
+
+  test('a minor renamed after the save, then removed and added back, has only the one, under the new name', async () => {
+    const world = await playedToday();
+    await world.enter();
+    const sandstorm = { who: world.captains.Sandstorm, team: 'Sandstorm' } as const;
+    const first = await world.save([line(world.leo, { kills: 4 })], sandstorm);
+    await world.as(world.guardian).mutation(api.rosterEntries.renameMinor, {
+      rosterEntryId: world.leo,
+      minorName: 'Leo Ramos',
+    });
+    await world.remove(world.leo);
+    const back = await world.join('Sandstorm', world.guardian, 'Leo Ramos');
+
+    expect(
+      await refusalOf(world.save([line(back)], { ...sandstorm, expected: first.enteredAt })),
+    ).toMatchObject({ code: 'alreadyHasLine', rosterEntryId: back });
+    expect(await world.linesSeenBy(world.captains.Sandstorm)).toEqual([
+      [],
+      [['Leo Ramos', { kills: 4 }]],
+    ]);
   });
 
   test('a guardian and each of their minors have their own', async () => {

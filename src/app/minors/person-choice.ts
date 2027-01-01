@@ -8,7 +8,7 @@ import { normalizeMinorName } from '../../../convex/lib/minorName';
 import { AuthService } from '../core/auth/auth.service';
 import { api, injectMutation, injectQuery, skipToken } from '../core/data/convex';
 import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
-import { MinorNameForm } from '../teams/minor-name-form';
+import { MinorNameForm, type MinorNameError } from '../teams/minor-name-form';
 
 type SavedMinor = FunctionReturnType<typeof api.minors.listMine>[number];
 
@@ -92,7 +92,7 @@ export class PersonChoice {
       : { kind: 'minor', minorName: normalizeMinorName(this.newMinor.model().name) };
   });
 
-  readonly error = linkedSignal<string | null, string | null>({
+  readonly error = linkedSignal<string | null, MinorNameError | null>({
     source: this.key,
     computation: () => null,
   });
@@ -116,15 +116,15 @@ export class PersonChoice {
 
   check(): boolean {
     if (this.chosen() === null) {
-      this.error.set(this.nobodyChosenText);
+      this.error.set({ kind: 'text', text: this.nobodyChosenText });
       return false;
     }
     return !this.addsMinor() || this.newMinor.check() !== null;
   }
 
-  showRefusal(text: string): void {
-    if (this.addsMinor()) this.newMinor.showRefusal({ kind: 'text', text });
-    else this.error.set(text);
+  showRefusal(refusal: MinorNameError): void {
+    if (this.addsMinor()) this.newMinor.showRefusal(refusal);
+    else this.error.set(refusal);
   }
 
   hold(): void {
@@ -143,11 +143,15 @@ export class PersonChoice {
 
   async asked(): Promise<AskedParticipant> {
     const person = this.person();
-    if (person === null) throw new Error('Nobody is chosen.');
-    if (person.kind === 'self') return person;
-    if (person.minorId !== undefined) return { kind: 'minor', minorId: person.minorId };
+    return person?.kind === 'self' ? person : { kind: 'minor', minorId: await this.askedMinorId() };
+  }
+
+  async askedMinorId(): Promise<SavedMinor['minorId']> {
+    const person = this.person();
+    if (person?.kind !== 'minor') throw new Error('No minor is chosen.');
+    if (person.minorId !== undefined) return person.minorId;
     const minor = await this.addMinor.run({ name: person.minorName });
     this.savedWhileHeld = minor;
-    return { kind: 'minor', minorId: minor.minorId };
+    return minor.minorId;
   }
 }
