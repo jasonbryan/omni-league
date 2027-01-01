@@ -10,7 +10,6 @@ import { newUser } from './support/users';
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
 const PUBLIC_PAGE_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
-/** Netlify removes the spaces after the commas. */
 const noSpaces = (value: string | undefined) => value?.replace(/\s+/g, '');
 const textOf = (html: string | undefined) =>
   (html ?? '')

@@ -29,7 +29,6 @@ const changes = (message: string | Buffer): Change[] => parse(message).modificat
 const isAnswer = (change: Change): boolean =>
   change.type === 'QueryUpdated' || change.type === 'QueryFailed';
 
-// A refused mutation changes no query result, so it is not part of the transitions that wait.
 const isRefusedMutation = (message: string | Buffer): boolean => {
   const { type, success } = parse(message);
   return type === 'MutationResponse' && success === false;
@@ -52,7 +51,6 @@ interface HeldQueries {
   socketsOpened: () => number;
 }
 
-// Convex accepts a Transition only at the client's current version (remote_query_set.js).
 function inFirstAnswerOrder(order: AnswerOrder) {
   const orderedPaths = order.flat();
   const udfPaths = new Map<number, string>();
@@ -95,7 +93,6 @@ function inFirstAnswerOrder(order: AnswerOrder) {
   };
 }
 
-// Without splitHeldAnswers, later frames are kept too: Convex applies transitions in order.
 export async function holdQueries(
   page: Page,
   udfPaths: readonly string[],
@@ -161,7 +158,6 @@ export async function holdQueries(
       released = true;
       holding = false;
       if (heldAnswers.size > 0 && lastTransition) {
-        // The client's current version is the only start it accepts (see inFirstAnswerOrder).
         forward(
           JSON.stringify({
             ...lastTransition,
@@ -189,5 +185,3 @@ export async function holdQueries(
     socketsOpened: () => sockets,
   };
 }
-
-// Client frames after the first held one are kept too, because the query-set versions must stay in order.

@@ -80,7 +80,6 @@ interface Bulk {
   searchText?: string;
 }
 
-/** Writes rows directly, past the writers that keep an organization's counters, to reach the bounds. */
 async function insertBulk(t: Tester, rows: Bulk[]) {
   await t.run(async (ctx) => {
     const organization = (await ctx.db

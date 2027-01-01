@@ -4,7 +4,6 @@ const ONE_TIME_TOKEN_PARAM = 'ott';
 export const GOOGLE_SIGN_IN_NONCE_PARAM = 'googleSignIn';
 export const GOOGLE_SIGN_IN_STARTED_KEY = 'omni.google-sign-in-started';
 
-/** Better Auth's OAuth state lives 10 minutes, so no return from Google can come later than that. */
 export const GOOGLE_SIGN_IN_STARTED_LIMIT_MS = 10 * 60 * 1000;
 
 export interface GoogleSignInStart {
@@ -14,21 +13,13 @@ export interface GoogleSignInStart {
 
 const RELATIVE_URL_BASE = 'https://callback.invalid';
 
-/**
- * The `crossDomain` plugin skips the OAuth state cookie check, so nothing else ties a return to the tab that started it. Without the
- * nonce, a token from a link, or from a page that can navigate this tab while it is on Google, would sign the user in to another
- * person's account.
- */
 export function tieReturnToThisTab(window: Window | null, callbackURL: string): string {
   if (!window) return callbackURL;
   const start: GoogleSignInStart = { nonce: window.crypto.randomUUID(), startedAt: Date.now() };
   try {
     window.sessionStorage.setItem(GOOGLE_SIGN_IN_STARTED_KEY, JSON.stringify(start));
-  } catch {
-    // Storage is blocked: the return is then not exchanged, and the user signs in again.
-  }
+  } catch {}
   const url = new URL(callbackURL, RELATIVE_URL_BASE);
-  // `set`, not `append`: a `returnTo` may already name the parameter, and the first value is the one read on return.
   url.searchParams.set(GOOGLE_SIGN_IN_NONCE_PARAM, start.nonce);
   return `${url.pathname}${url.search}${url.hash}`;
 }
@@ -36,9 +27,7 @@ export function tieReturnToThisTab(window: Window | null, callbackURL: string): 
 export function clearGoogleSignInStarted(window: Window | null): void {
   try {
     window?.sessionStorage.removeItem(GOOGLE_SIGN_IN_STARTED_KEY);
-  } catch {
-    // Storage is blocked, so nothing was stored.
-  }
+  } catch {}
 }
 
 function isGoogleSignInStart(value: unknown): value is GoogleSignInStart {
@@ -71,10 +60,6 @@ function takeFreshGoogleSignInStart(window: Window): GoogleSignInStart | null {
   return age >= 0 && age <= GOOGLE_SIGN_IN_STARTED_LIMIT_MS ? start : null;
 }
 
-/**
- * The `crossDomain` plugin returns from Google to the app with a one-time token in the query string. It is taken out with a
- * history replace before the router reads the URL, so no `returnTo`, Back, or reload carries it.
- */
 export function takeOneTimeToken(window: Window | null): string | null {
   if (!window) return null;
   const start = takeFreshGoogleSignInStart(window);
@@ -89,11 +74,8 @@ export function takeOneTimeToken(window: Window | null): string | null {
   return token && startedByThisTab ? token : null;
 }
 
-/** The plugin stores the session the answer sets; a refused or failed exchange leaves the user signed out. */
 export async function exchangeOneTimeToken(client: AuthClientLike, token: string): Promise<void> {
   try {
     await client.crossDomain.oneTimeToken.verify({ token });
-  } catch {
-    // Signed out, as with a refused token.
-  }
+  } catch {}
 }

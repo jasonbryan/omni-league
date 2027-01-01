@@ -47,7 +47,6 @@ export async function openLoadingSeason(fragment?: string) {
 
 export const LIST_GAMES = 'leagueGames:listForOrganizer';
 
-/** `'unanswered'` leaves the schedule loading. */
 export async function openSeason(
   view: object = EMPTY_SEASON,
   { games = [], fragment, league }: { games?: unknown; fragment?: string; league?: object } = {},

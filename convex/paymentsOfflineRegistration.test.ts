@@ -79,7 +79,6 @@ async function pay(world: RegistrationWorld, registration: Registration) {
   await deliver(world, checkoutEvent(payment, 'completed', { session }));
 }
 
-/** What the organizer reads beside each registrant of the session, or of the class at `index`. */
 async function listed(world: RegistrationWorld, index = 0) {
   const caller = world.as(world.admin);
   const rows =
@@ -91,7 +90,6 @@ async function listed(world: RegistrationWorld, index = 0) {
   return rows.map(({ payment }) => payment);
 }
 
-/** Everything a mark, a registration, or a Checkout writes. */
 const stored = ({ t }: RegistrationWorld) =>
   t.run(async (ctx) => ({
     marks: await ctx.db.query('offlinePayments').collect(),
@@ -103,7 +101,6 @@ const stored = ({ t }: RegistrationWorld) =>
     trainingRegistrations: await ctx.db.query('trainingRegistrations').collect(),
   }));
 
-/** Lets one manager of the organization run the camp and the training program, and nothing else. */
 async function organizerOfPrograms(world: RegistrationWorld): Promise<Person> {
   await world.t.run(async (ctx) => {
     const camp = (await ctx.db.get('camps', world.campId))!;
@@ -118,7 +115,6 @@ async function organizerOfPrograms(world: RegistrationWorld): Promise<Person> {
   return world.otherOrganizer;
 }
 
-/** A training program whose series and class have these prices, `0` for none. */
 async function clinic({
   seriesPriceCents = LISTED_PRICES.series,
   classPriceCents = LISTED_PRICES.class,
@@ -631,7 +627,6 @@ describe('a class marked paid offline', () => {
     expect(await world.homePayment()).toMatchObject({ state: 'paid', amountCents: 0 });
   });
 
-  /** The guardian's child waits for the series, and every class then has room. */
   async function waitingAfterMark(world: RegistrationWorld) {
     await mark(world, await registerClass(world));
     await world.setPlaces(1);

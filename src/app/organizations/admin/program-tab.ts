@@ -20,14 +20,11 @@ export interface ProgramTabText {
   emptyDescription: string;
   nameExample: string;
   ages: { minimumAge: string; maximumAge: string };
-  /** The link that follows "<name> created." */
   nextStep: { label: string; fragment: string };
 }
 
-/** What the admin tab of one program type, and its create form, need to know about that type. */
 export abstract class ProgramTab {
   abstract readonly kind: PlacesProgramType;
-  /** The tab's segment in the address, and the start of its list's ids. */
   abstract readonly section: 'camps' | 'training';
   abstract readonly title: string;
   abstract readonly icon: 'lucideTent' | 'lucideDumbbell';

@@ -48,7 +48,6 @@ interface Unanswered {
   state: 'loading' | 'failed' | 'not-saved';
 }
 
-/** How a section whose own query answers apart from the page stands, with a load that stalls counted as failed. */
 function injectSectionView<Answer, Answered extends { state: 'answered' }>(
   query: { value: () => Answer | undefined; error: () => unknown },
   answered: (answer: Answer) => Answered,
@@ -70,10 +69,6 @@ function injectSectionView<Answer, Answered extends { state: 'answered' }>(
   });
 }
 
-/**
- * The query arguments are the route's slugs and the teams page asked for, `?page=N`, read with `parseListPage` from every value of the parameter,
- * so the server and the browser ask for the same page and the server HTML holds only the page number the query result gives.
- */
 @Component({
   selector: 'app-public-season-page',
   imports: [
@@ -129,7 +124,6 @@ export class PublicSeasonPage {
   );
   private readonly router = inject(Router);
 
-  /** The state belongs to the navigation that brought the slugs. The read is untracked, so the names stay when that navigation ends. */
   protected readonly names = linkedSignal({
     source: () => ({
       orgSlug: this.orgSlug(),
@@ -167,7 +161,6 @@ export class PublicSeasonPage {
     seasonSlug: this.seasonSlug(),
   }));
   private readonly auth = inject(AuthService);
-  // Asked only once Convex has accepted the sign-in, so the server render and a signed-out visitor make no call.
   private readonly registration = injectQuery(api.seasons.getForRegistration, () =>
     this.auth.convexAuthenticated()
       ? { orgSlug: this.orgSlug(), leagueSlug: this.leagueSlug(), seasonSlug: this.seasonSlug() }
@@ -177,10 +170,6 @@ export class PublicSeasonPage {
   private readonly online = injectOnline();
   protected readonly now = injectNow();
 
-  /**
-   * While another page of teams loads, the previous one stays, so the panel keeps its height. Offline it does not: the rows would sit under
-   * another page's URL. Another season's teams are never kept.
-   */
   private readonly shownTeams = linkedSignal<
     { key: string; value: PublicSeasonTeams | undefined; online: boolean },
     { key: string; value: PublicSeasonTeams } | undefined
@@ -274,7 +263,6 @@ export class PublicSeasonPage {
       if (this.view() && failed) setNoStore();
     });
     effect(() => this.landOnceSettled());
-    // The names are computed on first read, and the skeleton reads them only after the navigation that carried the state has ended.
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => this.names());
     bindPageMeta(() => {
       const view = this.view();
@@ -287,7 +275,6 @@ export class PublicSeasonPage {
         ogTitle: `${heading} | ${season.organization.name} | Omni League`,
         ogDescription: `${dates}. ${season.formatName}, teams need at least ${season.minimumRosterSize} players.`,
         ogType: 'website',
-        // The page the queries served, built from their slugs and page number, never the request's: a page past the last is page 1.
         path: publicSeasonCanonicalPath(
           season.organization.slug,
           season.league.slug,
@@ -302,7 +289,6 @@ export class PublicSeasonPage {
     if (!this.landing.pending() || !this.view() || this.schedule().state === 'loading') return;
     const fragment =
       this.route.snapshot.fragment === STANDINGS_FRAGMENT ? STANDINGS_FRAGMENT : SCHEDULE_FRAGMENT;
-    // The schedule sits above the standings, so both answer first or the target would move.
     if (fragment === STANDINGS_FRAGMENT && this.standings().state === 'loading') return;
     this.landing.settle();
     afterNextRender(

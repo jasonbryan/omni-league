@@ -2,8 +2,6 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 
-// netlify.toml gives `Cache-Control: public, max-age=31536000, immutable` to the content-hashed build outputs (`/media/*`, `/main-*.js`, `/chunk-*.js`, `/polyfills-*.js`, `/styles-*.css`).
-// Files copied from `public/` must never take those names, or an unhashed file would be cached by browsers for a year.
 const hashedFileName = /^(?:(?:main|chunk|polyfills)-.*\.js|styles-.*\.css)$/;
 
 function hashedNameCollisions(dir: string): string[] {

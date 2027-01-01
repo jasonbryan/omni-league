@@ -20,7 +20,6 @@ import {
 import schema from './schema';
 import { modules } from './test.setup';
 
-// 2027-02-01, a Monday, at noon UTC.
 const NOW = Date.UTC(2027, 1, 1, 12, 0, 0);
 const today = () => dateAtUtcMinus12(Date.now());
 const inDays = (days: number) => addCalendarDays(today(), days);

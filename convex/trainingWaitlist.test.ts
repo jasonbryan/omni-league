@@ -102,7 +102,6 @@ const SLUGS: Record<string, string> = {
   youth: 'youth-clinic',
 };
 
-/** Skips the rules of joining, so a series with places left can wait. */
 async function seedEntry(
   s: Setup,
   key: string,
@@ -131,7 +130,6 @@ const entriesOf = (s: Setup, key: string) =>
       .collect(),
   );
 
-/** Adds `by` places to every class of the training program, as an organizer would. */
 async function raisePlaces(s: Setup, key: string, by: number, only?: number): Promise<void> {
   const classes = s.trainings[key].classIds;
   for (const [index, trainingClassId] of classes.entries()) {
@@ -144,14 +142,12 @@ async function raisePlaces(s: Setup, key: string, by: number, only?: number): Pr
   }
 }
 
-/** Sets every class of the training program to `places`, which no one has registered for yet. */
 async function setPlaces(s: Setup, key: string, places: number): Promise<void> {
   for (const trainingClassId of s.trainings[key].classIds) {
     await s.admin.mutation(api.trainingClasses.updatePlaces, { trainingClassId, places });
   }
 }
 
-/** Fills a one-place series with `alice`, so every class is full. */
 async function fillSeries(s: Setup, key = 'lastPlace') {
   await register(s.alice, s, key);
   expect(await registeredCounts(s, key)).toEqual([1, 1, 1]);

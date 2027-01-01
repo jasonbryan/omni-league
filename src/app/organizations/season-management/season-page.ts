@@ -90,7 +90,6 @@ export class SeasonPage {
   );
 
   constructor() {
-    // Listens from the arrival, before the section to land on exists.
     inject(SeasonScheduleLanding);
   }
 

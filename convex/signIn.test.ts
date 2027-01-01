@@ -1,5 +1,4 @@
 /// <reference types="vite/client" />
-// The clock is faked with `Date` only, so scrypt and the component keep real timers.
 import betterAuthTest from '@convex-dev/better-auth/test';
 import type { GenericCtx } from '@convex-dev/better-auth';
 import { convexTest } from 'convex-test';
@@ -17,8 +16,6 @@ const scryptCalls = vi.hoisted(() => ({ count: 0 }));
 
 const CHEAP_SCRYPT_N = 2 ** 4;
 
-// Pure-JavaScript scrypt at the app's cost takes about a quarter of a second a hash, and a test that
-// times out cannot cancel the hashing it started, so the cost is cut here; password.test.ts keeps the real one.
 vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@noble/hashes/scrypt.js')>();
   return {
@@ -119,10 +116,7 @@ beforeEach(() => {
   vi.stubEnv('CONVEX_SITE_URL', 'http://127.0.0.1:3211');
   vi.stubEnv('SITE_URL', SITE_URL);
   vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-0123456789abcdef0123456789');
-  // Sending off: a sign-up signs in at once. emailVerification.test.ts covers sending on.
   vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
-  // IS_TEST turns the breached-password check off, so sign-up makes no outside call. The per-address
-  // throttle stays on under IS_TEST.
   vi.stubEnv('IS_TEST', 'true');
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', undefined);
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -493,8 +487,6 @@ describe('per-IP limiter', () => {
   }
 
   beforeEach(() => {
-    // The limit is off under IS_TEST. With it unset the breached-password check is on, so its range
-    // request is answered here.
     vi.stubEnv('IS_TEST', undefined);
     vi.stubGlobal(
       'fetch',
@@ -649,8 +641,6 @@ describe('per-IP limiter', () => {
         expect((await signIn(t, EMAIL, PASSWORD, h)).status, `request ${i + 1}`).toBe(200);
       }
       expect((await signIn(t, EMAIL, PASSWORD, {})).status).toBe(429);
-      // Better Auth keys a request with no usable address as 127.0.0.1 when NODE_ENV is "test" (Vitest)
-      // or "development", and as `no-trusted-ip` on a deployment.
       const signInKeys = (await limitRows(t))
         .map((row) => row.key)
         .filter((key) => key.endsWith('/sign-in/email'));
@@ -664,7 +654,6 @@ describe('per-IP limiter', () => {
     async () => {
       const t = setup();
       const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      // The store refuses a key over 300 characters, as it would any failed write.
       const answer = await post(
         t,
         `sign-in/${'x'.repeat(300)}`,
@@ -683,7 +672,6 @@ describe('per-IP limiter', () => {
     TIMEOUT,
   );
 
-  // Two rows for one key make the store's `unique()` read throw on the real sign-in and sign-up paths.
   test.each([
     ['sign-in/email', { email: EMAIL, password: PASSWORD }],
     [

@@ -135,7 +135,6 @@ const pricesOf = ({ teamPriceCents, playerPriceCents }: Doc<'tournaments'>): Tea
 });
 
 function refuse(error: TournamentInputError, extra: object = {}): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error, ...extra });
 }
 
@@ -161,10 +160,8 @@ export const create = mutation({
     playersPerSide: v.number(),
     level: standardLevelValidator,
     customLevelId: v.optional(v.id('customLevels')),
-    // A string, not the age group validator, so an unknown value is refused with the field's error.
     ageGroup: v.string(),
     startDate: v.string(),
-    // Absent for a one-day tournament.
     endDate: v.optional(v.string()),
     registrationDeadline: v.string(),
     maximumTeams: v.number(),
@@ -201,7 +198,6 @@ export const create = mutation({
       args.sport,
       args.customLevelId,
     );
-    // Distinct ids beyond the organization's locations include one that is not its own.
     const organization = await ctx.db.get('organizations', args.organizationId);
     if (locationIds.length > (organization?.locationCount ?? Infinity)) {
       throw new Error('Not allowed');
@@ -243,7 +239,6 @@ export const create = mutation({
   },
 });
 
-/** What the create form needs before the tournament exists: the floor its lowest prices come from. */
 export const getPricing = query({
   args: { organizationId: v.id('organizations') },
   returns: v.union(
@@ -263,7 +258,6 @@ export const setPrices = mutation({
   args: {
     tournamentId: v.id('tournaments'),
     ...everyPrice,
-    // What the organizer last saw, so a save never replaces a price someone else has set unseen.
     expected: v.object(everyPrice),
   },
   returns: v.null(),
@@ -349,7 +343,6 @@ export const publish = mutation({
   args: { tournamentId: v.id('tournaments') },
   returns: v.null(),
   handler: async (ctx, { tournamentId }) => {
-    // Signed in first, so an unknown tournament and another organization's look alike.
     await requireUser(ctx);
     const tournament = await ctx.db.get('tournaments', tournamentId);
     if (!tournament) throw new Error('Not allowed');
@@ -374,18 +367,13 @@ export const updateDetails = mutation({
   args: {
     tournamentId: v.id('tournaments'),
     startDate: v.string(),
-    // Absent for a one-day tournament.
     endDate: v.optional(v.string()),
     registrationDeadline: v.string(),
     maximumTeams: v.number(),
-    // Absent keeps the sets per game the tournament holds.
     setsPerGame: v.optional(setsPerGameValidator),
-    // Absent keeps the structure the tournament holds.
     structure: v.optional(structureValidator),
-    // Absent keeps the bracket type and the grand final the tournament holds.
     bracketType: v.optional(bracketTypeValidator),
     grandFinal: v.optional(grandFinalValidator),
-    // What the form last showed, so a save made from out-of-date details is refused.
     expected: tournamentEditableValidator,
   },
   returns: updateReturns,
@@ -450,12 +438,10 @@ export const undoUpdateDetails = mutation({
         message: TOURNAMENT_MESSAGES.changedSince,
       });
     }
-    // What `updateDetails` returned fits the sport and has an end date, so a mismatch is a caller sending its own values.
     if (!setsPerGameFitsSport(program.sport, earlier.setsPerGame) || earlier.endDate === '') {
       throw new Error('Not allowed');
     }
     await refuseLockedChanges(ctx, tournament, earlier);
-    // An earlier save that held no grand final means the default, so undoing a change from it changes the setting.
     await refuseLockedBracketChanges(ctx, tournament, {
       ...earlier,
       grandFinal: earlier.grandFinal ?? DEFAULT_GRAND_FINAL,
@@ -473,7 +459,6 @@ export const undoUpdateDetails = mutation({
   },
 });
 
-// A bracket locks Sets per game and the registration deadline; either kind of game locks the Structure and Sets per game.
 async function refuseLockedChanges(
   ctx: QueryCtx,
   tournament: Doc<'tournaments'>,
@@ -485,7 +470,6 @@ async function refuseLockedChanges(
   const changesSets =
     next.setsPerGame !== undefined && next.setsPerGame !== editableOf(tournament).setsPerGame;
   const changesStructure = next.structure !== undefined && next.structure !== tournament.structure;
-  // A save that leaves registration as it was is not a reopening, so a tournament already open for another reason still saves.
   const reopens =
     registrationIsOpen(next, Date.now()) && !registrationIsOpen(tournament, Date.now());
   if (!changesSets && !changesStructure && !reopens) return;
@@ -545,7 +529,6 @@ async function refuseLockedBracketChanges(
   }
 }
 
-/** The first grand final game decides the second, so it is the one to ask. */
 async function grandFinalHasResult(
   ctx: QueryCtx,
   tournament: Doc<'tournaments'>,
@@ -590,14 +573,11 @@ export const getForManagement = query({
       sport: sportValidator,
       teamCount: v.number(),
       setsPerGame: setsPerGameValidator,
-      /** Registration, the waitlist, and Sets per game are locked while one exists. */
       bracketCreated: v.boolean(),
       structure: structureValidator,
-      /** The Structure and Sets per game are locked while pool games exist. */
       poolGamesCreated: v.boolean(),
       bracketType: bracketTypeValidator,
       grandFinal: grandFinalValidator,
-      /** The grand final has a result, so its setting is locked. */
       grandFinalLocked: v.boolean(),
       ...optionalPriceFields,
       pricesLocked: v.boolean(),
@@ -609,11 +589,9 @@ export const getForManagement = query({
   ),
   handler: async (ctx, { orgSlug, tournamentSlug }) => {
     const organization = await findOrganizationBySlug(ctx, orgSlug);
-    // Null for any caller: the public page already shows whether the organization exists.
     if (!organization) return null;
     const found = await findTournamentBySlugs(ctx, organization, tournamentSlug);
     if (!found) {
-      // Only staff learn that a web address is unused.
       await requireStaffOrForbidden(ctx, organization._id);
       return null;
     }
@@ -667,7 +645,6 @@ export const getForCopy = query({
     }),
   ),
   handler: async (ctx, { organizationSlug, slug }) => {
-    // Signed in first, so an unknown organization and another organization's look alike.
     await requireUser(ctx);
     const organization = await findOrganizationBySlug(ctx, organizationSlug);
     if (!organization) throw new Error('Not allowed');
@@ -694,7 +671,7 @@ export const getForCopy = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getPublicPage = query({
   args: { orgSlug: v.string(), tournamentSlug: v.string() },
   returns: getTournamentPublicPageReturns,
@@ -702,7 +679,6 @@ export const getPublicPage = query({
     const organization = await findOrganizationBySlug(ctx, orgSlug);
     if (!organization) return null;
     const found = await findTournamentBySlugs(ctx, organization, tournamentSlug);
-    // A draft answers like an unknown tournament, so nothing public says whether its slug exists.
     if (found?.program.status !== 'published') return null;
     const bracket = await publicBracket(ctx, found.tournament);
     const pools = await publicPools(ctx, found.tournament, found.program.sport);
@@ -723,8 +699,7 @@ const registrationTeamValidator = v.object({
   rosterCount: v.number(),
 });
 
-/** The register route's one query. It returns no tournament id: `teams.registerForTournament` finds the tournament from the same slugs. */
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published tournament's public fields, plus the caller's own team found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null`. A signed-in caller also gets the tournament's team price or player price and a three-value payments availability; a signed-out caller gets `null` for all three.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getForRegistration = query({
   args: tournamentSlugsValidator.fields,
   returns: v.union(
@@ -750,7 +725,6 @@ export const getForRegistration = query({
     const organization = await findOrganizationBySlug(ctx, orgSlug);
     if (!organization) return null;
     const found = await findTournamentBySlugs(ctx, organization, tournamentSlug);
-    // A draft answers like an unknown tournament, so nothing says whether its slug exists.
     if (found?.program.status !== 'published') return null;
     const { program, tournament } = found;
     const user = await getCurrentUser(ctx);
@@ -787,7 +761,6 @@ export const getForRegistration = query({
   },
 });
 
-// The date bound is read here, not passed as an argument, because saved copies and server renders key on the route's arguments alone; the page drops a row that has ended since the query last ran.
 function today(): string {
   return dateAtUtcMinus12(Date.now());
 }
@@ -870,7 +843,7 @@ async function publicTournamentRow(
   };
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listPublic = query({
   args: {
     organizationSlug: v.string(),
@@ -907,8 +880,7 @@ export const listPublic = query({
   },
 });
 
-// Reads from today's date only to skip closed rows; the page decides at the viewer's time which are open (`registrationIsOpen`).
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listOpenForOrganization = query({
   args: { organizationSlug: v.string(), sport: v.optional(sportValidator), ...divisionFilterArgs },
   returns: publicOpenTournamentsValidator,

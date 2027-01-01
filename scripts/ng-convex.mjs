@@ -31,17 +31,13 @@ if (!url && existsSync(envFile)) {
 
 const defines = [];
 if (url) {
-  // The value is compiled in as a JS string literal, so quotes, backslashes, and whitespace are
-  // rejected outright (code-injection guard).
   if (/['"`\\\s]/.test(url)) fail('CONVEX_URL must not contain quotes, backslashes, or whitespace');
   let parsed;
   try {
     parsed = new URL(url);
   } catch {
-    // Never echo the raw value here: it has not passed the credential check yet.
     fail('CONVEX_URL is not a valid URL');
   }
-  // Only a bare origin: no credentials (they would ship in the public bundle), path, query, or fragment.
   if (
     parsed.username ||
     parsed.password ||
@@ -70,7 +66,6 @@ if (url) {
     );
   }
 
-  // The deployment URL is public: it ships to every browser.
   const origin = parsed.origin;
   console.log(`Convex URL: ${origin} (from ${source}), site: ${siteUrl}`);
   defines.push(`--define=__CONVEX_URL__='${origin}'`, `--define=__CONVEX_SITE_URL__='${siteUrl}'`);
@@ -80,11 +75,9 @@ if (url) {
 
 const support = supportEmailForContext(process.env.CONTEXT, process.env.SUPPORT_EMAIL);
 if ('error' in support) fail(support.error);
-// The address is public: it ships to every browser.
 console.log(`support email: ${support.value || 'none'}`);
 defines.push(`--define=__SUPPORT_EMAIL__='${support.value}'`);
 
-// CONTEXT is public build metadata, so it is safe to log.
 const noindex = command === 'build' && noindexForContext(process.env.CONTEXT);
 if (command === 'build') {
   console.log(
@@ -93,21 +86,16 @@ if (command === 'build') {
   defines.push(`--define=__NOINDEX__=${noindex}`);
 }
 
-// Removing the `serviceWorker` option (the kill switch) turns off both the worker build and its
-// registration.
 const swDefine = serviceWorkerDefine(JSON.parse(readFileSync(join(root, 'angular.json'), 'utf8')));
 console.log(
   `service worker: ${swDefine.endsWith('=true') ? 'on' : 'off'} (angular.json serviceWorker option)`,
 );
 defines.push(swDefine);
 
-// Through Node with an argv array: no shell, same quoting on every OS.
 const ngArgs = [command, ...defines, ...extraArgs];
 console.log(`Running: ng ${ngArgs.join(' ')}`);
 const ng = join(root, 'node_modules', '@angular', 'cli', 'bin', 'ng.js');
 const child = spawn(process.execPath, [ng, ...ngArgs], { stdio: 'inherit' });
-// Forward termination signals so a SIGTERM to the wrapper alone (CI timeout, process manager) does
-// not orphan `ng serve`/`ng build`.
 let received = null;
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
@@ -115,9 +103,6 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     child.kill(signal);
   });
 }
-// Terminated by a signal: exit 128 + its number (130 for SIGINT, 143 for SIGTERM), as a shell does.
-// The signal the wrapper received wins, because `ng` turns SIGINT into its own exit (serve re-kills
-// itself with SIGTERM, build exits 127); otherwise use the signal that killed the child.
 child.on('exit', (code, signal) => {
   const terminatedBy = received ?? signal;
   if (terminatedBy) process.exit(128 + constants.signals[terminatedBy]);

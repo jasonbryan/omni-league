@@ -93,7 +93,6 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-/** A page left with no row after a date change still shows its section, for the way back to the pages before it. */
 function sectionShown(rowCount: number, paging: ListPaging | undefined): boolean {
   return rowCount > 0 || ((paging?.page ?? 1) > 1 && (paging?.total ?? 0) > LIST_PAGE_SIZE);
 }
@@ -848,7 +847,6 @@ export class OrganizationOverview {
     () => this.sport()?.locationCount ?? this.page().locationCount,
   );
 
-  // A header with no locations reserves no section, so the footer does not jump when the empty list answers.
   protected readonly locationsLoading = computed(
     () => this.locations() === undefined && this.locationCount() > 0,
   );
@@ -857,7 +855,6 @@ export class OrganizationOverview {
     () => this.page().leagueCount === 0 && (this.leagues() ?? []).length === 0,
   );
 
-  // From `getPublicPage`, never the number of rows shown, which is at most 5 per list.
   protected readonly summary = computed(() => {
     const { leagueCount, locationCount, sports } = this.page();
     if (this.isEmpty()) return 'No leagues published yet';
@@ -877,14 +874,12 @@ export class OrganizationOverview {
     () => this.sport()?.leagueCount ?? this.page().leagueCount,
   );
 
-  // While a filter change loads, the held page is the previous filters' result, so its total is not shown.
   protected readonly matchingCount = computed(() =>
     hasDivisionFilters(this.filters()) && !this.leaguesBusy()
       ? this.leaguePaging()?.total
       : undefined,
   );
 
-  // The Registration open section and the hero's Register link would speak of the whole organization, so a view with no match leaves them out.
   protected readonly noMatches = computed(() => this.matchingCount() === 0);
 
   protected readonly noMatchSentence = computed(() =>
@@ -964,7 +959,6 @@ export class OrganizationOverview {
     return `No ${sport ? `${sport} ` : ''}season is open for registration right now. Each league below shows its next season once it is published.`;
   });
 
-  // The seasons are left out where the page speaks of no league, as for filters that match none.
   protected readonly seasonsListed = computed(() => !this.isEmpty() && !this.noMatches());
 
   private readonly openSeasonCards = computed(() =>
@@ -1049,7 +1043,6 @@ export class OrganizationOverview {
     }),
   );
 
-  // Undefined until all three have answered, so a card does not arrive after the others and move what is below.
   protected readonly openCards = computed(() => {
     const seasons = this.openSeasonCards();
     const tournaments = this.openTournamentCards();
@@ -1063,7 +1056,6 @@ export class OrganizationOverview {
     );
   });
 
-  // With no season listed, the section holds its place while it loads only for an organization that has shown a card, so a card that arrives late does not push down what is below.
   protected readonly registrationOpenShown = computed(() => {
     if (this.seasonsListed()) return true;
     const cards = this.openCards();
@@ -1222,7 +1214,6 @@ export class OrganizationOverview {
     this.focusHeadingAfterPageChange('training', this.training, this.trainingHeading);
   }
 
-  // Focus moves only in the browser, and only for a click on a page link: a live update of the shown page leaves it alone.
   private focusHeadingAfterPageChange(
     list: PagedList,
     rows: () => unknown,

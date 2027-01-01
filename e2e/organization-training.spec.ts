@@ -52,7 +52,6 @@ async function fillValid(page: Page, name: string) {
 
 const SERVING = { name: 'Tuesday Serving Clinic', slug: 'tuesday-serving-clinic' };
 
-// Two weeks out, so the registration deadline can fall before the first class.
 function firstTuesdayTwoWeeksOut(): string {
   for (let days = 14; ; days++) {
     const date = dateFromToday(days);
@@ -143,7 +142,6 @@ test.describe('Training: the series waitlist', () => {
   const waitingRows = (page: Page) => panel(page).locator(ENTRY_ROWS);
   const promoteButton = (page: Page) => panel(page).getByRole('button', { name: /^Promote/ });
 
-  /** A published program whose every class holds `held` of `places`, so a series with `held` equal to `places` is full. */
   async function waitingProgram(page: Page, places: number, weeks = 3) {
     const admin = await memberOf(page, 'admin');
     await seedTraining(admin.tenant, { ...SERVING, locations: [PELICAN], coachName: 'Dana Ruiz' });

@@ -27,13 +27,11 @@ export const UPDATE_PROMPT_LOADER = new InjectionToken<() => Promise<Type<unknow
 );
 
 const CARD = `${FLOATING_CARD_CLASSES} fixed inset-x-3 bottom-3 z-40 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:inset-x-auto sm:end-4 sm:bottom-4 sm:w-96`;
-/** The prompt's Reload button without the classes that never apply here (an icon, the invalid and disabled states, an anchor), so the initial bundle carries fewer. */
 const RELOAD_BUTTON =
   'rounded-lg border border-transparent bg-clip-padding text-sm font-medium active:not-aria-[haspopup]:translate-y-px inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none h-8 gap-1.5 px-2.5 bg-primary text-primary-foreground';
 
 type PromptLoad = 'pending' | 'loaded' | 'failed';
 
-/** Stays in the initial bundle because it owns the page's only status region, which must be there empty from the first render, and the message a page needs when the prompt's chunk cannot load. */
 @Component({
   selector: 'app-update-fallback',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -78,7 +76,6 @@ export class UpdatePromptFallback {
       ? 'A new version of Omni League is ready.'
       : '',
   );
-  /** A ready version shows its message only once the prompt cannot, because a pending chunk would flash an alert on every normal load. */
   protected readonly showsMessage = computed(() => {
     const card = this.updates.card();
     const load = this.load();
@@ -100,7 +97,6 @@ export class UpdatePromptFallback {
         body.style.paddingBottom = space;
       };
       write();
-      // Every supported browser has ResizeObserver; jsdom (unit tests) does not.
       const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(write);
       observer?.observe(card);
       onCleanup(() => {
@@ -112,11 +108,6 @@ export class UpdatePromptFallback {
   }
 }
 
-/**
- * The fallback and then the prompt are added at the end of `<body>`, after the app, so Tab reaches them after the page content.
- * They are created in the browser only and never in the server render, so the server HTML that crawlers see does not change.
- * The initializer neither awaits nor returns the prompt's import, so bootstrap and hydration never wait for the chunk.
- */
 export function provideUpdatePrompt(): EnvironmentProviders {
   return makeEnvironmentProviders([
     provideAppInitializer(() => {
@@ -139,7 +130,6 @@ export function provideUpdatePrompt(): EnvironmentProviders {
   ]);
 }
 
-/** The fallback's message is gone before the prompt renders, and focus on its Reload follows to the prompt's, so it never falls to `<body>`. */
 function mountPrompt(
   prompt: Type<unknown>,
   fallback: ComponentRef<UpdatePromptFallback>,

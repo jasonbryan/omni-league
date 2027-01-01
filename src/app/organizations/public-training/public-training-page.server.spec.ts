@@ -30,7 +30,6 @@ import {
   trainingQueryResults,
 } from './testing/training-data';
 
-// renderApplication swaps jsdom's DOM classes for domino's on the global; put them back after each test.
 let restoreDomGlobals: () => void;
 beforeEach(() => {
   restoreDomGlobals = snapshotDomGlobals();
@@ -42,12 +41,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/**
- * `Meta` with its tags created in the render's own document. `Meta` creates them through the root
- * DOM adapter, which @angular/common sets once per process (`_DOM ??= adapter`): in this shared
- * unit-test worker that is the browser adapter, whose jsdom elements domino's head rejects. A real
- * server sets only domino's adapter, so the app itself needs no such provider.
- */
 function metaInRenderDocument(): Meta {
   const meta = new Meta();
   const doc = inject(DOCUMENT);
@@ -177,7 +170,6 @@ describe('PublicTrainingPage server render', () => {
     expect({ ...frame, navs: [] }).toEqual({ ...PUBLIC_FRAME, navs: [] });
     expect(frame.navs.at(-1)).toBe('Footer');
 
-    // Neither the token nor any other query parameter reaches the cacheable HTML.
     expect(html).not.toContain('SECRET');
     expect(html).not.toContain('ott=');
     expect(html).not.toContain('x=1');

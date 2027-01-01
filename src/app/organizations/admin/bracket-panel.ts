@@ -388,7 +388,6 @@ export class BracketPanel {
     return count > 0 ? unconfirmedNote(count) : null;
   });
 
-  /** Why there is no Create action, in the order the server checks. */
   protected readonly reason = computed(() => {
     if (this.seeds().length < MIN_BRACKET_TEAMS) return BRACKET_MESSAGES.tooFewTeams;
     const tournament = this.tournament();
@@ -510,14 +509,12 @@ export class BracketPanel {
     this.dialog().focusAlert();
   }
 
-  /** A failure or an offline answer takes focus, because it often sits away from the control that was pressed. */
   private show(notice: Notice): void {
     this.notice.set(notice);
     if (notice.kind === 'created') return;
     afterNextRender(() => this.noticeAlert()?.focus(), { injector: this.injector });
   }
 
-  /** Moving a row can drop focus from the pressed button; a reply that arrives after the user went elsewhere leaves focus there. */
   private refocusUnlessMoved(button: HTMLElement): void {
     afterNextRender(
       () => {

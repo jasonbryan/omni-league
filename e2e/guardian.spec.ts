@@ -28,9 +28,7 @@ interface Season {
 const named = (label: string, name: string): TestUser => ({ ...newUser(label), name });
 
 interface SeasonOptions {
-  /** Has already signed up in the browser. */
   captain?: TestUser;
-  /** People who never sign in, for `sharks` to name. */
   accounts?: TestUser[];
   sharks?: Pick<BatchTeam, 'playerEmails' | 'minors'>;
 }

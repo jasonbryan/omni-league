@@ -81,7 +81,6 @@ describe('reportSuspensions', () => {
 
   it('counts a suspension that ended the step before any tick saw it', async () => {
     const lines = await run((host) => {
-      // The clock moves with no tick, as when the step ends right at the wake.
       host.jump(31_000);
     });
     assert.equal(lines.length, 2);

@@ -38,7 +38,6 @@ export interface CampSessionSend {
   dailyStartTime?: string;
   dailyEndTime?: string;
   places: number;
-  /** Left out for no price. */
   priceCents?: number;
 }
 
@@ -74,7 +73,6 @@ const EMPTY: CampSessionTextModel = {
   price: '',
 };
 
-/** The fields whose rule reads another field, so a change to that one can fix or break this one. */
 const READS: Partial<Record<CampSessionField, readonly (keyof CampSessionTextModel)[]>> = {
   endDate: ['startDate', 'endDate'],
   registrationDeadline: ['startDate', 'registrationDeadline'],
@@ -100,7 +98,6 @@ function inputErrorOf(failure: unknown): FieldRefusal | null {
 
 const timeOrNothing = (text: string): string | undefined => (text === '' ? undefined : text);
 
-/** The rules and messages are `convex/lib/campSessionInput.ts` and `campSessionPricing.ts`, which `campSessions.add` applies again. */
 export class CampSessionFormState {
   readonly model: WritableSignal<CampSessionTextModel> = signal({ ...EMPTY });
   readonly fields: FieldTree<CampSessionTextModel>;
@@ -115,9 +112,7 @@ export class CampSessionFormState {
 
   readonly errors: Record<CampSessionField, Signal<string | null>>;
 
-  /** The floor is undefined while the payment settings are not ready. */
   constructor(floorCents: () => number | undefined) {
-    // `required` puts the attribute on the inputs; the messages come from `campSessionInput.ts`, so the form and `campSessions.add` agree.
     this.fields = form(this.model, (path) => {
       required(path.name);
       required(path.startDate);
@@ -164,7 +159,6 @@ export class CampSessionFormState {
 
   left(field: CampSessionField): void {
     this.shown[field].left();
-    // A rule that reads this field may now be broken by it, but only a field the user has typed in is scolded.
     for (const other of CAMP_SESSION_FIELDS) {
       if (other !== field && READS[other]?.includes(field) && this.fields[other]().dirty()) {
         this.shown[other].left();
@@ -172,7 +166,6 @@ export class CampSessionFormState {
     }
   }
 
-  /** Keeps what the next session of the camp probably shares: its times, places, and price. */
   clear(): void {
     this.model.update((m) => ({
       ...EMPTY,

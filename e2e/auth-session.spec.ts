@@ -51,8 +51,6 @@ async function settle(page: Page): Promise<void> {
 }
 
 test.describe('auth session store', () => {
-  // Remote runs: the production build's service worker would hide the auth requests these tests
-  // intercept and count.
   test.beforeEach(async ({ context }) => {
     if (remoteBaseUrl) await holdServiceWorkerRegistration(context);
   });
@@ -73,16 +71,12 @@ test.describe('auth session store', () => {
     await expect(panel(page)).toContainText(user.name);
     await reloadTokens;
     expect(count(seen, GET_SESSION)).toBe(1);
-    // Two token requests: the first, and the fresh one the Convex client asks for once the server
-    // confirms it.
     expect(count(seen, TOKEN)).toBe(2);
 
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(`${baseURL}/`);
     expect(await storesSessionToken(page)).toBe(false);
-    // The sign-out response stores an empty session token; the session store's refetch removes it.
     await settle(page);
-    // The key may still be present after sign-out, so its presence is not the test.
     expect(await page.evaluate((key) => localStorage.getItem(key) !== null, STORE_KEY)).toBe(true);
 
     seen.length = 0;
@@ -98,10 +92,6 @@ test.describe('auth session store', () => {
   });
 });
 
-/**
- * Failure injection: an aborted request logs a resource error that the console fixture would
- * report, so these use the plain `test` and check page and console errors themselves.
- */
 base.describe('auth token failures', () => {
   base.beforeEach(async ({ context }) => {
     if (!remoteBaseUrl) return;
@@ -163,7 +153,6 @@ base.describe('auth token failures', () => {
           page.getByRole('heading', { level: 1, name: 'Account settings' }),
         ).toBeVisible();
         await expect.poll(() => tokenRequests).toBeGreaterThanOrEqual(1);
-        // Give the Convex client time to authenticate if it were going to.
         await page.waitForTimeout(3_000);
         await expect(page.getByRole('main')).not.toContainText(user.name);
         expect(meAnswers).toEqual([]);
@@ -194,8 +183,6 @@ base.describe('auth token failures', () => {
 });
 
 test.describe('auth session store: edge cases', () => {
-  // Remote runs: the production build's service worker would hide the auth requests these tests
-  // intercept and count.
   test.beforeEach(async ({ context }) => {
     if (remoteBaseUrl) await holdServiceWorkerRegistration(context);
   });
@@ -211,8 +198,6 @@ test.describe('auth session store: edge cases', () => {
     await expect(panel(page)).toContainText(alice.name);
     await first;
 
-    // Holds the Convex client's forced refresh, with Alice's real token in it, until Bob has signed
-    // in.
     let intercepted = 0;
     let heldToken = '';
     let release: () => void = () => undefined;
@@ -258,7 +243,6 @@ test.describe('auth session store: edge cases', () => {
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(`${baseURL}/`);
 
-    // Client-side navigation keeps this document, so the held request stays in flight.
     await page.evaluate(() => {
       history.pushState(null, '', '/sign-up?returnTo=%2Fapp%2Faccount');
       dispatchEvent(new PopStateEvent('popstate', { state: null }));
@@ -310,7 +294,6 @@ base.describe('auth token failures: a slow token request', () => {
           (url) => url.pathname === TOKEN,
           async (route) => {
             starts.push(Date.now());
-            // Slow enough that the Convex client's second setAuth call starts while it waits.
             await new Promise((resolve) => setTimeout(resolve, 1_500));
             if (failure === 'network') return route.abort('failed');
             return route.fulfill({
@@ -330,8 +313,6 @@ base.describe('auth token failures: a slow token request', () => {
         ).toBeVisible();
         await page.waitForTimeout(5_000);
         await expect(page.getByRole('main')).not.toContainText(user.name);
-        // Both setAuth calls share the first (slow) request; the forced refetch after a null token
-        // is the second. Unshared, the first two would start together.
         expect(starts).toHaveLength(2);
         expect(starts[1] - starts[0]).toBeGreaterThanOrEqual(1_400);
         expect(pageErrors).toEqual([]);

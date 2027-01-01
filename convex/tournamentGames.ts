@@ -70,7 +70,6 @@ const gameTeamValidator = v.union(v.null(), v.object({ teamId: v.id('teams'), na
 const resultViewValidator = v.object({
   score: scoreValidator,
   forfeitTeamId: v.union(v.null(), v.id('teams')),
-  /** What an Undo or a Clear sends back as `expected`, so it acts only on this result. */
   resultEnteredAt: v.number(),
 });
 
@@ -80,9 +79,7 @@ const bracketGameValidator = v.object({
   teams: v.array(gameTeamValidator),
   winnerTeamId: v.union(v.null(), v.id('teams')),
   result: v.union(v.null(), resultViewValidator),
-  /** A later game has a result, so Undo, Clear, and Correct are refused. */
   locked: v.boolean(),
-  /** Why the game is locked: the next game, or for a double-elimination bracket the game the loser went to; absent while it is not. */
   lockedBy: v.optional(v.union(v.literal('next'), v.literal('loser'))),
   reports: v.array(reportViewValidator),
 });
@@ -100,11 +97,8 @@ const setupValidator = v.object({
     v.null(),
     v.object({
       hasResult: v.boolean(),
-      /** The team that wins the tournament, once it is decided. */
       winner: v.union(v.null(), gameTeamValidator),
-      /** The winners' bracket, which a single-elimination bracket is entirely. */
       rounds: v.array(bracketRoundValidator),
-      /** Set for double elimination, with the losers' bracket and the grand final's one or two games. */
       bracketType: v.optional(v.literal('double')),
       losersRounds: v.optional(v.array(bracketRoundValidator)),
       grandFinalRounds: v.optional(v.array(bracketRoundValidator)),
@@ -118,7 +112,6 @@ function resultViewOf(game: Doc<'tournamentGames'>) {
     stored && {
       score: stored.score,
       forfeitTeamId: stored.forfeitTeamId ?? null,
-      // The one writer sets the time with the score, so 0 only satisfies the optional field's type.
       resultEnteredAt: game.resultEnteredAt ?? 0,
     }
   );
@@ -192,11 +185,9 @@ export const getSetup = query({
   returns: v.union(v.null(), setupValidator),
   handler: async (ctx, { orgSlug, tournamentSlug }) => {
     const organization = await findOrganizationBySlug(ctx, orgSlug);
-    // Null for any caller: the public page already shows whether the organization exists.
     if (!organization) return null;
     const found = await findTournamentBySlugs(ctx, organization, tournamentSlug);
     if (!found) {
-      // Only staff learn that a web address is unused.
       await requireStaffOrForbidden(ctx, organization._id);
       return null;
     }
@@ -219,7 +210,6 @@ export const getSetup = query({
   },
 });
 
-/** The answer names the new place, so the page can announce it. */
 export const moveSeed = mutation({
   args: {
     tournamentId: v.id('tournaments'),
@@ -256,7 +246,6 @@ export const moveSeed = mutation({
   },
 });
 
-/** An existing bracket is replaced only when the caller says so, after the page has asked the organizer to confirm. */
 export const createBracket = mutation({
   args: { tournamentId: v.id('tournaments'), replace: v.optional(v.boolean()) },
   returns: v.object({ gameCount: v.number(), replaced: v.boolean() }),
@@ -315,7 +304,6 @@ export const undoResult = mutation({
   args: {
     gameId: v.id('tournamentGames'),
     restore: v.optional(storedResultValidator),
-    // The `resultEnteredAt` the page was shown. Absent from the previous release's frontend, which acts on whatever the game holds.
     expected: v.optional(v.number()),
   },
   returns: v.null(),
@@ -328,7 +316,6 @@ export const undoResult = mutation({
       refuseBracket({ code: 'resultChanged', message: BRACKET_MESSAGES.resultChanged });
     }
     if (restore) {
-      // The score of a forfeit is rebuilt, so a restore cannot store a forfeit with a score the sport does not give.
       const result =
         restore.forfeitTeamId === undefined
           ? checkedResult(game, tournament, program.sport, restore)
@@ -345,15 +332,12 @@ const poolTeamValidator = v.object({
   teamId: v.id('teams'),
   name: v.string(),
   rosterCount: v.number(),
-  /** The team's place in the seed order of the confirmed teams, from 1; 0 for a team that is not confirmed. */
   seed: v.number(),
-  /** Set for a team that is in its pool only because of the games it is in. */
   notConfirmed: v.optional(v.literal(true)),
 });
 
 const poolsValidator = v.object({
   confirmedCount: v.number(),
-  /** The unconfirmed teams that are in no pool game. */
   unconfirmedCount: v.number(),
   pools: v.array(
     v.object({
@@ -365,22 +349,17 @@ const poolsValidator = v.object({
           round: v.number(),
           slot: v.number(),
           teams: v.array(gameTeamValidator),
-          /** `null` for a game with no result, and for a tie. */
           winnerTeamId: v.union(v.null(), v.id('teams')),
           result: v.union(v.null(), resultViewValidator),
-          /** The bracket exists, so the result cannot change. */
           locked: v.boolean(),
           reports: v.array(reportViewValidator),
         }),
       ),
     }),
   ),
-  /** Every confirmed team in seed order, which the split follows. */
   seeds: v.array(poolTeamValidator),
-  /** The confirmed teams that no pool holds. */
   unassigned: v.array(poolTeamValidator),
   gamesCreated: v.boolean(),
-  /** The games are the round robin of the pools as they stand. */
   gamesCurrent: v.boolean(),
   hasResult: v.boolean(),
 });
@@ -390,11 +369,9 @@ export const getPools = query({
   returns: v.union(v.null(), poolsValidator),
   handler: async (ctx, { orgSlug, tournamentSlug }) => {
     const organization = await findOrganizationBySlug(ctx, orgSlug);
-    // Null for any caller: the public page already shows whether the organization exists.
     if (!organization) return null;
     const found = await findTournamentBySlugs(ctx, organization, tournamentSlug);
     if (!found) {
-      // Only staff learn that a web address is unused.
       await requireStaffOrForbidden(ctx, organization._id);
       return null;
     }
@@ -477,14 +454,12 @@ const poolChangeValidator = v.object({
   pool: v.union(poolValidator, v.null()),
 });
 
-/** What `undoSplitPools` takes back: the pools the split replaced, the ones it wrote, and the games it left in place. */
 const splitUndoValidator = v.object({
   earlier: v.array(poolChangeValidator),
   written: v.array(poolChangeValidator),
   gameIds: v.array(v.id('tournamentGames')),
 });
 
-/** Replaces any earlier split; the games already created stay until they are recreated. */
 export const splitPools = mutation({
   args: { tournamentId: v.id('tournaments'), poolCount: v.number() },
   returns: v.object({
@@ -509,7 +484,6 @@ export const splitPools = mutation({
   },
 });
 
-/** Restores the pools a split replaced, only while the teams and the pool games are as the split left them. */
 export const undoSplitPools = mutation({
   args: { tournamentId: v.id('tournaments'), ...splitUndoValidator.fields },
   returns: v.null(),
@@ -539,7 +513,6 @@ export const undoSplitPools = mutation({
     }
     const { seeds, unconfirmed, kept } = await poolPlay(ctx, tournament);
     const confirmed = new Set(seeds.map((team) => team._id));
-    // A team that is not confirmed goes back only to the pool of the games it is still in.
     const restored = earlier.map(({ teamId, pool }) => ({
       teamId,
       pool: confirmed.has(teamId) || kept.get(teamId) === pool ? pool : null,
@@ -559,7 +532,6 @@ export const undoSplitPools = mutation({
   },
 });
 
-/** The answer names the new pool, so the page can announce it. */
 export const movePoolTeam = mutation({
   args: { tournamentId: v.id('tournaments'), teamId: v.id('teams'), pool: poolValidator },
   returns: v.object({ pool: poolValidator, poolTeamCount: v.number() }),
@@ -598,7 +570,6 @@ export const movePoolTeam = mutation({
   },
 });
 
-/** Existing pool games are replaced only when the caller says so, after the page has asked the organizer to confirm. */
 export const createPoolGames = mutation({
   args: { tournamentId: v.id('tournaments'), replace: v.optional(v.boolean()) },
   returns: v.object({ gameCount: v.number(), replaced: v.boolean() }),
@@ -626,9 +597,7 @@ const rankedTeamValidator = v.object({
   teamId: v.id('teams'),
   name: v.string(),
   pool: poolValidator,
-  /** The team's place in its pool, from 1. */
   place: v.number(),
-  /** Set when the team shares its place in the pool with another: the place, and a `level` that two teams share only when seed order alone put one ahead. */
   tie: v.union(v.null(), v.object({ place: v.number(), level: v.number() })),
   notConfirmed: v.optional(v.literal(true)),
 });
@@ -642,20 +611,16 @@ export const getPoolBracket = query({
       smallestPool: v.number(),
       gamesCreated: v.boolean(),
       gamesWithoutResult: v.number(),
-      /** Every team in a pool when every pool game has a confirmed result, else empty: the pool winners first, then the runners-up, and so on. */
       ranked: v.array(rankedTeamValidator),
-      /** The existing bracket's teams in seed order, else empty, so the page starts from the bracket it shows. */
       bracketSeeds: v.array(v.id('teams')),
       bracket: setupValidator.fields.bracket,
     }),
   ),
   handler: async (ctx, { orgSlug, tournamentSlug }) => {
     const organization = await findOrganizationBySlug(ctx, orgSlug);
-    // Null for any caller: the public page already shows whether the organization exists.
     if (!organization) return null;
     const found = await findTournamentBySlugs(ctx, organization, tournamentSlug);
     if (!found) {
-      // Only staff learn that a web address is unused.
       await requireStaffOrForbidden(ctx, organization._id);
       return null;
     }
@@ -693,14 +658,11 @@ export const getPoolBracket = query({
   },
 });
 
-/** An existing bracket is replaced only when the caller says so, after the page has asked the organizer to confirm. */
 export const createBracketFromPools = mutation({
   args: {
     tournamentId: v.id('tournaments'),
     advancePerPool: v.number(),
-    /** The teams of the pools in the order the page showed them, so a result corrected since is refused instead of bracketed on old standings. */
     expectedRanking: v.array(v.id('teams')),
-    /** The advancing teams in seed order, `advancePerPool` from each pool, which may override who the pool results put through; absent takes the pool results. */
     seedOrder: v.optional(v.array(v.id('teams'))),
     replace: v.optional(v.boolean()),
   },

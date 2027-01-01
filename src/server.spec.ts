@@ -102,7 +102,6 @@ describe('netlifyAppEngineHandler', () => {
     ['an Error whose message and stack hold the URL', (url: string) => new Error(`failed: ${url}`)],
     ['a non-Error value holding the URL', (url: string) => `failed: ${url}`],
   ])('keeps the query string out of the log when the engine throws %s', async (_, makeError) => {
-    // A non-Error rejection is deliberate: app code can reject with anything.
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
     useEngine((req) => Promise.reject(makeError(req.url)));
 
@@ -208,8 +207,6 @@ describe('netlifyAppEngineHandler', () => {
   });
 });
 
-// A request path that starts with two slashes (after URL parsing, so also `/\x`, `/x/..//x`, and `/%2e%2e//x`) makes Angular throw NG05702 before any component renders.
-// The handler answers with a permanent redirect to the same path with one leading slash: a relative `Location` that cannot name another host, so it is not an open redirect.
 describe('netlifyAppEngineHandler, a path with a leading double slash', () => {
   afterEach(() => {
     setAppEngineForTesting(undefined);
@@ -244,7 +241,6 @@ describe('netlifyAppEngineHandler, a path with a leading double slash', () => {
     expect(response.status).toBe(301);
     expect(response.headers.get('Location')).toBe(location);
     expect(resolvedLocation(response, path).origin).toBe('http://localhost');
-    // The Location carries the request's query string, so no shared cache may store it.
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(await response.text()).toBe('');
     expect(engine.handle).not.toHaveBeenCalled();
@@ -266,8 +262,6 @@ describe('netlifyAppEngineHandler, a path with a leading double slash', () => {
     },
   );
 
-  // Every combination of up to four of these pieces after the first slash: whatever the parser
-  // makes of it, the engine never sees a path starting with `//`, and a redirect stays on this site.
   it('never hands the engine a path starting with // and never redirects off the site', async () => {
     const pieces = [
       '/',
@@ -320,7 +314,6 @@ describe('netlifyAppEngineHandler, a path with a leading double slash', () => {
   });
 });
 
-// `noindex` on non-production Netlify builds. The flag is the build-time `__NOINDEX__` define set by scripts/ng-convex.mjs from Netlify's CONTEXT; the server entry reads no environment at runtime.
 describe('netlifyAppEngineHandler X-Robots-Tag', () => {
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -402,7 +395,6 @@ describe('netlifyAppEngineHandler X-Robots-Tag', () => {
   });
 });
 
-// A page on another site that opened the app must lose its window handle, and no site may frame the app.
 describe('netlifyAppEngineHandler security headers', () => {
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -507,8 +499,6 @@ describe('netlifyAppEngineHandler security headers', () => {
   });
 });
 
-// Every response from the handler varies the cache key by the whole query string, and the redirect, whose Location copies the query string, is never stored:
-// keyed by path alone, Netlify's CDN would serve one visitor's HTML or Location to another.
 describe('netlifyAppEngineHandler cache key', () => {
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -587,8 +577,6 @@ describe('netlifyAppEngineHandler cache key', () => {
   });
 });
 
-// The router normalizes some URLs (`/x//` to `/x/`, `/x/(y)` to `/x`), and the engine then answers with a redirect that takes the status the route set.
-// A 404 there would carry the route's public Cache-Control, which the CDN stores. A redirect's Location can carry the request's query string, so no shared cache may store one.
 describe('netlifyAppEngineHandler, an engine response with a Location', () => {
   afterEach(() => {
     setAppEngineForTesting(undefined);
@@ -707,10 +695,6 @@ describe('netlifyAppEngineHandler, an engine response with a Location', () => {
   });
 });
 
-// A path with one leading slash that the router still reads as `//...` (`/(//evil.com)` is an empty
-// first segment), as a named-outlet route (the app has no named `<router-outlet>`), or cannot parse
-// at all can never render as itself. Angular would log NG05702 with a stack, or warn NG04018 and
-// render `/`, on every such request. The handler answers the plain 404 without calling the engine.
 describe('netlifyAppEngineHandler, a path the router cannot render', () => {
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -731,18 +715,15 @@ describe('netlifyAppEngineHandler, a path the router cannot render', () => {
     '/x/(a:b//c:d)',
     '/a(b',
     '/;a=b//x',
-    // Angular's Location drops one trailing slash before the router parses the path.
     '/(x/',
     '/(x/?q=1',
     '/a(b/',
     '/(///',
     '/(a:b)/',
     '/x/(a:b)/',
-    // The router parses the path and the query string together.
     '/a(?token=A/B',
     '/x/(?q=1',
     '/(/?q=1',
-    // The router parses these to `/` and renders the home page for a path that is not `/`.
     '/(',
     '/()x',
     '/()',
@@ -756,7 +737,6 @@ describe('netlifyAppEngineHandler, a path the router cannot render', () => {
     '/()/x',
     '/()%20',
     '/()?q=1',
-    // The unroutable path wins over a malformed query string.
     '/(?q=%',
     '/()?q=%',
   ])('answers %s with the plain 404 without calling the engine', async (path) => {
@@ -809,8 +789,6 @@ describe('netlifyAppEngineHandler, a path the router cannot render', () => {
     },
   );
 
-  // The router cannot decode the query string, so it would warn NG04018 and render `/` whatever the path was. The handler renders the page as if there were no query string.
-  // Not a redirect: Netlify copies the request's query string into a Location that has none, so a redirect to the bare path would loop.
   it.each([
     ['/x?q=%', '/x'],
     ['/?q=%', '/'],
@@ -847,8 +825,6 @@ describe('netlifyAppEngineHandler, a path the router cannot render', () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
-  // Angular's `Location` drops one trailing slash before the router parses the URL, so the router reads `/x//?q=%` as `/x/?q=%`, cannot decode it, warns NG04018, and renders `/` with the public Cache-Control.
-  // `DefaultUrlSerializer.parse('/x//?q=%')` stops at `//` without reading the query string, so a check on the raw pathname misses it.
   it.each([
     ['/x//?q=%', '/x//'],
     ['/x/y//?q=%', '/x/y//'],

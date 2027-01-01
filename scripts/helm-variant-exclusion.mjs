@@ -28,8 +28,6 @@ const GROUP_NAMES = {
   button: groupNameOf(BUTTON_FILE),
   other: 'helm variant exclusion',
 };
-// The one call whose values come from the `hlmBtn` inputs and `provideBrnButtonConfig`, which the
-// rules below already cover.
 const BUTTON_OWN_CALL_ARGUMENTS = '{ variant: this.variant(), size: this.size() }';
 const squash = (text) => text.replace(/[\s,]+/g, '');
 
@@ -55,13 +53,6 @@ const fix = `remove that group's classes from the exclusion in ${STYLES}`;
 const message = (file, group, what, remedy = fix) =>
   `${PREFIX} ${file}: ${what} (group: ${group}; fix: ${remedy}; check: ${CHECK})`;
 
-/**
- * Tailwind reads a class wherever it stands between delimiters, so a class is "in" a text unless the
- * characters around it extend it into a longer class.
- * @param {string} text
- * @param {string} className
- * @returns {number} index of the first occurrence, or -1
- */
 function indexOfClass(text, className) {
   const continues = /[\w\-:[\]!%@/*&]/;
   for (let from = text.indexOf(className); from !== -1; from = text.indexOf(className, from + 1)) {
@@ -79,22 +70,9 @@ function indexOfClass(text, className) {
 
 const lineOf = (text, index) => text.slice(0, index).split('\n').length;
 
-/**
- * @typedef {{ name: string, value: string | null }} Attribute
- * @typedef {{ tag: string, attributes: Attribute[], index: number }} Element
- */
-
-// Angular reads `bind-x` as `[x]` and `bindon-x` as `[(x)]`.
 const bracketedName = (name) =>
   name.replace(/^bindon-(.+)$/, '[($1)]').replace(/^bind-(.+)$/, '[$1]');
 
-/**
- * Reads the open tag at `start` (a `<` followed by a letter). Returns null where the text is not a
- * tag, such as a comparison or a generic in TypeScript, so the scan skips it.
- * @param {string} text
- * @param {number} start
- * @returns {{ element: Element, end: number } | null}
- */
 function readOpenTag(text, start) {
   const tagName = /^[A-Za-z][\w:.-]*/.exec(text.slice(start + 1, start + 80));
   if (!tagName) return null;
@@ -138,10 +116,6 @@ function readOpenTag(text, start) {
   }
 }
 
-/**
- * @param {string} text
- * @returns {Element[]}
- */
 function elementsIn(text) {
   const elements = [];
   for (let at = text.indexOf('<'); at !== -1; at = text.indexOf('<', at + 1)) {
@@ -158,15 +132,9 @@ const nameWithoutBinding = (name) =>
     .replace(/^attr\./i, '')
     .toLowerCase();
 
-/**
- * @param {Element} element
- * @param {string} name lower case
- * @returns {Attribute[]}
- */
 const attributesNamed = (element, name) =>
   element.attributes.filter((attribute) => nameWithoutBinding(attribute.name) === name);
 
-/** `[attr.name]` sets an attribute, not the input, so only `name` and `[name]` count. */
 const inputsNamed = (element, name) =>
   element.attributes.filter((attribute) => {
     const written = attribute.name.toLowerCase();
@@ -183,11 +151,6 @@ const literalsIn = (expression) =>
     ([, single, double, template]) => single ?? double ?? template,
   );
 
-/**
- * @param {string} expression the code of a bound value or a property value
- * @param {(literal: string) => boolean} isAllowed
- * @returns {string | null} what is wrong with the value, or null
- */
 function expressionProblem(expression, isAllowed) {
   const trimmed = expression.trim();
   const literals = TEMPLATE_WITH_SUBSTITUTION.test(trimmed) ? [] : literalsIn(trimmed);
@@ -198,11 +161,6 @@ function expressionProblem(expression, isAllowed) {
   return null;
 }
 
-/**
- * @param {Attribute} attribute
- * @param {(literal: string) => boolean} isAllowed
- * @returns {string | null}
- */
 function attributeProblem(attribute, isAllowed) {
   const value = attribute.value ?? '';
   if (isBound(attribute)) return expressionProblem(value, isAllowed);
@@ -211,11 +169,6 @@ function attributeProblem(attribute, isAllowed) {
   return isAllowed(value.trim()) ? null : `the value is "${value.trim()}"`;
 }
 
-/**
- * @param {string} text from an opening bracket
- * @param {number} open index of the opening bracket
- * @returns {number} index of its closing bracket, or -1
- */
 function closingIndex(text, open) {
   const pairs = { '(': ')', '[': ']', '{': '}' };
   const stack = [];
@@ -256,11 +209,6 @@ const isSmallButtonSizeAllowed = (literal) => !SMALL_BUTTON_SIZES.has(literal);
 const isSideAllowed = (literal) => ALLOWED_SIDES.has(literal);
 const isNotFile = (literal) => literal.toLowerCase() !== 'file';
 
-/**
- * @param {string} file
- * @param {string} text
- * @returns {string[]}
- */
 function elementProblems(file, text) {
   const found = [];
   const usesInputClasses = /\bINPUT_CLASSES\b/.test(text) && !file.startsWith(INPUT_DIRECTORY);
@@ -367,11 +315,6 @@ const withoutComments = (text) =>
     .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '))
     .replace(/(^|\s)\/\/.*$/gm, '$1');
 
-/**
- * @param {string} file
- * @param {string} text
- * @returns {string[]}
- */
 function renamedOrIndirectProblems(file, text) {
   if (file.startsWith(UI_DIRECTORY)) return [];
   const found = [];
@@ -402,11 +345,6 @@ function renamedOrIndirectProblems(file, text) {
   return found;
 }
 
-/**
- * @param {string} file
- * @param {string} text
- * @returns {string[]}
- */
 function callProblems(file, text) {
   const found = [];
   const callPattern = /\b(provideBrnButtonConfig|buttonVariants)\s*\(/g;
@@ -453,11 +391,6 @@ function callProblems(file, text) {
   return found;
 }
 
-/**
- * @param {string} file
- * @param {string} text
- * @returns {string[]}
- */
 function controlClassProblems(file, text) {
   if (file.startsWith(UI_DIRECTORY)) return [];
   const found = [];
@@ -490,11 +423,6 @@ function controlClassProblems(file, text) {
   return found;
 }
 
-/**
- * @param {string} file
- * @param {string} text
- * @returns {string[]}
- */
 function sideStateProblems(file, text) {
   if (file.startsWith(SHEET_DIRECTORY)) return [];
   const found = [];
@@ -510,10 +438,6 @@ function sideStateProblems(file, text) {
   return found;
 }
 
-/**
- * @param {{ sources: Record<string, string>, stylesCss: string }} inputs
- * @returns {string[]} one line per problem
- */
 export function helmVariantProblems({ sources, stylesCss }) {
   const found = [];
   const files = Object.keys(sources).sort();
@@ -596,12 +520,6 @@ const unescapeCss = (identifier) =>
 
 const CLASS_TOKEN = /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\[\s\S]|[\w-]|\P{ASCII})+)/gu;
 
-/**
- * Finds a class as a whole token anywhere in the stylesheet, as Tailwind escapes it and the
- * production build minifies it.
- * @param {string} css
- * @returns {Set<string>} the listed classes that have a rule
- */
 export function helmVariantClassesIn(css) {
   const found = new Set();
   for (const [, token] of withoutCssComments(css).matchAll(CLASS_TOKEN)) {
@@ -611,13 +529,7 @@ export function helmVariantClassesIn(css) {
   return found;
 }
 
-/**
- * Checks Tailwind's actual output, so a class the source check misses still fails the build.
- * @param {string} browserDir `dist/<project>/browser`
- * @returns {Promise<string[]>} one line per problem
- */
 export async function builtHelmVariantProblems(browserDir) {
-  // The development build, which e2e runs, writes `styles.css` with no hash.
   const stylesheets = (await readdir(browserDir))
     .filter((name) => /^styles(?:-[^/]+)?\.css$/.test(name))
     .sort();

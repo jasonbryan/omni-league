@@ -33,15 +33,11 @@ import { reportedLine, reportedNote, reportedStatus, reportFailedText } from './
 export interface ReportableGame {
   gameId: string;
   stage: GameStage;
-  /** Names the game in the form's accessible name. */
   label: string;
-  /** In the order of the game, `a` first. */
   teamNames: readonly [string, string];
-  /** The team's own report. */
   report: { score: Score } | null;
 }
 
-/** A new game gets a new form, so no box or status carries over. */
 @Component({
   selector: 'app-score-report-form',
   imports: [
@@ -156,11 +152,8 @@ export class ScoreReportForm {
   readonly sport = input.required<Sport>();
   readonly setsPerGame = input.required<number>();
   readonly send = input.required<(score: Score) => Promise<unknown>>();
-  /** The server's own words for a refusal that is not about the score, or `null` for any other failure. */
   readonly refusalMessage = input.required<(failure: unknown) => string | null>();
-  /** Whether the game takes a report now. One it already has shows either way, and a typed score is kept. */
   readonly changeable = input(true);
-  /** Takes focus when the form goes with focus in it because the game takes no report any more. */
   readonly section = input<HTMLElement>();
 
   private readonly injector = inject(Injector);
@@ -241,7 +234,6 @@ export class ScoreReportForm {
     }
   }
 
-  /** The form and its Report score button are gone, so a reply that arrives after the user went elsewhere leaves focus there. */
   private focusStatusUnlessMoved(): void {
     const active = this.document.activeElement;
     if (active === null || active === this.document.body) this.statusAlert()?.focus();

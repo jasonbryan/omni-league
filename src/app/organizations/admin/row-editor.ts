@@ -41,9 +41,7 @@ export interface RowSaved {
   undo: () => Promise<unknown>;
 }
 
-/** What the editor calls the one value it edits. */
 export interface RowEditorWords {
-  /** In the ids and slots, such as "places". */
   name: string;
   label: string;
   inputMode: 'numeric' | 'decimal';
@@ -53,10 +51,8 @@ export interface RowEditorWords {
   restoreFailed: string;
 }
 
-/** `seen` is the text the row last held before the user typed `text`. */
 export type RowSave = (text: string, seen: string) => Promise<RowSaved>;
 
-/** Under the field when the text can put it right, and in the alert when it cannot. `seen` is what the row holds now. */
 export type RowRefusal =
   { under: 'field'; message: string } | { under: 'alert'; message: string; seen?: string };
 
@@ -64,7 +60,6 @@ export type RowRefusalOf = (failure: unknown, action: 'save' | 'undo') => RowRef
 
 interface RowText {
   text: string;
-  /** What the row held when the user started to type `text`. */
   seen: string;
 }
 
@@ -74,7 +69,6 @@ const SAVE_FAILED = 'Your change is still here. Check your connection and try ag
 const STATUS_CLASSES =
   'mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground';
 
-/** One value of a row, with its own Save and Undo. The server checks again, so `check` only has to agree with it. */
 @Component({
   selector: 'app-row-editor',
   imports: [
@@ -216,10 +210,8 @@ export class RowEditor {
   readonly target = input.required<string>();
   readonly subject = input.required<string>();
   readonly words = input.required<RowEditorWords>();
-  /** What the row holds, as the field's text. */
   readonly value = input.required<string>();
   readonly description = input.required<(text: string) => string>();
-  /** Why the value cannot change now, in place of the field's description. */
   readonly closed = input<string | null>(null);
   readonly check = input.required<(text: string) => string | null>();
   readonly save = input.required<RowSave>();
@@ -235,7 +227,6 @@ export class RowEditor {
     return { input: base, description: `${base}-description`, error: `${base}-error` };
   });
 
-  /** Follows what the row holds until the user types, so a live change never overwrites their text. */
   protected readonly model: WritableSignal<RowText> = linkedSignal<string, RowText>({
     source: () => this.value(),
     computation: (value, previous) =>
@@ -258,7 +249,6 @@ export class RowEditor {
 
   private readonly typed = signal(false);
   readonly saving = signal(false);
-  /** The field holds typing that no save has taken. */
   readonly unsaved = computed(
     () => this.closed() === null && this.typed() && this.model().text !== this.model().seen,
   );
@@ -339,7 +329,6 @@ export class RowEditor {
     };
   }
 
-  /** The live answer can come before the save's, and the user can type during either. */
   private settle(saved: string): void {
     this.model.update((model) => ({ ...model, seen: saved }));
     if (this.model().text !== saved) return;
@@ -359,13 +348,11 @@ export class RowEditor {
     const undone = this.model().seen;
     try {
       await undo();
-      // Another organizer's value can arrive before this answer, and then the row no longer holds the restored one.
       this.model.update((model) =>
         model.seen === undone ? { ...model, seen: this.restored.value } : model,
       );
       this.outcome.set({ text: this.restored.status, undo: null });
       if (!this.destroyed) this.undone.emit();
-      // The Undo button that had focus is gone.
       this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());
     } catch (failure) {
       this.undoFailed(failure);
@@ -386,7 +373,6 @@ export class RowEditor {
       this.focusField();
       return;
     }
-    // The alert shows what the row holds now, so a second Save replaces it knowingly.
     const seen = refusal?.seen;
     if (seen !== undefined) this.model.update((model) => ({ ...model, seen }));
     this.showAlert({ kind: 'failed', description: refusal?.message ?? SAVE_FAILED });
@@ -401,11 +387,9 @@ export class RowEditor {
     this.undoNote.set(refusal?.message ?? this.words().restoreFailed);
     if (refusal?.under !== 'alert') return;
     this.outcome.update((outcome) => outcome && { ...outcome, undo: null });
-    // The Undo button that had focus is gone.
     this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());
   }
 
-  /** Runs before the template removes the field and its button, which would drop focus to the page. */
   private moveFocusFromField(): void {
     if (!untracked(this.box).nativeElement.querySelector(':focus')) return;
     this.focusAfterRender(() => this.closedNote()?.nativeElement.focus({ preventScroll: true }));

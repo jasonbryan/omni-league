@@ -17,11 +17,6 @@ export function decodeTransferred(entry: TransferredQuery): { value?: unknown; e
   return { value: undefined };
 }
 
-/**
- * Open until the application first becomes stable, then closed for good, mirroring Angular's `HttpClient` transfer cache,
- * so later navigations never show server-render data. `provideConvex()` closes it from an app initializer,
- * which runs while bootstrap holds its own pending task.
- */
 @Injectable({ providedIn: 'root' })
 export class ConvexHydrationWindow {
   private open = true;

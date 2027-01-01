@@ -32,7 +32,6 @@ const INVITE = {
   organizationName: 'Gulf Coast Sport & Social',
   expiresAt: EXPIRES,
 };
-// A tournament team fills the season and league fields the previous frontend reads.
 const TOURNAMENT_INVITE = {
   status: 'valid',
   teamName: 'Sand Crabs',

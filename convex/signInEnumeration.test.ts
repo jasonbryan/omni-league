@@ -1,6 +1,4 @@
 /// <reference types="vite/client" />
-// Load slows both halves of an adjacent known/unknown pair alike, while a missing dummy hash (a full
-// scrypt) shows in every pair.
 import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -47,7 +45,6 @@ beforeEach(() => {
   vi.stubEnv('CONVEX_SITE_URL', 'http://127.0.0.1:3211');
   vi.stubEnv('SITE_URL', SITE_URL);
   vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-0123456789abcdef0123456789');
-  // Sending off: a sign-up signs in at once. emailVerification.test.ts covers sending on.
   vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
   vi.stubEnv('IS_TEST', 'true');
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', undefined);
@@ -67,7 +64,7 @@ test('a wrong password for a known address and for an unknown one: same answer, 
     adultConfirmed: true,
   });
   expect(up.status).toBe(200);
-  await timed(t, EMAIL); // warm-up: module load, first scrypt
+  await timed(t, EMAIL);
   let knownFailures = 1;
   await timed(t, 'warm.up@example.com');
 
@@ -75,12 +72,10 @@ test('a wrong password for a known address and for an unknown one: same answer, 
   const unknown: Awaited<ReturnType<typeof timed>>[] = [];
   for (let i = 0; i < PAIRS; i++) {
     if (knownFailures === FREE_FAILURES - 1) {
-      // A correct password clears the failure count, so no known sample is throttled.
       const signedIn = await post(t, 'sign-in/email', { email: EMAIL, password: PASSWORD });
       expect(signedIn.status).toBe(200);
       knownFailures = 0;
     }
-    // Each unknown address is new, so no unknown sample is throttled.
     const nobody = `nobody.${i}@example.com`;
     if (i % 2 === 0) {
       unknown.push(await timed(t, nobody));

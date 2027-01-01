@@ -21,14 +21,11 @@ import {
 } from './lib/pushResponse';
 import { isAllowedPushEndpoint } from './lib/pushSubscription';
 
-// Fixed by the library: it signs a token for 12 hours.
 const TOKEN_LIFETIME_MS = 12 * 60 * 60 * 1000;
-// Apple asks for no more than one new token an hour, so a token is replaced only this long before it expires.
 const TOKEN_REFRESH_MARGIN_MS = 60 * 60 * 1000;
 const MAX_RATE_LIMIT_RETRIES = 1;
 const MAX_REASON_LENGTH = 40;
 const STALE_TOKEN_BATCH = 20;
-// A cached token the push service refuses would otherwise fail every send to that origin until it expires.
 const TOKEN_REJECTIONS: ReadonlySet<string> = new Set(['BadJwtToken', 'ExpiredJwtToken']);
 
 const target = v.union(
@@ -47,7 +44,6 @@ export const prepare = internalMutation({
   returns: target,
   handler: async (ctx, { subscriptionId, userId }) => {
     const row = await ctx.db.get('pushSubscriptions', subscriptionId);
-    // push.subscribe gives an endpoint another user's row, so a send scheduled for the old owner must not reach it.
     if (row?.userId !== userId) return { status: 'skip' as const };
     if (row.expirationTime !== undefined && row.expirationTime <= Date.now()) {
       await ctx.db.delete('pushSubscriptions', row._id);
@@ -111,7 +107,6 @@ export const saveToken = internalMutation({
       .query('pushVapidTokens')
       .withIndex('by_origin', (q) => q.eq('origin', key.origin))
       .take(STALE_TOKEN_BATCH);
-    // Origins differ per Windows push host, so tokens for hosts no longer used are dropped as they expire.
     const expired = await ctx.db
       .query('pushVapidTokens')
       .withIndex('by_expiresAt', (q) => q.lt('expiresAt', Date.now()))
@@ -147,7 +142,6 @@ export const expireTestSend = internalMutation({
   },
 });
 
-// Only a short word from the push service is logged: a body could echo the endpoint.
 async function reasonOf(response: Response): Promise<string | null> {
   try {
     const body: unknown = await response.json();
@@ -190,7 +184,6 @@ async function authorizationFor(
       headers: { authorization },
     } = await vapidHeaders(subscription, vapid));
   } catch (error) {
-    // The error text is left out: it could carry key material.
     console.error(
       `VAPID token not signed (${error instanceof Error ? error.name : 'error'}): check VAPID_PRIVATE_KEY, VAPID_PUBLIC_KEY and VAPID_SUBJECT`,
     );
@@ -223,7 +216,6 @@ export const deliver = internalAction({
       console.error(`Web Push is not configured: set ${missingPushConfig().join(', ')}`);
       return null;
     }
-    // A fault here is the server's, so it never counts against the device.
     let payload: string;
     try {
       payload = pushPayload(args.message, config.siteUrl);
@@ -269,7 +261,6 @@ export const deliver = internalAction({
     try {
       response = await fetch(row.endpoint, {
         method: 'POST',
-        // A redirect would leave the allow-list.
         redirect: 'error',
         headers: {
           Authorization: authorization,

@@ -23,7 +23,6 @@ import { TeamPage } from './team-page';
 const PLAYERS = { kind: 'players', text: 'Needs 3 more players' };
 const PRICE_DUE = { kind: 'team_price_due', text: 'Team price due' };
 
-/** Its heading has one link fewer: a season's league and season are two. */
 const IN_TOURNAMENT = {
   league: undefined,
   season: undefined,
@@ -50,7 +49,6 @@ async function offline() {
   return o;
 }
 
-/** The page's own links and buttons with a paid team price. */
 const PAGE_STOPS = { phone: 7, desktop: 7 };
 
 const STATES = [

@@ -9,9 +9,7 @@ interface ReasonWords {
 }
 
 interface ReasonText extends ReasonWords {
-  /** Where the words differ. */
   tournament?: Partial<ReasonWords>;
-  /** A camp's or a training program's. */
   program?: Partial<ReasonWords>;
 }
 
@@ -33,7 +31,6 @@ const KNOWN_REASONS: Record<BilledFeeReason, ReasonText> = {
 };
 const REASONS = new Map<string, ReasonText>(Object.entries(KNOWN_REASONS));
 
-/** A tab opened before a release can get a reason that only the new server knows. */
 const LATER_REASON: ReasonText = { label: 'Other platform fees', one: 'fee', other: 'fees' };
 
 const COUNT = new Intl.NumberFormat('en-US');

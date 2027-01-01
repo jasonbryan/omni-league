@@ -2,7 +2,6 @@ import type { Score } from '../../convex/lib/sports';
 import { convexRun } from './convex';
 import type { Tenant } from './tenant';
 
-/** Makes the tournament Pools, then bracket, as an organizer does on its details. Local runs only. */
 export async function seedPoolsStructure(tenant: Tenant, tournamentSlug: string): Promise<void> {
   await convexRun('testing:setTournamentStructure', {
     organizationSlug: tenant.slug,
@@ -11,7 +10,6 @@ export async function seedPoolsStructure(tenant: Tenant, tournamentSlug: string)
   });
 }
 
-/** Splits the confirmed teams into pools and creates their games, as the organizer's two buttons do. Local runs only. */
 export async function seedPoolPlay(
   tenant: Tenant,
   tournamentSlug: string,
@@ -26,7 +24,6 @@ export async function seedPoolPlay(
 
 type SeededPoolResult = { score: Score } | { forfeitTeamName: string };
 
-/** One pool result through the writer the organizer's page uses; `score.a` is the first named team's. Local runs only. */
 export async function seedPoolResult(
   tenant: Tenant,
   tournamentSlug: string,
@@ -41,7 +38,6 @@ export async function seedPoolResult(
   });
 }
 
-/** Creates the bracket from the pool finish as the organizer's Create bracket does, without its order. Every pool game needs a result. Local runs only. */
 export async function seedPoolBracket(
   tenant: Tenant,
   tournamentSlug: string,

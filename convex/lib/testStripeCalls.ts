@@ -36,29 +36,24 @@ export const checkoutSessionStatusValidator = v.union(
 
 export const checkoutPaymentStatusValidator = v.union(v.literal('paid'), v.literal('unpaid'));
 
-/** What the fake gateway answers for a session it created, once a test has set it. */
 export const testCheckoutSessionFields = {
   sessionId: v.string(),
   status: checkoutSessionStatusValidator,
   paymentStatus: checkoutPaymentStatusValidator,
-  /** Absent for a session with no PaymentIntent. */
   paymentIntentStatus: v.optional(v.string()),
 };
 
-/** What a create was sent with its key, and when: Stripe replays a key for a day and refuses it with other parameters. */
 const testKeyFields = {
   idempotencyKey: v.string(),
   params: v.string(),
   createdAt: v.number(),
 };
 
-/** An invoice the fake gateway created, which totals its own items. */
 export const testInvoiceFields = {
   ...testKeyFields,
   invoiceId: v.string(),
   account: v.string(),
   status: stripeInvoiceStatusValidator,
-  /** What a retrieve says about a processing payment, `false` until a test sets it. `null` leaves it out. */
   paymentProcessing: v.optional(v.union(v.null(), v.boolean())),
   finalizeKey: v.optional(v.string()),
   items: v.array(

@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-/** The registered line of a public camp or training page, with the way to a payment that is due. */
 @Component({
   selector: 'app-registered-text',
   imports: [RouterLink],

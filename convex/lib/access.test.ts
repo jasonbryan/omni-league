@@ -197,8 +197,6 @@ describe('requireLeagueOrganizer', () => {
 describe('requireLeagueOrganizer, forged assignments', () => {
   test("refuses an organizer whose leagueIds names another organization's league", async () => {
     const { t, organizationA, lb } = await setup();
-    // organizer-l1 holds a membership in A only; a stray id of B's league in its assignments must
-    // not open B's league, because the membership is looked up in the league's own organization.
     await t.run(async (ctx) => {
       const membership = await ctx.db
         .query('memberships')

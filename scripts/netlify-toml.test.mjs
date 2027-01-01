@@ -14,9 +14,6 @@ function command(context) {
   return /^\s*command\s*=\s*"((?:[^"\\]|\\.)*)"\s*$/m.exec(body)?.[1];
 }
 
-// The app registers the service worker only when `scripts/ng-convex.mjs` passes
-// `__SERVICE_WORKER__=true`; a plain `ng build` keeps angular.json's `false`, so a
-// deploy built that way would ship the worker but never register it, and skip sw-config-check.
 describe('netlify.toml builds through npm run build', () => {
   const staging = readFileSync(join(import.meta.dirname, 'deploy-staging.mjs'), 'utf8');
 
@@ -55,10 +52,6 @@ describe('netlify.toml contexts', () => {
     assert.doesNotMatch(cmd, /--preview|deploy-staging/);
   });
 });
-
-// Only content-hashed build outputs may be cached for a year; the manifest and the icons keep
-// Netlify's default `max-age=0, must-revalidate`, so a changed icon or name reaches users on the next
-// load.
 
 function headerRules() {
   return [...toml.matchAll(/^\[\[headers\]\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/gm)].map(
@@ -106,8 +99,6 @@ describe('netlify.toml install files', () => {
   }
 });
 
-// Edge-function responses get the same values from `netlifyAppEngineHandler`
-// (`src/server-security-headers.ts`), since Netlify applies no `[[headers]]` rule to them.
 describe('netlify.toml security headers', () => {
   const rules = headerRules();
 

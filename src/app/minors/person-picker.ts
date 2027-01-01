@@ -18,7 +18,6 @@ import { HlmRadioGroupImports } from '../ui/radio-group';
 import { HlmSkeleton } from '../ui/skeleton';
 import type { PersonChoice } from './person-choice';
 
-/** Asks who a form is for, and for the name of a minor who is being added. */
 @Component({
   selector: 'app-person-picker',
   imports: [
@@ -155,7 +154,6 @@ export class PersonPicker {
   readonly legend = input.required<string>();
   readonly retryHref = input.required<string>();
 
-  /** Another person was chosen by the user. */
   readonly changed = output();
 
   protected readonly placeholders = ['w-10', 'w-36', 'w-28'];
@@ -172,7 +170,6 @@ export class PersonPicker {
     if (this.choice().choose(key)) this.changed.emit();
   }
 
-  /** Where the user puts right what the picker says. */
   focus(): void {
     const unavailable = this.unavailable();
     const name = this.nameInput()?.nativeElement;

@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideWifiOff } from '@ng-icons/lucide';
 
-/** It has no role and no live region: the shell's offline note already announces the connection. */
 @Component({
   selector: 'app-offline-line',
   imports: [NgIcon],

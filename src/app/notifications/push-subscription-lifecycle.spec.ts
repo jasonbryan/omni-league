@@ -25,13 +25,11 @@ const keyBytes = (seed: number) =>
 const CURRENT_KEY = keyBytes(1);
 const OLD_KEY = keyBytes(7);
 const VAPID_KEY = base64Url(CURRENT_KEY);
-// Spelled out, because a renamed key would forget every user.
 const PUSH_USERS_KEY = 'omni-league.push-users';
 const USER_A = 'user-a';
 const USER_B = 'user-b';
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-1';
 const NEW_ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-2';
-// Stays under Vitest's 5 s test timeout.
 const LIFECYCLE_LOAD_TIMEOUT_MS = 4_000;
 const LIFECYCLE_LOAD_POLL_MS = 5;
 
@@ -51,14 +49,12 @@ function fakeSubscription(
   } as unknown as PushSubscription;
 }
 
-/** What the browser holds for the page, shared by the fakes the way the real registration is shared by SwPush and the container. */
 class FakeRegistration {
   held: PushSubscription | null = null;
   directUnsubscribes = 0;
 
   constructor(private readonly log: string[]) {}
 
-  /** A `PushSubscription.unsubscribe()`: it clears the registration but does not reach `SwPush.subscription`. */
   unsubscribeDirectly(): Promise<boolean> {
     this.log.push('PushSubscription.unsubscribe');
     this.directUnsubscribes++;
@@ -162,7 +158,6 @@ class FakePushDevice implements PushDevice {
     return Promise.resolve(true);
   }
 
-  /** The next `count` reads wait for `releaseReads()` and then answer with what the registration held when they began. */
   holdNextReads(count = 1): void {
     this.heldReads = count;
   }
@@ -253,7 +248,6 @@ describe('PushSubscriptionLifecycle', () => {
     await flush();
   }
 
-  // The lifecycle loads through a dynamic import that, in a full run, can outlast any fixed number of timer turns.
   async function convexAccepts() {
     await authService().fetchToken({ forceRefreshToken: false });
     const checksBefore = check.mock.calls.length;
@@ -902,7 +896,6 @@ describe('PushSubscriptionLifecycle', () => {
       expect(TestBed.inject(Router).url).toBe('/');
     });
 
-    /** Signs out while the check waits on a status query that never answers, past the bounded wait. */
     async function signOutPastTheWait(
       button: HTMLButtonElement,
       browserUnsubscribe = 'SwPush.unsubscribe',
@@ -1097,7 +1090,6 @@ describe('PushSubscriptionLifecycle', () => {
     });
 
     describe('with no clock moving', () => {
-      /** Fake timers that never advance past the current instant, so a wait the sign-out hides fails the test. */
       async function settleWithoutTime() {
         for (let i = 0; i < 10; i++) {
           TestBed.tick();

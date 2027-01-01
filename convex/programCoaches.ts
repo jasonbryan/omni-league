@@ -40,7 +40,6 @@ import {
 } from './lib/programCoaches';
 
 function refuse(error: CoachInputError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
@@ -49,15 +48,12 @@ type CoachRow = Infer<typeof coachRowValidator>;
 const coachRowValidator = v.object({
   programCoachId: v.id('programCoaches'),
   name: v.string(),
-  /** Set for a coach who can sign in and see the program, and only for a caller who chooses the coaches. `keeps` is what is left when they stop coaching it. */
   access: v.optional(v.object({ email: v.string(), keeps: coachKeepsValidator })),
-  /** Set, for the same callers, for a coach whose invite is pending, an expired one included. */
   invite: v.optional(
     v.object({ email: v.string(), expiresAt: v.number(), keeps: coachKeepsValidator }),
   ),
 });
 
-/** The coaches with what gives each access, for the owners and admins. */
 async function withStandings(
   ctx: Pick<QueryCtx, 'db' | 'runQuery'>,
   coaches: readonly Doc<'programCoaches'>[],
@@ -102,21 +98,17 @@ const grantWithTokenValidator = v.union(
     kind: v.literal('invited'),
     email: v.string(),
     expiresAt: v.number(),
-    /** Answered once, and never stored. */
     token: v.string(),
   }),
 );
 type GrantWithToken = Infer<typeof grantWithTokenValidator>;
 
-/** In an action, because Convex seeds the randomness of queries and mutations, which does not suit a bearer secret. */
 async function newInviteToken(ctx: ActionCtx): Promise<{ token: string; tokenHash: string }> {
-  // Before any token is made; the mutation does the real check, as an owner or admin.
   if (!(await ctx.auth.getUserIdentity())) throw new Error('Sign in required');
   const token = generateInviteToken();
   return { token, tokenHash: await hashInviteToken(token) };
 }
 
-/** Only a new invite carries the token. */
 function withToken(grant: CoachGrant, token: string): GrantWithToken {
   if (grant.kind === 'linked') return grant;
   const { kind, email, expiresAt } = grant;
@@ -126,16 +118,14 @@ function withToken(grant: CoachGrant, token: string): GrantWithToken {
 const newCoach = {
   programId: v.id('programs'),
   name: v.string(),
-  /** Of someone on the staff, who gets a coach's access at once, or of anyone else, who is invited. */
   email: v.optional(v.string()),
 };
 
-// eslint-disable-next-line @convex-dev/require-access-control -- an action has no database: it turns away a caller with no identity, then insertOne authorizes the caller as an owner or admin inside the transaction that writes.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const add = action({
   args: newCoach,
   returns: v.object({
     programCoachId: v.id('programCoaches'),
-    /** Only for a coach added with an address. */
     grant: v.optional(grantWithTokenValidator),
   }),
   handler: async (
@@ -169,12 +159,11 @@ export const insertOne = internalMutation({
   },
 });
 
-// Every change of one coach also takes the program, so access is checked before the caller learns whether the coach is still there.
 const oneCoach = { programId: v.id('programs'), programCoachId: v.id('programCoaches') };
 
 const coachWithEmail = { ...oneCoach, email: v.string() };
 
-// eslint-disable-next-line @convex-dev/require-access-control -- an action has no database: it turns away a caller with no identity, then linkOne authorizes the caller as an owner or admin inside the transaction that writes.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const giveAccess = action({
   args: coachWithEmail,
   returns: grantWithTokenValidator,
@@ -200,14 +189,12 @@ export const linkOne = internalMutation({
       throw new ConvexError(COACH_INVITED);
     }
     const { link, grant } = await grantCoachAccess(ctx, program, email, tokenHash);
-    // An expired invite that this coach's place leaves with nothing.
     await endCoachAccess(ctx, coach);
     await linkCoach(ctx, programCoachId, link);
     return grant;
   },
 });
 
-/** Ends a coach's access and keeps the name, where `remove` refuses: for the last coach of a training program, and in an archived program. */
 export const endAccess = mutation({
   args: oneCoach,
   returns: v.null(),
@@ -239,7 +226,6 @@ export const rename = mutation({
 
 const removedCoach = { name: v.string(), position: v.number() };
 
-/** Ends the coach's access, or the invite, with the row. Such a removal is not offered for undo, because `undoRemove` brings back a name alone. */
 export const remove = mutation({
   args: oneCoach,
   returns: v.object({ ...removedCoach, endedAccess: v.boolean() }),
@@ -257,7 +243,6 @@ export const remove = mutation({
   },
 });
 
-/** Takes the name and position that `remove` returned. */
 export const undoRemove = mutation({
   args: { programId: v.id('programs'), ...removedCoach },
   returns: v.null(),

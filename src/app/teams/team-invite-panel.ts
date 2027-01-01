@@ -44,7 +44,6 @@ interface CreatedInvite {
 
 type CopyOutcome = 'copied' | 'blocked' | null;
 
-/** The token lives only in this component's signal: it is shown once, never stored, logged, or put in the address. */
 @Component({
   selector: 'app-team-invite-panel',
   imports: [

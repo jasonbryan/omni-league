@@ -159,9 +159,9 @@ The full config lives in a single root `eslint.config.mjs`, which must be ESM (s
    - Lint rules catch only static template problems. Runtime axe checks are #4's job.
 4. **`convex/**/*.ts`:**
    - **`@convex-dev/eslint-plugin` `recommended`, which is enabled.** It contains `no-old-registered-function-syntax`, `require-args-validator`, `explicit-table-ids`, `no-schema-import-cycle`, `no-duplicate-indexes`, and `no-process-env` as errors, and `no-filter-in-query` and `no-top-of-hour-crons` as warnings.
-   - Also turned on at `error`: **`@convex-dev/require-access-control`**, which is off in `recommended`. It flags exported public functions that make no call to a function named `require*`, `assert*`, `check*`, `ensure*`, `can*`, or `has*`. This enforces `convex.md`'s "every public function authenticates the caller". The shared helpers in `convex/lib/` are named to match. A deliberately public function, such as a published schedule, carries an `eslint-disable-next-line` comment with a reason, which the PR reviewer sees.
+   - Also turned on at `error`: **`@convex-dev/require-access-control`**, which is off in `recommended`. It flags exported public functions that make no call to a function named `require*`, `assert*`, `check*`, `ensure*`, `can*`, or `has*`. This enforces `convex.md`'s "every public function authenticates the caller". The shared helpers in `convex/lib/` are named to match. A deliberately public function, such as a published schedule, carries an `eslint-disable-next-line` comment.
    - `no-collect-in-query` and the experimental `import-wrong-runtime` stay off.
-   - Because `lint` runs with `--max-warnings=0`, the two warning rules fail the check too. A justified `.filter()` on an index-bounded result needs a disable comment with a reason.
+   - Because `lint` runs with `--max-warnings=0`, the two warning rules fail the check too. A justified `.filter()` on an index-bounded result needs a disable comment.
 5. **All JavaScript: `files: ['**/*.{js,mjs,cjs}']`** (config files such as `eslint.config.mjs`, and Node scripts such as ADR 0006's `scripts/ng-convex.mjs`):
    - `@eslint/js` `recommended` with `languageOptions.globals: globals.node`, and no type information.
    - The earlier root-only `*.js`/`*.mjs`/`*.cjs` pattern did not match `scripts/ng-convex.mjs`. ESLint still linted that file (default `**/*.mjs`), but with **no rules**: an unused variable passed.
@@ -264,8 +264,8 @@ ESLint's flat config does not read `.gitignore`, so its ignores go in `globalIgn
 - **#10 acceptance check for coverage.** `eslint . --format json` lists every linted `filePath`, and a deliberate unused variable in each file is reported. Together they show that `vitest.config.mts`, `playwright.config.ts` (once #13 adds it), `scripts/*.mjs`, and `src/server.ts` are linted. A file that ESLint skips does not fail `lint`, so only a positive check catches a pattern gap.
 - **First-run diff:** that one-time `prettier . --write` reformats existing Markdown, YAML, and HTML in the repo (`AGENTS.md`, `docs/`, `.github/`, `.claude/`). The diff is formatting-only and excluded from #10's 400-line budget, the same way generated files are.
 - **Convex authors:**
-  - Every public function needs a `require*`/`assert*`/`check*`/`ensure*`/`can*`/`has*` call, or a disable comment with a reason.
-  - `.filter()` in queries needs a disable comment with a reason.
+  - Every public function needs a `require*`/`assert*`/`check*`/`ensure*`/`can*`/`has*` call, or a disable comment.
+  - `.filter()` in queries needs a disable comment.
   - `process.env` in `convex/` is replaced by Convex's typed `env` object.
 - **Lint speed:** type-aware linting makes `lint` slower than a syntax-only lint. Acceptable at this size; revisit only if `lint` exceeds roughly a minute in CI.
 - **Harder later:** moving to TypeScript 7 waits on typescript-eslint support as well as Angular support. Replacing Prettier or ESLint later (for example with Biome once it supports Angular templates) needs a new ADR that supersedes this one.

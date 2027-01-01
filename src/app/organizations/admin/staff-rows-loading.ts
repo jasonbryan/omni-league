@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { HlmSkeleton } from '../../ui/skeleton';
 
-/** In the shape of `StaffRow`. */
 @Component({
   selector: 'app-staff-rows-loading',
   imports: [HlmSkeleton],

@@ -1,11 +1,6 @@
-// A spec that skips, or that its project's filter never lists, still exits Playwright 0, so the job
-// compares each run's JSON report against this table.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** @typedef {{ name: string, spec: string, project: string, tests: number }} ProductionRun */
-
-/** @type {readonly ProductionRun[]} */
 export const PRODUCTION_RUNS = Object.freeze(
   [
     { name: 'pwa', spec: 'e2e/pwa.spec.ts', project: 'chromium-mobile', tests: 4 },
@@ -29,25 +24,18 @@ export const REPORT_ROOT = 'test-results';
 
 const RAN = new Set(['expected', 'unexpected', 'flaky']);
 
-/** @param {string} root @param {ProductionRun} run */
 export function reportPath(root, run) {
   return join(root, run.name, 'results.json');
 }
 
-/**
- * @param {unknown} report
- * @returns {{ spec: string, project: string, status: string, title: string }[]}
- */
 export function listedTests(report) {
   const tests = [];
-  /** @param {any} suite @param {string[]} titles */
   const walk = (suite, titles) => {
     for (const child of suite.suites ?? []) {
       walk(child, child.file && child.title === child.file ? titles : [...titles, child.title]);
     }
     for (const found of suite.specs ?? []) {
       for (const test of found.tests ?? []) {
-        // Playwright reports the file relative to e2e/.
         const spec = `e2e/${found.file}`;
         tests.push({
           spec,
@@ -58,18 +46,12 @@ export function listedTests(report) {
       }
     }
   };
-  walk({ suites: /** @type {any} */ (report)?.suites ?? [] }, []);
+  walk({ suites: report?.suites ?? [] }, []);
   return tests;
 }
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-/**
- * @param {ProductionRun} run
- * @param {unknown} report the parsed JSON report, or undefined when there is none
- * @param {{ path?: string }} [options]
- * @returns {{ summary: string, problems: string[] }}
- */
 export function checkRun(run, report, { path = reportPath(REPORT_ROOT, run) } = {}) {
   const label = `${run.name}: ${run.spec} on ${run.project}`;
   if (report === undefined) {
@@ -107,7 +89,6 @@ export function checkRun(run, report, { path = reportPath(REPORT_ROOT, run) } = 
   return { summary, problems };
 }
 
-/** @param {string} path @returns {unknown} */
 function readReport(path) {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
@@ -116,7 +97,6 @@ function readReport(path) {
   }
 }
 
-/** @param {string} [root] */
 export function checkReports(root = REPORT_ROOT) {
   const summaries = [];
   const problems = [];

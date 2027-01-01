@@ -41,7 +41,6 @@ import { FindContent } from './find-content';
 import { FindOrganizationsList } from './find-organizations';
 import { NO_ORGANIZATIONS, ORGANIZATIONS, organizationsPage } from './testing/organizations-data';
 
-// renderApplication swaps jsdom's DOM classes for domino's on the global; put them back after each test.
 let restoreDomGlobals: () => void;
 beforeEach(() => {
   restoreDomGlobals = snapshotDomGlobals();
@@ -53,11 +52,6 @@ afterEach(() => {
   restoreDomGlobals();
 });
 
-/**
- * `Meta` with its tags created in the render's own document. `Meta` creates them through the root DOM adapter, which @angular/common sets once per process
- * (`_DOM ??= adapter`): in this shared unit-test worker that is the browser adapter, whose jsdom elements domino's head rejects.
- * A real server sets only domino's adapter, so the app itself needs no such provider.
- */
 function metaInRenderDocument(): Meta {
   const meta = new Meta();
   const doc = inject(DOCUMENT);
@@ -493,7 +487,6 @@ describe('FindPage server render by sport', () => {
 })
 class ErrorStates {}
 
-// The page renders the server-error view when a query fails on the server, so the alerts are rendered here on their own.
 describe('FindPage server render by type', () => {
   const SEARCH = 'search:programs';
   const BROWSE = 'search:programsBrowse';
@@ -508,7 +501,6 @@ describe('FindPage server render by type', () => {
       { type: 'tournament', count: 1 },
     ],
   };
-  // The server renders each link against the request's origin.
   const path = (a: Element) => a.getAttribute('href')?.replace(ORIGIN, '');
   const typeChips = (body: HTMLElement) =>
     [...body.querySelectorAll('nav[aria-label="Program type"] a')].map((a) => [

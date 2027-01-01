@@ -102,7 +102,7 @@ async function sportNamesAt(
   return names;
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getPublicPage = query({
   args: { slug: v.string() },
   returns: getPublicPageReturns,
@@ -148,7 +148,6 @@ async function locationsThroughPage(
   return { read, total };
 }
 
-/** The index orders them by id, so they are read together (at most the most rows a list can reach) and sorted here. */
 async function sportLocations(
   ctx: QueryCtx,
   organization: Doc<'organizations'>,
@@ -171,7 +170,7 @@ async function sportLocations(
   return { read, total: read.length };
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listPublicLocations = query({
   args: { ...listArgs, sport: v.optional(sportValidator) },
   returns: publicLocationsValidator,
@@ -222,7 +221,6 @@ async function publicLeagueRow(
   const locationNames: string[] = [];
   for (const id of league.locationIds) {
     const location = await ctx.db.get('locations', id);
-    // Only this organization's locations: a league can never name another organization's.
     if (location?.organizationId === organization._id) locationNames.push(location.name);
   }
   const label = await leagueDivisionLabel(ctx, league);
@@ -236,7 +234,7 @@ async function publicLeagueRow(
   };
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listPublicLeagues = query({
   args: { ...listArgs, sport: v.optional(sportValidator), ...divisionFilterArgs },
   returns: publicLeaguesValidator,
@@ -267,7 +265,7 @@ export const listPublicLeagues = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only the division values of published leagues, never their names.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listPublicLeagueFacets = query({
   args: { slug: v.string(), sport: v.optional(sportValidator) },
   returns: publicLeagueFacetsValidator,
@@ -308,18 +306,15 @@ export const getAdminContext = query({
       organizationId: v.id('organizations'),
       name: v.string(),
       slug: v.string(),
-      /** The caller's own. */
       role: roleValidator,
       cityState: v.optional(v.string()),
       logoUrl: v.optional(v.string()),
       overdueBills: v.optional(overdueBillsValidator),
-      /** Set when every league it has published is archived, so it is past being set up. */
       publishedLeaguesArchived: v.optional(v.literal(true)),
     }),
   ),
   handler: async (ctx, { slug }) => {
     const organization = await findOrganizationBySlug(ctx, slug);
-    // Null for any caller: the public page already shows whether the organization exists.
     if (!organization) return null;
     const { membership } = await requireOrgAdminOrForbidden(
       ctx,
@@ -417,14 +412,11 @@ const namedProgramValidator = v.object({
 
 const coachableProgramValidator = v.object({
   ...namedProgramValidator.fields,
-  /** The caller is one of its coaches, whether or not they manage it too. */
   coached: v.optional(v.literal(true)),
 });
 
-/** A coached program and the row that names its coach are both read. */
 const READS_PER_COACHED_PROGRAM = 2;
 
-/** The programs that a manager runs, and those that a coach sees. */
 async function staffedPrograms(
   ctx: QueryCtx,
   membership: Doc<'memberships'>,
@@ -470,7 +462,7 @@ async function staffedPrograms(
   };
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- the caller's own memberships only, found from ctx.auth (getCurrentUser); no argument names a user, and an anonymous caller gets [].
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMine = query({
   args: {},
   returns: v.array(
@@ -496,7 +488,6 @@ export const listMine = query({
       const organization = await ctx.db.get('organizations', membership.organizationId);
       if (organization) organizations.push({ membership, organization });
     }
-    // The order the rows come back in, so the league budget goes to the first rows.
     organizations.sort((x, y) => {
       const a = sortName(x.organization.name);
       const b = sortName(y.organization.name);
@@ -529,7 +520,6 @@ export const listMine = query({
 });
 
 function refuse(error: OrganizationInputError | LogoInputError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
@@ -615,7 +605,6 @@ async function organizationHoldingFile(
     .first();
 }
 
-/** `storage.delete` throws for a file that is already gone, which must not block a replace or a Remove. */
 async function deleteFileIfPresent(ctx: MutationCtx, storageId: Id<'_storage'>): Promise<void> {
   if (await ctx.db.system.get('_storage', storageId)) await ctx.storage.delete(storageId);
 }
@@ -632,11 +621,6 @@ const logoCheckValidator = v.union(
   v.object({ status: v.literal('refused'), error: logoRefusalValidator, deleteFile: v.boolean() }),
 );
 
-/**
- * Throws for anyone who is not an admin of the organization, before the file is read, so a refused caller deletes nothing.
- * A file some organization already holds is refused without `deleteFile`: it is not this caller's to delete.
- * The file's URL serves the stored Content-Type with no `nosniff` or CSP, so only an image type is allowed: an HTML one would run script.
- */
 export const checkLogoUpload = internalQuery({
   args: { organizationId: v.id('organizations'), storageId: v.id('_storage') },
   returns: logoCheckValidator,
@@ -665,7 +649,6 @@ export const applyLogo = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
-    // Checked again here: another call may have taken or removed the file since the action's check.
     if (await organizationHoldingFile(ctx, args.storageId)) refuse(logoError('logoInUse'));
     if (!(await ctx.db.system.get('_storage', args.storageId))) refuse(logoError('logoMissing'));
     const organization = await ctx.db.get('organizations', args.organizationId);
@@ -683,8 +666,7 @@ async function logoTypeOfBytes(blob: Blob): Promise<LogoMimeType | null> {
   return detectLogoType(head);
 }
 
-/** An action because it reads the file: the Content-Type stored with an upload is only what the uploader sent, so it must match the type the first bytes show. */
-// eslint-disable-next-line @convex-dev/require-access-control -- an action has no database: checkLogoUpload authorizes the caller as an admin of the organization before the file is read or deleted, and applyLogo again inside the transaction that writes.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const setLogo = action({
   args: { organizationId: v.id('organizations'), storageId: v.id('_storage') },
   returns: v.null(),

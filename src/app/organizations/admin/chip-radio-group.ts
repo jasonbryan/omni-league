@@ -23,9 +23,6 @@ export interface ChipOption {
   label: string;
 }
 
-// The radio group is an inner div, not the fieldset: brain binds `data-invalid` and `aria-invalid` on its host, which would collide
-// with the fieldset's own `data-invalid`. Brain's radio binds no `aria-invalid` on its input, so while the error shows each radio
-// is described by it, and a screen reader on any chip hears it.
 @Component({
   selector: 'app-chip-radio-group',
   imports: [FieldNoteText, HlmFieldImports, HlmRadioGroupImports, NgIcon],
@@ -54,7 +51,7 @@ export interface ChipOption {
       >
         <div class="flex flex-wrap gap-2">
           @for (option of options(); track option.key) {
-            <!-- eslint-disable-next-line @angular-eslint/template/label-has-associated-control -- the input is rendered inside hlm-radio, out of the rule's sight -->
+            <!-- eslint-disable-next-line @angular-eslint/template/label-has-associated-control -->
             <label [class]="wrapperClass">
               <hlm-radio
                 [inputId]="name() + '-' + option.key"
@@ -90,7 +87,6 @@ export class ChipRadioGroup {
   readonly description = input<string | null>(null);
   readonly note = input<FieldNote | null>(null);
   readonly error = input<string | null>(null);
-  /** A save is under way: the radios say so and take no other choice, and stay focusable. */
   readonly pending = input(false);
 
   readonly chosen = output<string>();
@@ -106,10 +102,8 @@ export class ChipRadioGroup {
   constructor() {
     const renderer = inject(Renderer2);
     const element = this.host.nativeElement;
-    // Capture, because the radio's own click handler stops the click from reaching the host.
     renderer.listen(element, 'click', (event: Event) => this.holdClick(event), { capture: true });
     renderer.listen(element, 'keydown', (event: KeyboardEvent) => this.holdArrowKey(event));
-    // Brain binds `aria-disabled` only to its own `disabled`, which would also take the focus away.
     afterRenderEffect(() => {
       const pending = String(this.pending());
       this.options();
@@ -134,7 +128,6 @@ export class ChipRadioGroup {
     this.radios()[0]?.focus();
   }
 
-  /** Puts the radios back to the stored choice after a press the page did not keep. */
   revert(value: string): void {
     this.group().writeValue(value);
     for (const radio of this.radios()) radio.checked = radio.value === value;
@@ -144,7 +137,6 @@ export class ChipRadioGroup {
     return this.host.nativeElement.querySelectorAll<HTMLInputElement>('brn-radio input');
   }
 
-  /** Preventing the click also puts back a radio it has just checked. */
   private holdClick(event: Event): void {
     if (this.pending() && (event.target as Element).closest('label')) event.preventDefault();
   }

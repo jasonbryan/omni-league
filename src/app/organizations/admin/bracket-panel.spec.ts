@@ -318,7 +318,6 @@ describe('BracketPanel', () => {
       await open(OPEN, setupOf(THREE, { unconfirmedCount: 1 }));
       const link = panel().querySelector<HTMLAnchorElement>('[data-slot="unconfirmed"] a')!;
       expect(link.getAttribute('href')).toBe(`${URL}#teams`);
-      // jsdom has no scrollIntoView.
       const scrolled = vi.fn();
       page.querySelector('#teams')!.scrollIntoView = scrolled;
       const click = new MouseEvent('click', { bubbles: true, cancelable: true });

@@ -20,9 +20,7 @@ export async function setScreen({ width, height }: Size): Promise<void> {
 const emulateTouch = (enabled: boolean) =>
   (cdp() as DevTools).send('Emulation.setTouchEmulationEnabled', { enabled });
 
-/** Makes `pointer: coarse` match, as on a phone, until the test ends. */
 export async function useTouch(): Promise<void> {
-  // Spec files share one browser page, so touch would stay on for the next file.
   onTestFinished(async () => {
     await emulateTouch(false);
   });
@@ -31,10 +29,6 @@ export async function useTouch(): Promise<void> {
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
-/**
- * Waits for the scroll and the finite animations to end: an error under the field just left renders
- * after the focus scroll, and a top bar link changes width after a resize.
- */
 export async function settleLayout(): Promise<void> {
   let last = scrollY;
   for (let still = 0, frame = 0; still < 2 && frame < 60; frame++) {
@@ -50,6 +44,5 @@ export async function settleLayout(): Promise<void> {
         timeline === document.timeline &&
         effect?.getComputedTiming().endTime !== Infinity,
     );
-  // Chromium can leave `finished` unsettled on a CSS transition it cancels.
   while (finite.some(({ playState }) => playState === 'running')) await nextFrame();
 }

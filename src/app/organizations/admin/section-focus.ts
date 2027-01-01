@@ -1,7 +1,6 @@
 import { Directive, ElementRef, afterNextRender, inject } from '@angular/core';
 import { keepFocusWhenDestroyed } from '../../core/replaced-focus';
 
-/** For a control that can go while the user is still on it. Focus then moves to `next`, or to the section around the control. */
 export function keepFocusInSection(next: () => HTMLElement | undefined = () => undefined): void {
   const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   let section: HTMLElement | null = null;
@@ -15,7 +14,6 @@ export function keepFocusInSection(next: () => HTMLElement | undefined = () => u
   });
 }
 
-/** On a link whose row can go. The section around it needs `tabindex="-1"`. */
 @Directive({ selector: '[appKeepFocusInSection]' })
 export class KeepFocusInSection {
   constructor() {

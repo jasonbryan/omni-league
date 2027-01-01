@@ -5,7 +5,6 @@ import { snapshotDomGlobals } from '../core/data/convex/testing/dom-globals';
 import { App } from '../app';
 import { SidebarTestPage } from './testing/test-pages';
 
-// renderApplication swaps jsdom's DOM classes for domino's on the global; put them back after each test.
 let restoreDomGlobals: () => void;
 beforeEach(() => {
   restoreDomGlobals = snapshotDomGlobals();
@@ -52,7 +51,6 @@ describe('Shell server render', () => {
     expect(body.querySelector('app-shell-sheet, hlm-sheet')).toBeNull();
     expect(html).not.toContain('Close navigation');
 
-    // The server HTML never holds the query string: the CDN may store it, and a query string can carry a one-time token. The browser adds the query after hydration.
     expect(body.querySelector('a')?.getAttribute('href')).toBe('/organizations/test#main');
     expect(html).not.toContain('SECRET');
     expect(html).not.toContain('y=1');

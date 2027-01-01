@@ -1,5 +1,3 @@
-// Preloaded into the Convex CLI behind an HTTPS proxy. The undici bundled with the CLI crashes on a
-// proxied release download, and the pinned backend needs no answer from version.convex.dev.
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +10,6 @@ const RELEASE_PATH = '/convex-backend/releases/download/';
 
 const run = promisify(execFile);
 
-/** @param {string} url @returns {Promise<Uint8Array<ArrayBuffer>>} */
 async function downloadWithCurl(url) {
   const dir = await mkdtemp(join(tmpdir(), 'convex-release-'));
   try {
@@ -24,14 +21,6 @@ async function downloadWithCurl(url) {
   }
 }
 
-/**
- * @param {{
- *   version: string,
- *   passThrough: typeof globalThis.fetch,
- *   download?: (url: string) => Promise<Uint8Array<ArrayBuffer>>,
- * }} options
- * @returns {typeof globalThis.fetch}
- */
 export function pinnedFetch({ version, passThrough, download = downloadWithCurl }) {
   return async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
@@ -43,7 +32,6 @@ export function pinnedFetch({ version, passThrough, download = downloadWithCurl 
   };
 }
 
-/** @param {NodeJS.ProcessEnv} env */
 export function behindProxy(env) {
   return Boolean(env['HTTPS_PROXY'] || env['https_proxy']);
 }

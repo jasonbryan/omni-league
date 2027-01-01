@@ -65,7 +65,6 @@ describe('AdminStaff', () => {
     vi.setSystemTime(NOW);
   });
   afterEach(() => {
-    // Restored first: a spy made on a faked timer would otherwise put the fake back.
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
@@ -82,7 +81,6 @@ describe('AdminStaff', () => {
   ) {
     o = await openAdmin(ROUTES, URL);
     if (timeoutsFaked) {
-      // The harness flush waits on a real setTimeout, which a faked one never fires.
       o.flush = async () => {
         await o.harness.fixture.whenStable();
         await vi.advanceTimersByTimeAsync(0);
@@ -413,7 +411,6 @@ describe('AdminStaff', () => {
         inviteId: `inv_${i}`,
         email: `invitee-${i}@example.com`,
       }));
-    // The admin shell asks for the same staff count, so the name matches two subscriptions.
     const emitCount = (name: string, value: number) => {
       for (const sub of o.convex.activeSubscriptions) if (sub.name === name) sub.emit(value);
     };
@@ -578,11 +575,9 @@ describe('AdminStaff', () => {
       const section = () =>
         panel().querySelector<HTMLElement>('app-staff-invite-panel > div[tabindex="-1"]')!;
 
-      // jsdom has no scrollIntoView, which the jump calls on the target once it renders.
       const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
       beforeEach(() => {
         Element.prototype.scrollIntoView = vi.fn();
-        // jsdom has no layout, and the dialog drops the tabindex of an element with no box.
         vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
           {},
         ] as unknown as DOMRectList);

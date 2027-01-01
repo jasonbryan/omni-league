@@ -445,7 +445,6 @@ export class PoolBracketPanel {
   protected readonly hasResult = computed(() => this.bracket()?.hasResult ?? false);
   protected readonly winner = computed(() => this.bracket()?.winner ?? null);
 
-  /** Why there is no Create action yet, in the order the server checks. */
   protected readonly waitingReason = computed(() => {
     const setup = this.setup();
     if (!setup) return null;
@@ -464,7 +463,6 @@ export class PoolBracketPanel {
   protected readonly advanceChoices = computed(() => advanceOptions(this.smallestPool()));
   protected readonly advanceText = computed(() => advanceDescription(this.smallestPool()));
   private readonly bracketSeeds = computed(() => this.setup()?.bracketSeeds ?? []);
-  /** What the existing bracket was created with, so the page starts from it. */
   private readonly bracketAdvance = computed(() => {
     const poolCount = this.setup()?.poolCount ?? 0;
     const count = this.bracketSeeds().length;
@@ -573,7 +571,6 @@ export class PoolBracketPanel {
     return new Map([...this.countIssues()].filter(([pool]) => shown.has(pool)));
   });
 
-  /** A pool whose tie sits on the advance line gets one line saying what decided who advances. */
   protected readonly tieLines = computed(() => {
     const ranked = this.setup()?.ranked ?? [];
     const advance = this.advance();
@@ -670,11 +667,9 @@ export class PoolBracketPanel {
     }
   }
 
-  /** The error renders above the control that takes focus and can push it off the screen. */
   private keepInViewBelowError(next: EventTarget | null): void {
     afterNextRender(
       () => {
-        // Not after a mouse press: a scroll before the release would lose the click.
         if (next instanceof HTMLElement && next.matches(':focus-visible')) {
           next.scrollIntoView({ block: 'nearest' });
         }
@@ -761,14 +756,12 @@ export class PoolBracketPanel {
     this.dialog().focusAlert();
   }
 
-  /** A failure or an offline answer takes focus, because it often sits away from the control that was pressed. */
   private show(notice: Notice): void {
     this.notice.set(notice);
     if (notice.kind === 'created') return;
     afterNextRender(() => this.noticeAlert()?.focus(), { injector: this.injector });
   }
 
-  /** Moving a row can drop focus from the pressed button, so it returns there unless the user went elsewhere. */
   private refocusUnlessMoved(button: HTMLElement): void {
     afterNextRender(
       () => {

@@ -47,7 +47,6 @@ async function seed(): Promise<Tenant> {
       endDate: dateFromToday(70),
       registrationDeadline: dateFromToday(-5),
     },
-    // Seeded past `seasons.create`'s rules: the deadline is after the start date, which is today.
     {
       name: 'Started Season',
       slug: STARTED,
@@ -146,7 +145,6 @@ test.describe('register as a free agent', () => {
           playerPriceCents: 6_000,
         },
       ]);
-      // The captain also runs the organization, so one account connects Stripe and places the free agent.
       await convexRun('testing:addMembership', {
         organizationSlug: tenant.slug,
         email: captain.email,
@@ -170,7 +168,6 @@ test.describe('register as a free agent', () => {
       await page.goto(registerPath(tenant, seasonSlug, leagueSlug));
       const main = page.getByRole('main');
       await main.getByRole('button', { name: 'Register and pay $60.00' }).click();
-      // The fake Stripe sends the browser straight back.
       const homeCard = main.getByRole('region', { name: 'Free agent' }).getByRole('listitem');
       await expect(homeCard.getByRole('status')).toHaveText('Payment processing…');
       await expect(page).toHaveURL(`${baseURL}/app`);
@@ -213,7 +210,6 @@ test.describe('register as a free agent', () => {
         text: 'applied',
       });
 
-      // Neither page is reloaded.
       await expect(homeCard.getByRole('status')).toHaveText(/^\s*Paid\s*Payment received\.\s*$/);
       await expect(row).toContainText('Paid');
       await row.getByRole('button', { name: `Place on team: ${player.name}` }).click();

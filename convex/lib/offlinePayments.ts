@@ -6,21 +6,15 @@ import { registrationIdFields, type RegistrationRef } from './registrationRef';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
-/** A price an organizer recorded as paid outside the platform. It has no status, because a mark is never taken back. */
 export const offlinePaymentFields = {
   organizationId: v.id('organizations'),
   ...feeParentIdFields,
-  /** Absent on a `registration`, which one of the registration ids names. Also absent on a free agent's mark while they wait. */
   teamId: v.optional(v.id('teams')),
   ...registrationIdFields,
-  /** The series that took the place of the class this mark paid for, whatever the series costs. */
   creditedToRegistrationId: v.optional(v.id('trainingRegistrations')),
   kind: v.union(v.literal('team'), v.literal('player'), v.literal('registration')),
-  /** Set on a `player` mark, but not while a free agent waits. The entry may be gone: the mark is the platform's fee record. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
-  /** Who was marked before they had a team. Placement adds the team and the entry, and removal takes both off again. */
   freeAgentId: v.optional(v.id('freeAgents')),
-  /** What the fee was calculated from, and its parts. */
   base: v.number(),
   bps: v.number(),
   floorCents: v.number(),
@@ -28,12 +22,9 @@ export const offlinePaymentFields = {
   percentPart: v.number(),
   floorPart: v.number(),
   owed: v.number(),
-  /** The places of a team the fee is the first to pay for, `count` in all. None for a free agent, whose place goes with them. */
   entriesBilled: v.number(),
   slotsBilled: v.number(),
-  /** Absent when nothing is `owed`. */
   billedFeeId: v.optional(v.id('billedFees')),
-  /** The account may be gone. */
   markedByUserId: v.id('users'),
   markedAt: v.number(),
 };
@@ -68,7 +59,6 @@ export function offlineFreeAgentPayment(
     .first();
 }
 
-/** Every entry of the team marked paid offline, removed ones included. */
 export function offlinePlayerPaymentsOfTeam(
   ctx: Ctx,
   teamId: Id<'teams'>,

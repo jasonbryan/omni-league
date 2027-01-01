@@ -1,4 +1,3 @@
-// Imports only `convex/values` and other `convex/lib` files that do the same, so the app can import it.
 import type { ParticipantName } from './individualRegistration';
 
 export type CampWaitlistCode =
@@ -15,7 +14,6 @@ export const CAMP_WAITLIST_MESSAGES = {
   notNext: 'Give the place to the person who joined first.',
 } as const;
 
-/** A waiting entry holds the next place, so a session with any counts as full whatever its places. */
 export function campSessionPlacesLeft(session: {
   places: number;
   registeredCount: number;

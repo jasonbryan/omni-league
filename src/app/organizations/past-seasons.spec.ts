@@ -2,7 +2,6 @@ import { splitPastSeasons } from './past-seasons';
 
 const names = (seasons: readonly { name: string }[]) => seasons.map((season) => season.name);
 
-// The season's last day is Jan 6, so the seven full days after it are Jan 7 to Jan 13 at UTC-12.
 const LAST_MOMENT_OF_JAN_13 = Date.parse('2027-01-14T11:59:59.999Z');
 const FIRST_MOMENT_OF_JAN_14 = Date.parse('2027-01-14T12:00:00Z');
 

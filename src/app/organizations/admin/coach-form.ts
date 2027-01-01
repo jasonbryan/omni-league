@@ -38,7 +38,6 @@ const TEXTS = {
   access: { action: 'Give access', pending: 'Giving access…', status: 'Giving access.' },
 } as const satisfies Record<CoachFormMode, object>;
 
-/** Adds a coach, renames one, or gives one access to the program. */
 @Component({
   selector: 'app-coach-form',
   imports: [
@@ -194,9 +193,7 @@ export class CoachForm implements OnInit {
   readonly mode = input.required<CoachFormMode>();
   readonly noun = input.required<string>();
   readonly headingId = input.required<string>();
-  /** The names of the program's other coaches. */
   readonly others = input<readonly string[]>([]);
-  /** The name being changed. */
   readonly current = input('');
   readonly save = input.required<(values: CoachValues) => Promise<CoachGrant | undefined>>();
 
@@ -219,7 +216,6 @@ export class CoachForm implements OnInit {
   private readonly emailInput = viewChild<ElementRef<HTMLInputElement>>('email');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
 
-  /** The name when the panel opened, so a change made elsewhere does not overwrite what is typed. */
   ngOnInit(): void {
     this.form.model.set({ name: this.current(), email: '' });
   }

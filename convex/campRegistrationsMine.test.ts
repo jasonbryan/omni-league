@@ -13,7 +13,6 @@ import { storedParticipant } from './savedMinors.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
-// Noon UTC on 2027-06-01, so the day in every time zone is 2027-06-01.
 const NOW = Date.UTC(2027, 5, 1, 12, 0, 0);
 
 beforeEach(() => {

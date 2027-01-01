@@ -15,7 +15,6 @@ type WriteCtx = Pick<MutationCtx, 'db'>;
 
 const DELETION_BATCH = 100;
 
-/** Each holds a copy of the name in `participant.minorName`. */
 const TABLES_WITH_COPIES = [
   'campRegistrations',
   'campWaitlistEntries',
@@ -35,7 +34,6 @@ function checkedName(name: string): string {
   return checked.name;
 }
 
-/** By name, the removed ones left out. */
 export async function savedMinorsOf(
   ctx: ReadCtx,
   guardianUserId: Id<'users'>,
@@ -48,7 +46,6 @@ export async function savedMinorsOf(
     .take(MAX_SAVED_MINORS);
 }
 
-/** A removed one included. */
 function minorNamed(
   ctx: ReadCtx,
   guardianUserId: Id<'users'>,
@@ -62,7 +59,6 @@ function minorNamed(
     .unique();
 }
 
-/** The caller has checked that the guardian is the one signed in. A removed minor of that name comes back, with their registrations. */
 export async function saveMinor(
   ctx: WriteCtx,
   guardianUserId: Id<'users'>,
@@ -91,7 +87,6 @@ export async function saveMinor(
   return { minorId, name };
 }
 
-/** The saved one of that name, or a new one, past the limit too. */
 async function findOrSaveMinor(
   ctx: WriteCtx,
   guardianUserId: Id<'users'>,
@@ -102,7 +97,6 @@ async function findOrSaveMinor(
   return saveMinor(ctx, guardianUserId, name, { skipLimit: true });
 }
 
-/** For demo and test data, which names a minor. */
 export async function participantNamed(
   ctx: WriteCtx,
   userId: Id<'users'>,
@@ -113,7 +107,6 @@ export async function participantNamed(
   return { kind: 'minor', minorId, minorName: name };
 }
 
-/** Another guardian's minor and a removed one are refused like an unknown one. */
 export async function ownMinor(
   ctx: ReadCtx,
   guardianUserId: Id<'users'>,
@@ -146,13 +139,11 @@ async function hasCopies(ctx: ReadCtx, minorId: Id<'minors'>): Promise<boolean> 
   return false;
 }
 
-/** On the saved minor and every copy. */
 async function setName(ctx: WriteCtx, minor: Doc<'minors'>, name: string): Promise<void> {
   if (name === minor.name) return;
   await ctx.db.patch('minors', minor._id, { name, nameKey: minorNameKey(name) });
   const participant = { kind: 'minor', minorId: minor._id, minorName: name } as const;
   for (const table of TABLES_WITH_COPIES) {
-    // A renamed row stays in the index, so each page starts after the last row read.
     for (let after = 0; ;) {
       const page = await copiesAfter(ctx, table, minor._id, after).take(COPIES_PAGE);
       for (const row of page) await ctx.db.patch(table, row._id, { participant });
@@ -179,7 +170,6 @@ export async function renameSavedMinor(
   return { minorId, name };
 }
 
-/** A minor who is registered or waiting, or was, is kept and marked: those places stay, and point at the row. */
 export async function removeSavedMinor(
   ctx: WriteCtx,
   guardianUserId: Id<'users'>,

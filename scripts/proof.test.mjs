@@ -21,7 +21,7 @@ import {
 } from './proof.mjs';
 
 const result = (title, passed, error = '') => ({
-  suite: /** @type {const} */ ('convex'),
+  suite: 'convex',
   file: 'convex/leagues.test.ts',
   title,
   passed,

@@ -23,7 +23,6 @@ function stepsOf(name) {
   return steps;
 }
 
-/** @param {string} jobName @param {string} step @param {NodeJS.ProcessEnv} env */
 function runStep(jobName, step, env) {
   const block = new RegExp(
     `^ {6}- name: ${step}\\n(?: {8}.*\\n)*? {8}run: \\|\\n((?: {10}.*\\n)+)`,
@@ -158,9 +157,6 @@ function scopeScript() {
   return block[1].replace(/^ {10}/gm, '');
 }
 
-// A symlink to `scripts/` would not do for the classifier copy: it runs only when its path is its
-// real path.
-/** @param {(repo: string) => void} prepare */
 function runScopeStep(prepare) {
   const repo = mkdtempSync(join(tmpdir(), 'ci-scope-step-'));
   try {

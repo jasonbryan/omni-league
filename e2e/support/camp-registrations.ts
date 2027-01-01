@@ -4,7 +4,6 @@ import type { TestUser } from './users';
 
 type CampParticipant = { kind: 'self' } | { kind: 'minor'; minorName: string };
 
-/** Local runs only. `user` must already have an account (`seedUser`). */
 export async function seedCampRegistration(
   tenant: Tenant,
   campSlug: string,
@@ -21,7 +20,6 @@ export async function seedCampRegistration(
   });
 }
 
-/** Skips the rules of joining, the places included. Local runs only. `user` must already have an account (`seedUser`). */
 export async function seedCampWaitlistEntry(
   tenant: Tenant,
   campSlug: string,

@@ -1,7 +1,6 @@
 import { vi } from 'vitest';
 import type { openAdmin } from './admin-harness';
 
-/** Leaves the page during a save, fails that save, and returns what was thrown with no one to catch it. */
 export async function errorsAfterLeaving(o: Awaited<ReturnType<typeof openAdmin>>) {
   const unhandled = vi.fn();
   process.on('unhandledRejection', unhandled);

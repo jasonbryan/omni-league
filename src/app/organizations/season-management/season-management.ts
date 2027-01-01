@@ -98,11 +98,9 @@ const EMAIL_LINK =
 type FreeAgentRow = SeasonFreeAgents['rows'][number];
 type FreeAgentRef = Pick<FreeAgentRow, 'freeAgentId' | 'name'>;
 
-/** The one button a row has: Mark paid offline, or Place on team. */
 const freeAgentButton = (freeAgentId: FreeAgentRow['freeAgentId']) =>
   `button[data-free-agent-id="${freeAgentId}"]`;
 
-/** Stands where a priced row's button would, so the row keeps its height as they pay. */
 function noPlaceYetText(
   { state }: NonNullable<FreeAgentRow['payment']>,
   hasTeams: boolean,
@@ -113,7 +111,6 @@ function noPlaceYetText(
 
 const twoDigits = (n: number) => String(n).padStart(2, '0');
 
-/** The viewer's own calendar day, as the visible date shows it. */
 function localDay(ms: number): string {
   const date = new Date(ms);
   return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
@@ -516,7 +513,6 @@ function localDay(ms: number): string {
                           </p>
                           @if (registrationClosed()) {
                             <div class="grid">
-                              <!-- As tall as the longest text, so the rows below stay where they are. -->
                               <p
                                 [class]="line + ' invisible col-start-1 row-start-1'"
                                 aria-hidden="true"
@@ -741,12 +737,10 @@ export class SeasonManagement {
       path: teamPath(team.teamId),
       captainLine: team.captainName === '' ? 'No captain' : `Captain: ${team.captainName}`,
       lines: teamRowLines(team.rosterCount, season.minimumRosterSize, team.pendingInviteCount),
-      // The roster line already says how many players the team needs.
       feeReasons: team.reasons.filter(({ kind }) => kind !== 'players'),
     }));
   });
 
-  /** Left out when the list is empty or shows only the first teams, since the rest are not counted. */
   protected readonly confirmedCount = computed(() => {
     const season = this.season();
     const total = season?.teams.length ?? 0;
@@ -811,7 +805,6 @@ export class SeasonManagement {
   private readonly publishDialog = viewChild(PublishSeasonDialog);
   private readonly publishedNotice = viewChild<AdminAlert>('publishedNotice');
   protected readonly publishOpen = computed(() => this.publishDialog()?.isOpen() ?? false);
-  /** The name of the season published here; another season's page starts without it. */
   protected readonly published = linkedSignal<string | undefined, string | null>({
     source: () => this.season()?.seasonId,
     computation: () => null,
@@ -824,7 +817,6 @@ export class SeasonManagement {
     this.publishDialog()?.open({ seasonId, name, registrationDeadline, leagueName });
   }
 
-  /** A published season moves focus to the status, because the button is gone. */
   protected publishDismissed({ name, published }: PublishSeasonOutcome): void {
     if (published) {
       this.published.set(name);
@@ -858,7 +850,6 @@ export class SeasonManagement {
     this.markOfflineDialog()?.open({ kind: 'free_agent', freeAgentId, name });
   }
 
-  /** A mark moves focus to the status, because the row's button is gone; a cancel puts it back on the row's button, or on the heading when that is gone. */
   protected markOfflineDismissed({ target, feeCents }: MarkOfflineOutcome): void {
     const isFreeAgent = target.kind === 'free_agent';
     if (feeCents !== null) {
@@ -880,7 +871,6 @@ export class SeasonManagement {
     this.placeDialog()?.open({ freeAgentId, name, refunded: payment?.refunded === true });
   }
 
-  /** A placement moves focus to the status, because the row and its button are gone; a cancel puts focus back on the row's button, or on the first remaining button or the heading when the row is gone. */
   protected placeDismissed({ freeAgentId, name, placedOn }: PlaceFreeAgentOutcome): void {
     if (placedOn) {
       const minimum = this.season()?.minimumRosterSize ?? 0;

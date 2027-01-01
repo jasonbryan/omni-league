@@ -16,10 +16,6 @@ async function normalised(css, root) {
   return format(withoutCssComments(css), { ...config, parser: 'css' });
 }
 
-/**
- * @param {{ copy: string, upstream: string, root: string }} input
- * @returns {Promise<string | null>}
- */
 export async function presetDrift({ copy, upstream, root }) {
   const [copyCss, upstreamCss] = await Promise.all([
     normalised(copy, root),
@@ -28,8 +24,8 @@ export async function presetDrift({ copy, upstream, root }) {
   if (copyCss === upstreamCss) return null;
   return [
     `${COPY} differs from ${UPSTREAM} (comments aside) beyond its removed CDK import.`,
-    `Re-copy: take ${UPSTREAM}, drop the line ${CDK_IMPORT.trim()}, make the comment's issue`,
-    `numbers links, run Prettier, and update the version in the header of ${COPY}.`,
+    `Re-copy: take ${UPSTREAM}, drop the line ${CDK_IMPORT.trim()} and its comments,`,
+    `and run Prettier.`,
   ].join(' ');
 }
 
@@ -50,10 +46,6 @@ function bodyAfter(source, start, end = '\n}\n') {
 
 const LOADS_STYLES = new RegExp(`\\.load\\(${LOADER_CLASS}\\)`);
 
-/**
- * @param {string} chunk
- * @returns {{ createOverlayRef: boolean, getContainerElement: boolean }}
- */
 export function loaderCalls(chunk) {
   const container = bodyAfter(chunk, 'class OverlayContainer ');
   const method = (name) => bodyAfter(container, `${name}() {`, '\n  }\n');
@@ -67,10 +59,6 @@ export function loaderCalls(chunk) {
   };
 }
 
-/**
- * @param {string} chunk
- * @returns {string | null}
- */
 export function loaderStyles(chunk) {
   const component = bodyAfter(chunk, `class ${LOADER_CLASS} `);
   const literal = /styles:\s*(\["(?:[^"\\]|\\.)*"\])/.exec(component);
@@ -79,10 +67,6 @@ export function loaderStyles(chunk) {
 
 const collapse = (text) => text.replace(/\s+/g, ' ').trim();
 
-/**
- * @param {string} css
- * @returns {Set<string>}
- */
 export function declarations(css) {
   const found = new Set();
   postcss.parse(css).walkDecls((declaration) => {
@@ -101,10 +85,6 @@ export function declarations(css) {
   return found;
 }
 
-/**
- * @param {{ version: string, chunk: string, prebuilt: string }} input
- * @returns {string[]}
- */
 export function cdkOverlayProblems({ version, chunk, prebuilt }) {
   const premise = `@angular/cdk ${version}: re-check the premise of src/styles.css leaving out the overlay rules, and restore the overlay-prebuilt.css import if the loader is gone.`;
   const problems = [];

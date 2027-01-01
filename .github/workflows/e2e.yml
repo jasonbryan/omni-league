@@ -28,13 +28,11 @@ jobs:
           node-version-file: package.json
       - name: install
         run: npm ci
-      # Headless shell only: the Playwright config sets no channel.
       - name: e2e browsers
         timeout-minutes: 16
         run: |
           npx playwright install --only-shell chromium
           node scripts/chromium-launch.mjs
-      # No step limit: at the slowest apt mirror rate on record this install needs more than the job's.
       - name: e2e webkit
         if: ${{ env.E2E_WEBKIT == '1' }}
         run: npx playwright install --with-deps webkit
@@ -53,9 +51,6 @@ jobs:
             drift=1
           fi
           exit "$drift"
-      # Runs after a drift failure too, so one run reports both.
-      # The global timeout ends a stuck run as a failed step, so the steps below still run before the
-      # job limit cancels the leg.
       - name: e2e
         id: e2e
         if: ${{ !cancelled() && steps.e2e-backend.outcome == 'success' }}
@@ -77,11 +72,6 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # The specs that need a production build, each in its own Playwright run so every spec gets its
-  # own project and report folder (E2E_RUN_NAME). Runs after the first use !cancelled(), so one
-  # run reports every failing run. Each run has a step timeout below its specs' own (up to 12 min
-  # a try, retried once), so a hang fails that step and the check and the upload still run inside
-  # the job's limit.
   e2e-production:
     name: e2e-production
     if: ${{ !inputs.webkit }}
@@ -110,7 +100,6 @@ jobs:
             echo "::error::the local Convex backend did not answer /version within 60 s"
             exit 1
           fi
-          # /version answers before `convex dev` has pushed the functions that setup and seed-demo run.
           for _ in $(seq 180); do
             if grep -q 'Convex functions ready!' "$RUNNER_TEMP/convex.log"; then exit 0; fi
             sleep 1
@@ -118,8 +107,6 @@ jobs:
           cat "$RUNNER_TEMP/convex.log"
           echo "::error::convex dev did not push the functions within 180 s"
           exit 1
-      # The specs below run with E2E_BASE_URL set, where no test can read the verification email,
-      # so this backend has sending off, as previews do.
       - name: e2e setup
         env:
           E2E_AUTH_EMAIL_DISABLED: 'true'
@@ -152,7 +139,6 @@ jobs:
           E2E_RUN_NAME: no-service-worker
           E2E_BASE_URL: http://localhost:4000
         run: npx playwright test e2e/harness/no-service-worker.spec.ts --project=chromium-mobile
-      # Builds and serves its own two versions on another port.
       - name: pwa-update
         timeout-minutes: 6
         if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
@@ -161,7 +147,6 @@ jobs:
           E2E_PWA_UPDATE: '1'
           E2E_BASE_URL: http://localhost:4101
         run: npx playwright test e2e/pwa-update.spec.ts --project=chromium-mobile
-      # Last: it builds with no Convex URL, edits angular.json while it runs, and replaces dist/.
       - name: kill-switch
         timeout-minutes: 5
         if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}

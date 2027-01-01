@@ -23,7 +23,6 @@ import { connectAccount } from './paymentWorld.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
-// 2027-01-04, a Monday, at noon UTC.
 const NOW = Date.UTC(2027, 0, 4, 12, 0, 0);
 
 const ALL_TYPES = ['league', 'tournament', 'camp', 'training'];
@@ -50,7 +49,6 @@ const identity = (authUserId: string) => ({
   sessionId: 's1',
 });
 
-// 2027-02-02 is a Tuesday.
 const PATTERN: TrainingPattern = {
   weekday: 2,
   startTime: '18:00',

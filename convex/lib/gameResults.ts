@@ -34,14 +34,10 @@ export const storedResultValidator = v.object({
 });
 
 export const savedValidator = v.object({
-  /** `null` for a tied pool game. */
   winnerTeamId: v.union(v.null(), v.id('teams')),
   winnerName: v.union(v.null(), v.string()),
-  /** What Undo sends back, so it acts only on this result. */
   resultEnteredAt: v.number(),
-  /** The round the winner joins; `null` for the Final, whose winner wins the tournament, and for a pool game. */
   advancesTo: v.union(v.null(), v.string()),
-  /** What the game held before, so the page can offer to restore it; `null` for a first result. */
   previous: v.union(v.null(), storedResultValidator),
 });
 
@@ -94,7 +90,6 @@ export function resultFrom(
   sport: Sport,
   { score, forfeitTeamId }: ResultInput,
 ): CheckedResult {
-  // The page sends one or the other, so both or neither is a caller sending its own arguments.
   if ((score === undefined) === (forfeitTeamId === undefined)) throw new Error('Not allowed');
   if (forfeitTeamId === undefined) return checkedResult(game, tournament, sport, { score: score! });
   const side = game.teamIds.indexOf(forfeitTeamId);
@@ -154,7 +149,6 @@ export async function saveFor(
   };
 }
 
-// Read after the save, because a first grand final game adds or removes its deciding game.
 async function roundNameAfter(
   ctx: QueryCtx,
   game: Doc<'tournamentGames'>,

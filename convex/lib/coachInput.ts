@@ -1,4 +1,3 @@
-// Imports only `convex/values` and other `convex/lib` files that do the same, so the app can import it.
 import {
   HIDDEN_CHARACTER_MESSAGE,
   hasControlOrBidiCharacter,
@@ -42,7 +41,6 @@ export const COACH_EMAIL_MESSAGES = {
     `${email} has an invite that expired. It has to be revoked on the Staff page first. ${ONLY_AN_OWNER_REVOKES}`,
 } as const;
 
-/** What `ConvexError` answers for a coach that someone else has removed, or given access or an invite, since the page read the list. */
 export const COACH_GONE = {
   code: 'coachGone',
   message: 'This coach is no longer on the list.',
@@ -58,7 +56,6 @@ export const COACH_INVITED = {
 
 export const LAST_COACH_MESSAGE = 'A training program needs at least one coach. Add another first.';
 
-/** A league or tournament has teams with captains, and no coaches of its own. */
 export function takesCoaches(programType: string): boolean {
   return programType === 'camp' || programType === 'training';
 }
@@ -71,7 +68,6 @@ function nameKey(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-/** The checks of the name alone, for a program that has no coach yet. */
 export function checkCoachText(name: string) {
   const trimmed = name.trim();
   if (!hasVisibleCharacter(trimmed)) {
@@ -89,7 +85,6 @@ export function checkCoachText(name: string) {
   return null;
 }
 
-/** `others` are the names of the program's other coaches. */
 export function checkCoachName(name: string, others: readonly string[]): CoachInputError | null {
   const field = 'name';
   const text = checkCoachText(name);
@@ -116,7 +111,6 @@ export function coachNamesText(names: readonly string[]): string {
   return new Intl.ListFormat('en-US', { type: 'conjunction' }).format(names);
 }
 
-/** "Coach Dana Ruiz", "Coaches Dana Ruiz and Marcus Webb", or nothing without a coach. */
 export function coachesText(names: readonly string[]): string {
   return names.length === 0 ? '' : `${coachesLabel(names)} ${coachNamesText(names)}`;
 }

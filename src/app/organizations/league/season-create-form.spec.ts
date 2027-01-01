@@ -641,7 +641,6 @@ describe('SeasonCreateForm', () => {
     const panelNotice = () => block().querySelector<HTMLElement>(saveStatus)!;
     const pageNotice = () => text(page.querySelector(saveStatus));
 
-    // jsdom has no scrollIntoView.
     beforeEach(() => (Element.prototype.scrollIntoView = vi.fn<() => void>()));
     afterEach(() => delete (Element.prototype as Partial<Element>).scrollIntoView);
 

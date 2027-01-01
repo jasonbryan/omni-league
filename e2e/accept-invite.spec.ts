@@ -52,11 +52,6 @@ async function seedInvite(
   return token;
 }
 
-/**
- * The websocket carries the token as a Convex argument, which is not a URL, so it is not recorded.
- * Playwright reports a request URL with its fragment, which no request carries, so a request is
- * judged without it; a `Referer` and every later address-bar URL in full.
- */
 function watchUrls(page: Page) {
   const requests: string[] = [];
   const navigations: string[] = [];
@@ -78,7 +73,6 @@ function watchUrls(page: Page) {
     sent,
     expectNone(token: string) {
       expect(requests.filter((url) => url.includes(token))).toEqual([]);
-      // Skips the navigation to the link itself, which holds the fragment.
       expect(navigations.slice(1).filter((url) => url.includes(token))).toEqual([]);
     },
   };

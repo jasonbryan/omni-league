@@ -217,7 +217,6 @@ export class LeagueDetailsForm implements OnInit {
   readonly saved = output<EarlierLeague>();
   readonly saving = this.details.submitting.asReadonly();
 
-  // Kept once seen, so the level can be chosen again after a change replaced it with a standard one.
   protected readonly ownCustomLevel = linkedSignal<
     OrganizerLeague['division'],
     OwnCustomLevel | null
@@ -289,7 +288,6 @@ export class LeagueDetailsForm implements OnInit {
       this.focusAfterRender(() => this.focusField(outcome.focus));
     } else {
       const { customLevel, level } = outcome.current?.division ?? {};
-      // The newer level may be a custom level this form has not shown yet.
       if (customLevel && level) this.ownCustomLevel.set({ ...customLevel, standardLevel: level });
       this.focusAfterRender(() => this.failureAlert()?.focus());
     }

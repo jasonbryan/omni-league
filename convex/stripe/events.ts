@@ -13,7 +13,6 @@ import {
 import { CONNECT_EVENT_HANDLERS, PLATFORM_EVENT_HANDLERS } from './handlers';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Stripe resends an event by hand for up to 30 days.
 export const PROCESSED_EVENT_RETENTION_MS = 90 * DAY_MS;
 export const PRUNE_PAGE_SIZE = 100;
 
@@ -45,7 +44,6 @@ function parseEvent(body: string): ReceivedEvent {
   };
 }
 
-/** Someone looks into these. An organization's own sessions and refunds give the first one too, and an invoice the owner made by hand the second. */
 const UNEXPECTED_OUTCOMES: ReadonlySet<StripeEventOutcome> = new Set([
   'ignored_unknown_payment',
   'ignored_unknown_bill',
@@ -62,7 +60,6 @@ async function handle(
   return endpoint === 'connect' ? handleConnect(ctx, received) : handlePlatform(ctx, received);
 }
 
-/** The platform's own events carry no account, so one that does has no checked owner here. */
 async function handlePlatform(
   ctx: MutationCtx,
   { type, account, event }: ReceivedEvent,
@@ -82,8 +79,6 @@ async function handleConnect(
   return handler === undefined ? 'ignored_type' : handler(ctx, event, owner);
 }
 
-// The route passes the verified body, never the parsed event: a Convex argument rejects an object
-// key that starts with `$` or holds a non-ASCII character, and Stripe metadata allows both.
 export const apply = internalMutation({
   args: { endpoint: stripeEndpointValidator, body: v.string() },
   returns: stripeDeliveryResultValidator,
@@ -119,7 +114,6 @@ export const prune = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // Every page reads the same index range, so the cursor stays valid across runs.
     const cutoff = args.cutoff ?? Date.now() - PROCESSED_EVENT_RETENTION_MS;
     const page = await ctx.db
       .query('stripeEvents')

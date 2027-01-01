@@ -50,7 +50,6 @@ export async function upcomingClassesOf(ctx: Pick<QueryCtx, 'db'>, trainingId: I
     .withIndex('by_trainingId_and_date', (q) => q.eq('trainingId', trainingId).gte('date', from))
     .take(MAX_TRAINING_WEEKS);
   const scheduled = classes.filter((row) => row.status === 'scheduled');
-  // A waiting series entry holds the next place in every class, and a class entry the next place of its class, so each reads as full.
   const seriesWaits = await seriesEntryWaits(ctx, trainingId);
   const withWaiting = await classesWithWaitingEntries(ctx, scheduled);
   return scheduled.map((row) => ({

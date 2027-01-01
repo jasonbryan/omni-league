@@ -28,10 +28,6 @@ const repoRoot = join(import.meta.dirname, '..');
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ci-scope-')));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-/**
- * @param {Record<string, string>} files
- * @param {{ workflows?: boolean }} [options]
- */
 function fakeRepo(files, { workflows = true } = {}) {
   const root = mkdtempSync(join(scratch, 'repo-'));
   if (workflows) mkdirSync(join(root, '.github', 'workflows'), { recursive: true });
@@ -42,7 +38,6 @@ function fakeRepo(files, { workflows = true } = {}) {
   return root;
 }
 
-/** @param {string} root */
 function deriveWithoutClassifier(root) {
   const derived = deriveAppScripts(root);
   derived.delete('scripts/ci-scope.mjs');
@@ -107,7 +102,6 @@ describe('classify: PR into main', () => {
     ['.npmrc'],
     ['docs/a.md', 'src/app/app.ts'],
     ['scripts/ci-scope.mjs', 'convex/auth.ts'],
-    // The CI files: the full suite runs, because the PR's own copy of the classifier decides its scope.
     ['.github/workflows/ci.yml'],
     ['scripts/ci-scope.mjs'],
     ['.github/workflows/e2e.yml'],
@@ -166,10 +160,6 @@ describe('formatOutputs', () => {
 });
 
 describe('command line', () => {
-  /**
-   * @param {string} stdin
-   * @param {Record<string, string>} env
-   */
   function run(stdin, env) {
     return spawnSync(process.execPath, [script], {
       input: stdin,
@@ -471,14 +461,12 @@ describe('every script a workflow names is derived', () => {
     'e2e-production-check.mjs',
   ];
 
-  /** @param {string} dir @returns {string[]} */
   function filesBelow(dir) {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
       entry.isDirectory() ? filesBelow(join(dir, entry.name)) : [join(dir, entry.name)],
     );
   }
 
-  // Matches file names as plain text, so it does not share the parser's misses.
   function namedByWorkflows() {
     const text = filesBelow(workflowsDir)
       .map((file) => readFileSync(file, 'utf8'))

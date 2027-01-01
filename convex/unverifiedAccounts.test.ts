@@ -13,7 +13,6 @@ import { modules } from './test.setup';
 const TIMEOUT = 30_000;
 const CHEAP_SCRYPT_N = 2 ** 4;
 
-// Pure-JavaScript scrypt at the app's cost takes about a quarter of a second a hash.
 vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@noble/hashes/scrypt.js')>();
   return {
@@ -24,7 +23,6 @@ vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
 });
 
 const SITE_URL = 'http://localhost:4000';
-// A marker value: a test fails if it shows up in a log line.
 const EMAIL = 'marker-squatted-5b1e@example.com';
 const OTHER_EMAIL = 'theo.lindqvist@example.com';
 const PASSWORD = 'sandbar sunset spike 2026';
@@ -40,7 +38,6 @@ type T = ReturnType<typeof setup>;
 
 type Provider = 'credential' | 'google';
 
-/** Creates the account through Better Auth's adapter, so the component's triggers run. */
 async function createAccount(
   t: T,
   { emailVerified, provider }: { emailVerified: boolean; provider: Provider },

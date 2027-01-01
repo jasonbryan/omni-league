@@ -49,12 +49,10 @@ import { trainingSeriesStatus, upcomingClasses } from '../training-status';
 import type { PublicTrainingData } from './public-training-view';
 
 const ACTIONS_ROW = 'mt-3 flex items-center gap-3 pointer-coarse:min-h-11';
-// `min-w-0`: a grid item may shrink below its content, or the registered line's width widens the column.
 const FACT = 'relative min-h-16 min-w-0 py-3 ps-14';
 const FACT_ICON =
   'absolute start-0 top-3 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
 
-/** With a price, room for a line that wraps beside the button, so the row keeps its height when the line arrives. */
 function actionsRow(priceCents: number | undefined): string {
   return `${ACTIONS_ROW} ${priceCents ? 'min-h-10' : 'min-h-9'}`;
 }
@@ -63,7 +61,6 @@ export interface RegisteredClass {
   readonly classId: string;
   readonly self: boolean;
   readonly minorNames: readonly string[];
-  /** A payment of the viewer's is due, for themselves or a minor. */
   readonly paymentDue?: boolean;
 }
 
@@ -86,7 +83,6 @@ function waitingLine({ participant, position }: WaitingSpot): string {
   return `${who} on the waitlist, position ${position}`;
 }
 
-/** The dates are written from the stored text, never through `Date`, so the server and a browser in any time zone render the same text. */
 @Component({
   selector: 'app-public-training-content',
   imports: [
@@ -393,13 +389,10 @@ function waitingLine({ participant, position }: WaitingSpot): string {
 export class PublicTrainingContent {
   readonly training = input.required<PublicTrainingData>();
   readonly savedAt = input<number | undefined>(undefined);
-  /** The viewer's clock, so the classes listed and the registration status follow it after hydration. */
   readonly now = input.required<number>();
   readonly registeredSelf = input(false);
   readonly registeredMinors = input<readonly string[]>([]);
-  /** As a class's `paymentDue`, for the series. */
   readonly seriesPaymentDue = input(false);
-  /** What the viewer holds in single classes; the series is in `registeredSelf` and `registeredMinors`. */
   readonly registeredClasses = input<readonly RegisteredClass[]>([]);
   readonly waitlist = input<readonly WaitingSpot[]>([]);
   readonly classWaitlist = input<readonly ClassWaitingSpot[]>([]);
@@ -412,7 +405,6 @@ export class PublicTrainingContent {
   protected readonly seriesActionsRow = computed(() =>
     actionsRow(this.training().seriesPriceCents),
   );
-  // A line about a child can come beside the button, which a phone has no room for next to the date.
   protected readonly classRowClasses = computed(() =>
     participantsOffered(this.training()).includes('minor')
       ? { row: PROGRAM_ROW, actions: CLASS_ACTIONS }
@@ -430,7 +422,6 @@ export class PublicTrainingContent {
   protected readonly closes = computed(() =>
     formatCalendarDate(this.training().pattern.registrationDeadline),
   );
-  /** Left out when neither bound is set, which "All ages" would only restate. */
   protected readonly ages = computed(() => {
     const { minimumAge, maximumAge } = this.training();
     return minimumAge === undefined && maximumAge === undefined
@@ -449,12 +440,10 @@ export class PublicTrainingContent {
         day: trainingClassDate(row.date),
         hours: trainingHours(row.startTime, row.endTime),
         full,
-        // The series replaces a place of the viewer's own in the class, so it is not full to them.
         fullForSeries: full && held === undefined,
         places: full
           ? 'Full'
           : `${row.placesLeft} ${row.placesLeft === 1 ? 'place' : 'places'} left`,
-        // A copy saved before classes were named has no id to link to.
         single: allowSingleRegistration === true && classId !== undefined,
         query: { [CLASS_QUERY]: classId },
         registeredLine: held ? registeredLine(held.self, held.minorNames) : null,
@@ -465,7 +454,6 @@ export class PublicTrainingContent {
       };
     });
   });
-  /** With no class left there is nothing to register for, so no status is shown. */
   protected readonly status = computed(() =>
     this.classes().length === 0
       ? null
@@ -478,7 +466,6 @@ export class PublicTrainingContent {
           this.now(),
         ),
   );
-  /** A waiting entry holds the next place in every class, so the series is full to the viewer whatever they hold. */
   protected readonly seriesWaitlist = computed(() => this.training().seriesWaitlist === true);
   protected readonly full = computed(
     () => this.seriesWaitlist() || this.classes().some((row) => row.fullForSeries),
@@ -504,13 +491,11 @@ export class PublicTrainingContent {
     spots: readonly WaitingSpot[] = [],
   ): boolean {
     const offered = participantsOffered(this.training());
-    // A waiting account holder is refused another wait, for the series or the class, so only a child can still be added.
     const selfFree =
       !this.registeredSelf() &&
       held?.self !== true &&
       !this.waitlist().some(({ participant }) => participant.kind === 'self') &&
       !spots.some(({ participant }) => participant.kind === 'self');
-    // A child already held may take another class, so the link stays at the most children.
     return (offered.includes('self') && selfFree) || offered.includes('minor');
   }
   private readonly asks = computed(() => this.status()?.registrationOpen === true && this.canAdd());

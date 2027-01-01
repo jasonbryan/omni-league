@@ -61,7 +61,6 @@ export const ADMIN_CAMPS_LIMIT = 200;
 const EMPTY_LIST = { rows: [], page: 1, pageCount: 0, total: 0 };
 
 function refuse(error: CampInputError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
@@ -101,7 +100,6 @@ export const create = mutation({
       }),
     );
     if (refusal) refuse(refusal);
-    // Distinct ids beyond the organization's locations include one that is not its own.
     const organization = await ctx.db.get('organizations', args.organizationId);
     if (locationIds.length > (organization?.locationCount ?? Infinity)) {
       throw new Error('Not allowed');
@@ -139,7 +137,6 @@ export const listForOrganization = query({
       sessionCount: v.number(),
       sport: sportValidator,
       locations: programLocationsValidator,
-      /** The first session's start and the last session's end, absent while there is no session. */
       startDate: v.optional(v.string()),
       endDate: v.optional(v.string()),
     }),
@@ -190,7 +187,6 @@ export const getForManagement = query({
       programId: v.id('programs'),
       organizationId: v.id('organizations'),
       organization: v.object({ name: v.string(), slug: v.string() }),
-      /** The caller's in this camp. */
       role: programRoleValidator,
       name: v.string(),
       slug: v.string(),
@@ -206,11 +202,9 @@ export const getForManagement = query({
   ),
   handler: async (ctx, { orgSlug, campSlug }) => {
     const organization = await findOrganizationBySlug(ctx, orgSlug);
-    // Null for any caller: the public page already shows whether the organization exists.
     if (!organization) return null;
     const found = await findCampBySlugs(ctx, organization, campSlug);
     if (!found) {
-      // Only staff learn that a web address is unused.
       await requireStaffOrForbidden(ctx, organization._id);
       return null;
     }
@@ -248,7 +242,7 @@ export const publish = mutation({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getPublicPage = query({
   args: { orgSlug: v.string(), campSlug: v.string() },
   returns: getCampPublicPageReturns,
@@ -256,7 +250,6 @@ export const getPublicPage = query({
     const organization = await findOrganizationBySlug(ctx, orgSlug);
     if (!organization) return null;
     const found = await findCampBySlugs(ctx, organization, campSlug);
-    // A draft answers like an unknown camp, so nothing public says whether its slug exists.
     if (found?.program.status !== 'published') return null;
     const details = await campDetails(ctx, organization, found);
     return {
@@ -274,7 +267,7 @@ export const getPublicPage = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listPublic = query({
   args: { organizationSlug: v.string(), page: v.number(), sport: v.optional(sportValidator) },
   returns: publicCampsValidator,
@@ -304,8 +297,7 @@ export const listPublic = query({
   },
 });
 
-// Reads from today's date only to skip sessions that have started or closed; the page decides at the viewer's time which are open (`registrationIsOpen`).
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listOpenForOrganization = query({
   args: { organizationSlug: v.string(), sport: v.optional(sportValidator) },
   returns: publicOpenCampSessionsValidator,
@@ -332,7 +324,6 @@ export const listOpenForOrganization = query({
         });
       }
     }
-    // Cut after sorting, so the sessions that close soonest are the ones kept.
     return cards
       .sort(
         (a, b) =>

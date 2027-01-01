@@ -66,13 +66,11 @@ const marks = async (world: PaymentWorld) => (await written(world)).offlinePayme
 const amounts = async (world: PaymentWorld) =>
   (await world.billed()).fees.map(({ reason, amountCents }) => [reason, amountCents]);
 
-/** The player waits unpaid for a team. */
 async function waitingWorld(options: PaymentWorldOptions = PLAYER_PRICED) {
   const world = await paymentWorld(options);
   return { world, freeAgentId: await freeAgentOf(world, world.player) };
 }
 
-/** The player waits, and an organizer has marked them paid offline. */
 async function markedWorld(options: PaymentWorldOptions = PLAYER_PRICED) {
   const { world, freeAgentId } = await waitingWorld(options);
   await mark(world, freeAgentId);
@@ -176,7 +174,6 @@ describe('a free agent marked paid offline', () => {
 
     await mark(world, freeAgentId);
 
-    // A tab from before a free agent could be marked reads `paid`, and offers to place them.
     expect(await organizerPayment(world)).toEqual({ state: 'paid', paidOffline: true });
     expect(await homePayment(world, world.player)).toEqual({
       state: 'paid',
@@ -428,7 +425,6 @@ describe('a placed free agent marked paid offline who is removed', () => {
   test('leaves the team one free paid place when they delete their account instead, and none once removed', async () => {
     for (const removedFirst of [false, true]) {
       const { world, freeAgentId, marked } = await markedWorld();
-      // So the captain's own entry takes no place that comes free.
       const captainsEntry = { rosterEntryId: await world.entryOf(world.captain) };
       await world.as(world.leagueOrganizer).mutation(api.payments.markOffline, captainsEntry);
       await place(world, freeAgentId);

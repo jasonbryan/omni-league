@@ -1,11 +1,8 @@
-// Imports nothing, so the app can import it.
 export const INVITE_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000;
 
-// Enforced by `invites.restore`, not the page.
 export const INVITE_RESTORE_WINDOW_MINUTES = 10;
 export const INVITE_RESTORE_WINDOW_MS = INVITE_RESTORE_WINDOW_MINUTES * 60 * 1000;
 
-/** The longest address, as RFC 5321 allows. */
 export const MAX_INVITE_EMAIL_LENGTH = 254;
 
 export type InviteInputCode =
@@ -52,7 +49,6 @@ export const INVITE_MESSAGES = {
     'A league or program on this invite no longer exists. Invite this address again with the leagues and programs you want.',
 } as const;
 
-// Better Auth stores addresses trimmed and in lower case.
 export function normaliseInviteEmail(email: string): string {
   return email.trim().toLowerCase();
 }

@@ -84,7 +84,6 @@ describe('AdminPayments', () => {
   const card = () => main().querySelector('section')!;
   const calls = () => o.convex.calls.map(({ kind, name, args }) => [kind, name, args]);
 
-  /** As a user presses: the button takes focus. */
   async function press(label: string) {
     button(label).focus();
     button(label).click();
@@ -331,7 +330,6 @@ describe('AdminPayments', () => {
 
     it('turns "Respond by" to "was due" as the time passes on an open page', async () => {
       await open(ACTIVE);
-      // Faked once the page is open, because the flush of the harness waits on a real setTimeout.
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
       try {
         const settle = () => o.harness.fixture.whenStable();

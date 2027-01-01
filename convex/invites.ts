@@ -45,13 +45,10 @@ import { roleValidator, type Role } from './lib/roles';
 export const PENDING_INVITES_LIMIT = 200;
 
 function refuse(error: InviteInputError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
-// An action: Convex seeds the randomness of queries and mutations, which does not suit a bearer
-// secret.
-// eslint-disable-next-line @convex-dev/require-access-control -- an action has no database: it turns away a caller with no identity, then insertPending authorizes the caller as an admin of the organization inside the transaction that writes the invite.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const create = action({
   args: {
     organizationId: v.id('organizations'),
@@ -69,7 +66,6 @@ export const create = action({
     ctx,
     args,
   ): Promise<{ inviteId: Id<'invites'>; token: string; expiresAt: number }> => {
-    // Before any token is made; `insertPending` does the real check, as an admin.
     if (!(await ctx.auth.getUserIdentity())) throw new Error('Sign in required');
     const token = generateInviteToken();
     const tokenHash = await hashInviteToken(token);
@@ -91,7 +87,6 @@ async function checkInviteAllowed(
     programIds?: Id<'programs'>[] | undefined;
   },
   invalidAssignment: () => never,
-  /** For an invite that also names a coach, which may assign nothing to manage. */
   mayBeEmpty = false,
 ): Promise<{ email: string } & Assignments> {
   const checked = checkInviteEmail(args.email);
@@ -106,7 +101,6 @@ async function checkInviteAllowed(
       throw new Error('An owner or admin invite carries no leagues or programs');
     }
   } else {
-    // A caller that sends `programIds` offers the organization's programs, so its message names them.
     const offers =
       args.programIds !== undefined && chosenCount === 0
         ? await programsOffered(ctx, args.organizationId)
@@ -172,7 +166,6 @@ export const revoke = mutation({
   args: { inviteId: v.id('invites') },
   returns: v.null(),
   handler: async (ctx, { inviteId }) => {
-    // Signed-in first, so an unknown id and another organization's invite look alike.
     await requireUser(ctx);
     const invite = await ctx.db.get('invites', inviteId);
     if (!invite) throw new Error('Not allowed');
@@ -258,7 +251,6 @@ export const listPending = query({
       tournamentNames: v.optional(v.array(v.string())),
       campNames: v.optional(v.array(v.string())),
       trainingNames: v.optional(v.array(v.string())),
-      /** The camps and training programs the person is invited to coach. */
       coaches: v.optional(v.array(coachedProgramValidator)),
       expiresAt: v.number(),
     }),
@@ -307,7 +299,6 @@ export const listPending = query({
   },
 });
 
-// Never the address, an id, or the hash.
 const inviteSummaryFields = {
   organizationName: v.string(),
   role: roleValidator,
@@ -317,7 +308,6 @@ const inviteSummaryFields = {
   trainingNames: v.optional(v.array(v.string())),
 };
 
-// `invalid` does not tell an unknown, revoked, expired, or accepted token apart.
 export type AcceptRefusal = 'invalid' | 'emailMismatch' | 'alreadyMember';
 
 function refuseAccept(code: AcceptRefusal): never {
@@ -366,15 +356,13 @@ async function summarise(
   };
 }
 
-/** Everything that a manager or coach was invited for has gone since. */
 const nothingLeft = (
   { role }: Doc<'invites'>,
   { leagueIds, programIds, coaches }: Awaited<ReturnType<typeof summarise>>,
 ): boolean =>
   !isOrganizationWide(role) && leagueIds.length + programIds.length + coaches.length === 0;
 
-// All unusable tokens answer alike, so the answer says nothing about which.
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public (convex.md, Functions): the visitor has no account yet, the argument is a 256-bit bearer token that is hashed and looked up, and the answer holds no address, id, or hash.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getByToken = query({
   args: { token: v.string() },
   returns: v.union(

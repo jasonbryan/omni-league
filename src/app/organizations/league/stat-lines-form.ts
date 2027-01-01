@@ -36,7 +36,6 @@ import {
 } from './stat-lines-draft';
 import { STAT_LINES_TEXTS, keptLineText } from './stat-lines-text';
 
-/** Who played for one team, and their numbers. The component that shows it sends them. */
 @Component({
   selector: 'app-stat-lines-form',
   imports: [
@@ -204,7 +203,6 @@ import { STAT_LINES_TEXTS, keptLineText } from './stat-lines-text';
 export class StatLinesForm implements OnInit {
   readonly team = input.required<TeamStatLines>();
   readonly fields = input.required<readonly StatField[]>();
-  /** Starts every control's id, so two forms on one page keep theirs apart. */
   readonly idPrefix = input.required<string>();
   readonly send = input.required<(args: StatLineArgs) => Promise<SavedStatLines>>();
   readonly saved = output<SavedStatLines>();
@@ -225,7 +223,6 @@ export class StatLinesForm implements OnInit {
     () => this.fields(),
   );
 
-  /** The lines a save leaves as they are, because their players are not active on the team now. */
   protected readonly kept = computed(() => {
     const { editor, lines } = this.team();
     const active = new Set(

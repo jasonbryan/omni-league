@@ -31,8 +31,6 @@ function smallTenant(): Promise<Tenant> {
   });
 }
 
-// Named like the demo organization, so its mark reads "GC".
-
 function tallTenant(): Promise<Tenant> {
   return seedTenant({
     locations: tallLocations(),
@@ -67,7 +65,6 @@ test.describe('organization page: raw server HTML', () => {
       const path = `${tenant.path}${query}`;
       const { status, headers, html } = await fetchRawHtml(request, path);
       expect(status, path).toBe(200);
-      // Netlify removes the spaces after the commas.
       expect(headers['cache-control']?.replace(/\s+/g, ''), path).toBe(
         PUBLIC_PAGE_CACHE.replace(/\s+/g, ''),
       );
@@ -235,5 +232,3 @@ test.describe('organization page: Registration open', () => {
     await expect(page.locator('#registration')).toBeVisible();
   });
 });
-
-// Wraps the title at 1280px beside the Register button and fits on one line without it.

@@ -57,7 +57,6 @@ describe('provideConvex', () => {
     try {
       configure('browser', 'https://happy-otter-123.convex.cloud');
       TestBed.inject(CONVEX_CLIENT);
-      // A plain function, not vi.fn: a Vitest spy records settled results and so handles the rejection itself.
       let closeCalls = 0;
       created[0].close = () => {
         closeCalls++;
@@ -124,7 +123,6 @@ describe('wrapConvexClient', () => {
     wrapped.clearAuth();
     expect(clearAuth).toHaveBeenCalledTimes(1);
 
-    // The stub socket never opens, so the close promise stays pending; `closed` flips synchronously.
     void wrapped.close();
     expect(real.closed).toBe(true);
   });

@@ -1,20 +1,14 @@
 import { POOL_REFUSAL_CODES } from './pools';
 import { formatCalendarDate } from './seasonInput';
 
-// Imports only `convex/lib` files that import nothing from the server, so the app can import it.
-
 export const MIN_BRACKET_TEAMS = 2;
 
 export type BracketSide = 0 | 1;
 
 export interface PlannedGame {
-  /** From 1, the first round played. */
   round: number;
-  /** From 1, top to bottom within the round. */
   slot: number;
-  /** Seed numbers, `null` for a bye or for a place a winner has yet to fill. */
   entrants: readonly [number | null, number | null];
-  /** The seed a bye sends on at once; `null` for a game that is played. */
   advances: number | null;
   next: { slot: number; side: BracketSide } | null;
 }
@@ -77,7 +71,6 @@ export interface BracketRefusal {
 }
 
 interface Seedable {
-  /** When the team was written, which no two teams share, so it is the registration order. */
   _creationTime: number;
   seed?: number | undefined;
 }
@@ -106,7 +99,6 @@ export function roundName(round: number, rounds: number): string {
   return `Round of ${2 ** (remaining + 1)}`;
 }
 
-// Each step pairs a seed with the one that sums to the next round's total, so seeds 1 and 2 meet only in the Final.
 function standardOrder(slots: number): number[] {
   let order = [1];
   while (order.length < slots) {
@@ -143,7 +135,6 @@ export function planBracket(teamCount: number): PlannedGame[] {
   return placeByes(games);
 }
 
-/** The teams in seed order, read from where each stands in the first round, so the order needs no stored seed. */
 export function seedOrderOfBracket(
   games: readonly { round: number; slot: number; teamIds: readonly (string | null)[] }[],
 ): string[] {

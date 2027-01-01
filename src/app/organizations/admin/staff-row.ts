@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronRight, lucideMail } from '@ng-icons/lucide';
 
-/** One person of the staff, or one invite. The whole row is the control that opens its panel. */
 @Component({
   selector: 'app-staff-row',
   imports: [NgIcon],
@@ -67,7 +66,6 @@ export class StaffRow {
   readonly heading = input.required<string>();
   readonly detail = input.required<string>();
   readonly summary = input.required<string>();
-  /** A row with none shows an envelope. */
   readonly initials = input<string>();
   readonly isYou = input(false);
   readonly isDetailBad = input(false);

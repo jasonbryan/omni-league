@@ -83,7 +83,6 @@ function seedB(t: T): Promise<Id<'organizations'>> {
   });
 }
 
-// "adult league" sorts before "Zebra League" ignoring case; code-point order would put it after.
 const THIRTEEN = [
   'Zebra League',
   'adult league',

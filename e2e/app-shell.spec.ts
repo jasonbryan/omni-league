@@ -1,4 +1,3 @@
-// Tests sign a user up and seed an organization, so they need the local Convex backend.
 import type { Locator, Page } from '@playwright/test';
 import { TOKEN_PATH } from './support/auth-tokens';
 import { convexRun } from './support/convex';
@@ -304,7 +303,3 @@ test.describe('the app shell', () => {
     });
   });
 });
-
-// Words, so that the page's own text wraps at 320px; only the bar truncates.
-// A team name is taken once per season, and the 360px test already holds LONG_TEAM there.
-// The seeded name gains a space and eight characters, which stays within the 100-character limit.

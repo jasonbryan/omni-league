@@ -77,7 +77,6 @@ describe('SignUpPage', () => {
     page = harness.routeNativeElement!;
   }
 
-  /** The stored token stays after a 503, so the page shows its form with the session still confirmable. */
   async function openRefused(from: string) {
     client = new FakeAuthClient();
     TestBed.configureTestingModule({
@@ -456,7 +455,6 @@ describe('SignUpPage', () => {
     beforeEach(() => open());
 
     async function leave(id: string) {
-      // A browser fires both; Password and its Show button are checked on `focusout`.
       input(id).dispatchEvent(new Event('blur'));
       input(id).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
       await harness.fixture.whenStable();
@@ -529,7 +527,6 @@ describe('SignUpPage', () => {
       );
       await harness.fixture.whenStable();
       expect(error('password')).toBeNull();
-      // Tabbing past Show to the 18+ checkbox leaves the Password field and its Show button.
       showButton().dispatchEvent(
         new FocusEvent('focusout', { bubbles: true, relatedTarget: checkbox() }),
       );
@@ -622,7 +619,6 @@ describe('SignUpPage', () => {
     describe('the home shape it leaves for the next visit', () => {
       const remembered = () => TestBed.inject(HomeShape).current();
 
-      // Better Auth's store checks the new session before it answers, so the fake does not answer "no session" meanwhile.
       async function openChecking(url = '/sign-up') {
         await open(url);
         client.emitPending();

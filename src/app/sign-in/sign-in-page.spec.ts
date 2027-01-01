@@ -78,7 +78,6 @@ describe('SignInPage', () => {
     page = harness.routeNativeElement!;
   }
 
-  /** The stored token stays after a 503, so the page shows its form with the session still confirmable. */
   async function openRefused(from: string) {
     client = new FakeAuthClient();
     TestBed.configureTestingModule({

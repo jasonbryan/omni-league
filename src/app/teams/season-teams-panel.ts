@@ -62,7 +62,6 @@ export function seasonTeamsCount(shown: number, total: number): string {
                 [attr.aria-current]="row.teamId === currentTeamId() ? 'page' : null"
                 class="flex min-h-11 items-center gap-3 px-4 py-2.5 hover:bg-muted md:px-5"
                 ><span class="min-w-0 flex-1 font-medium break-words">{{ row.name }}</span>
-                <!-- A flex container drops this space visually; it keeps the badge a separate word in the link's name. -->
                 &ngsp;
                 @if (row.teamId === currentTeamId()) {
                   <span hlmBadge variant="outline">This team</span>

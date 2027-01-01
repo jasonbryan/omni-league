@@ -110,7 +110,6 @@ const entriesOf = (s: Setup, key: string) =>
       .collect(),
   );
 
-/** Skips the rules of joining, so a class can wait with a place free. */
 async function seedEntry(
   s: Setup,
   key: string,
@@ -135,7 +134,6 @@ async function setPlaces(s: Setup, key: string, index: number, places: number): 
   });
 }
 
-/** One class has passed and one is cancelled, which the queue and the lists leave out. */
 async function pastAndCancelled(s: Setup, key: string): Promise<void> {
   await s.t.run(async (ctx) => {
     await ctx.db.patch('trainingClasses', classOf(s, key, PAST_CLASS), { date: '2027-01-30' });

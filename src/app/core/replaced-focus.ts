@@ -11,7 +11,6 @@ import {
 } from '@angular/core';
 
 const MAIN = '#main';
-// A form panel is an overlay outside `<main>`, with the same content that can be replaced under focus.
 const RECORDED = `${MAIN}, [data-slot="form-panel-body"]`;
 const PRESSABLE = 'a[href], button, input';
 
@@ -23,13 +22,10 @@ export class MainFocusRecord {
   private last: Element | null = null;
   private listening = false;
 
-  /** Called by the layouts that hold `#main`, so the record exists before anything in it is pressed. */
   listen(): void {
     if (!this.browser || this.listening) return;
     this.listening = true;
     const onFocusIn = (event: FocusEvent) => this.record(event.target);
-    // A click counts as well as focus, because WebKit does not focus a link, button, or radio it
-    // clicks, and fires no focusin when a click lands on plain text while <main> already has focus.
     const onClick = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target?.closest(RECORDED)) this.last = null;
@@ -38,7 +34,6 @@ export class MainFocusRecord {
     const onFocusOut = (event: FocusEvent) => {
       if (event.relatedTarget !== null) return;
       const left = event.target;
-      // Some engines fire focusout as they remove a focused element, and leaving the window fires it while the element keeps focus.
       queueMicrotask(() => {
         const lostFocusToNothing =
           left instanceof Element && left.isConnected && this.document.activeElement !== left;
@@ -94,14 +89,12 @@ function focusHeadingIfPressedElementLeft(heading: () => HTMLElement): void {
   });
 }
 
-/** Runs `moveFocus` when the calling component goes with the focused element inside it. */
 export function keepFocusWhenDestroyed(moveFocus: () => void): void {
   const record = inject(MainFocusRecord);
   const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   const environment = inject(EnvironmentInjector);
   inject(DestroyRef).onDestroy(() => {
     if (!record.lastIsInside(host)) return;
-    // The read phase runs after the write phase, so a view that replaces this one takes focus first.
     afterNextRender(
       {
         read: () => {

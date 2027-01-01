@@ -49,7 +49,6 @@ describe('AppUpdates', () => {
     return TestBed.inject(AppUpdates);
   }
 
-  /** The first navigation only records where the page is, so it is never a trigger. */
   async function startOn(path = '/home', loadedAgo = 0): Promise<AppUpdates> {
     const updates = setUp(loadedAgo);
     updates.start();

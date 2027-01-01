@@ -120,10 +120,6 @@ export class LocationEditForm implements OnInit {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
   }
 
-  /**
-   * Inputs are bound after construction, so this starts from the values at the moment Edit was pressed, not in a field initializer.
-   * A live change to the row while the user types does not overwrite their text.
-   */
   ngOnInit(): void {
     const { name, address } = this.location();
     this.form.model.set({ name, address });

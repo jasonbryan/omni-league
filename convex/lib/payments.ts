@@ -8,16 +8,12 @@ const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
 export const CHECKOUT_LIFETIME_MS = 35 * MINUTE_MS;
-/** Stripe refuses a session that expires in under 30 minutes; the request gets one more. */
 export const SHORTEST_CHECKOUT_MS = 31 * MINUTE_MS;
-/** After the session has expired, so its last event has had time to arrive. */
 export const FIRST_CHECKOUT_CHECK_MS = 15 * MINUTE_MS;
-/** No event reaches staging. The payer's page loads again first, so it shows the payment processing. */
 export const SIMULATED_CHECKOUT_CHECK_MS = 8_000;
 export const CHECKOUT_CHECK_INTERVAL_MS = 15 * MINUTE_MS;
 export const BANK_PAYMENT_CHECK_INTERVAL_MS = DAY_MS;
 export const CHECKOUT_CHECKS_LIFETIME_MS = 14 * DAY_MS;
-/** Doubled after each failure, so a Checkout is tried a few times before it expires by itself. */
 export const FIRST_EXPIRE_RETRY_MS = MINUTE_MS;
 
 export const PAYMENT_CURRENCY = 'usd';
@@ -31,7 +27,6 @@ const paymentKindValidator = v.union(
 
 type PaymentKind = Infer<typeof paymentKindValidator>;
 
-/** Both pay a player price. A `late_addition` is also the first to pay for a place past those the team paid for. */
 export const PLAYER_PAYMENT_KINDS = [
   'player',
   'late_addition',
@@ -51,18 +46,13 @@ const checkoutLineItemsValidator = v.array(v.object({ name: v.string(), amount: 
 export const paymentFields = {
   organizationId: v.id('organizations'),
   ...parentIdFields,
-  /** Absent, with the season and the tournament, on a `registration`, which one of the registration ids names. Also absent on a free agent's payment while they wait. */
   teamId: v.optional(v.id('teams')),
   ...registrationIdFields,
-  /** The series that took the place of the class this payment paid for, whatever the series costs. */
   creditedToRegistrationId: v.optional(v.id('trainingRegistrations')),
   payerUserId: v.id('users'),
   kind: paymentKindValidator,
-  /** The one entry a payment of a `PLAYER_PAYMENT_KINDS` kind covers. The entry may be gone, as on an assessment. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
-  /** Who paid before they had a team. Placement adds the team and the entry, and removal takes both off again. */
   freeAgentId: v.optional(v.id('freeAgents')),
-  /** The account the session is created on, which stays when the organization connects another. */
   stripeAccountId: v.string(),
   amount: v.number(),
   currency: v.literal(PAYMENT_CURRENCY),
@@ -79,32 +69,24 @@ export const paymentFields = {
   entriesCarried: v.number(),
   slotsCarried: v.number(),
   checkoutLineItems: checkoutLineItemsValidator,
-  /** Kept only until the session is stored or the payment closes. */
   checkoutCustomerEmail: v.optional(v.string()),
   checkoutSuccessUrl: v.string(),
   checkoutCancelUrl: v.string(),
   checkoutExpiresAt: v.number(),
   checkoutSessionId: v.optional(v.string()),
   checkoutUrl: v.optional(v.string()),
-  /** Set when the payer has finished Checkout with a bank payment that Stripe has not settled. */
   checkoutCompletedAt: v.optional(v.number()),
   paymentIntentId: v.optional(v.string()),
   status: paymentStatusValidator,
   createdAt: v.number(),
   paidAt: v.optional(v.number()),
-  // What Stripe says happened to the money since. The payment stays `paid`, because its fee is kept.
-  /** Cents refunded in all. */
   refundedAmount: v.optional(v.number()),
   refundedAt: v.optional(v.number()),
-  /** The newest dispute; Stripe allows more than one on a charge. */
   disputeId: v.optional(v.string()),
   disputeAmount: v.optional(v.number()),
-  /** `closed` is a dispute that ended with nothing lost. */
   disputeStatus: v.optional(v.union(v.literal('open'), v.literal('closed'), v.literal('lost'))),
   disputeNeedsResponse: v.optional(v.boolean()),
-  /** Absent when the payer's bank takes no response. */
   disputeEvidenceDueBy: v.optional(v.number()),
-  /** When Stripe created the newest event applied to the dispute, which orders the ones that follow. */
   disputeEventCreated: v.optional(v.number()),
 };
 
@@ -112,13 +94,9 @@ export const feeAssessmentFields = {
   organizationId: v.id('organizations'),
   ...parentIdFields,
   teamId: v.id('teams'),
-  /** Absent on a free place. The entry may be gone: the assessment is the platform's fee record. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
-  /** Absent on a `billed` place, which no payment pays for. */
   paymentId: v.optional(v.id('payments')),
-  /** Set on a `billed` place, except where its offline payment owed nothing. */
   billedFeeId: v.optional(v.id('billedFees')),
-  /** Set on a `billed` place that an offline payment pays for. */
   offlinePaymentId: v.optional(v.id('offlinePayments')),
   status: v.union(
     v.literal('reserved'),
@@ -126,9 +104,7 @@ export const feeAssessmentFields = {
     v.literal('prepaid_slot'),
     v.literal('billed'),
   ),
-  /** Set once the place no longer pays for the entry named here: it passed on when they left before the start, or a free agent took their payment with them. */
   releasedAt: v.optional(v.number()),
-  /** On the place that took over from a released one. */
   releasedFromAssessmentId: v.optional(v.id('feeAssessments')),
 };
 
@@ -145,7 +121,6 @@ export const checkoutSessionParamsValidator = v.object({
 
 export type CheckoutSessionParams = Infer<typeof checkoutSessionParamsValidator>;
 
-/** Only stored values, so every attempt sends Stripe the same body under the same key. */
 export function checkoutSessionParams(payment: Doc<'payments'>): CheckoutSessionParams {
   return {
     paymentId: payment._id,
@@ -161,7 +136,6 @@ export function checkoutSessionParams(payment: Doc<'payments'>): CheckoutSession
   };
 }
 
-/** Whether the payer can still pay on Stripe's page, as far as the system knows. */
 export function hasOpenCheckout(
   payment: Doc<'payments'>,
 ): payment is Doc<'payments'> & { checkoutSessionId: string } {
@@ -242,7 +216,6 @@ export function newestRegistrationPayment(
   return ofRegistration.order('desc').first();
 }
 
-/** Every entry of the team with a player payment in this status, removed ones included. */
 export async function playerPaymentsOfTeam(
   ctx: Pick<QueryCtx, 'db'>,
   teamId: Id<'teams'>,

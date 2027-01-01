@@ -46,12 +46,10 @@ import { StaffRowsLoading } from './staff-rows-loading';
 const AND = new Intl.ListFormat('en-US', { type: 'conjunction' });
 
 interface Notice {
-  /** The row it shows in, or `null` for someone who has left the list. */
   membershipId: string | null;
   change: SavedChange;
 }
 
-/** The staff as a short list. Each person opens in one panel, which is where their access changes and ends. */
 @Component({
   selector: 'app-staff-members',
   imports: [
@@ -226,7 +224,6 @@ export class StaffMembers {
 
   private readonly notice = signal<Notice | null>(null);
 
-  /** The person as they were when the dialog opened, or when it last said that they had changed. */
   protected readonly removing = signal<MemberRow | null>(null);
   protected readonly removeAlert = signal<ConfirmAlertView | null>(null);
   protected readonly keepsNameOn = computed(() =>
@@ -252,7 +249,6 @@ export class StaffMembers {
 
   constructor() {
     effect(() => {
-      // Nothing is left to confirm once Back, or someone else, took the panel's buttons away.
       if (this.form() && this.whyReadOnly() === null) return;
       untracked(() => {
         if (this.dialog().isOpen()) this.dialog().close();
@@ -265,7 +261,6 @@ export class StaffMembers {
     return notice?.membershipId === membershipId ? notice.change : null;
   }
 
-  /** The form would open on what the Undo is about to replace. */
   protected isUndoingFor({ membershipId }: MemberRow): boolean {
     return this.isUndoing() && this.notice()?.membershipId === membershipId;
   }
@@ -376,7 +371,6 @@ export class StaffMembers {
     const saved = isSameRole
       ? `${name}'s leagues and programs are saved.`
       : `${name} is now ${ROLE_WITH_ARTICLE[role]}.`;
-    // The server gives nobody a role with nothing to do in it.
     if (hasNoAccess(member)) return { saved };
     return {
       saved,

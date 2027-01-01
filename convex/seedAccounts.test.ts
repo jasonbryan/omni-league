@@ -60,7 +60,6 @@ async function trainingWithSlug(
     .unique())!;
 }
 
-/** The seven demo accounts, the three fictional captains, the captain of the paid team, the six fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, the partner of Pair of Aces, and the second player of Sunburnt. */
 const USERS = 28;
 const INVITED = `invited@${DOMAIN}`;
 const INVITED_COACH = `invited-coach@${DOMAIN}`;
@@ -76,8 +75,6 @@ const scryptCalls = vi.hoisted(() => ({ count: 0 }));
 
 const CHEAP_SCRYPT_N = 2 ** 4;
 
-// Pure-JavaScript scrypt at the app's cost takes about a quarter of a second a hash, and a test that
-// times out cannot cancel the hashing it started, so the cost is cut here; password.test.ts keeps the real one.
 vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@noble/hashes/scrypt.js')>();
   return {
@@ -148,7 +145,6 @@ async function as(t: T, email: string) {
 
 let addresses = 0;
 
-// IS_TEST is unset, so the per-IP limit is on; each request comes from its own address.
 function freshAddress(): string {
   addresses += 1;
   return `10.${(addresses >> 16) & 255}.${(addresses >> 8) & 255}.${addresses & 255}`;
@@ -207,7 +203,6 @@ async function appRows(t: T) {
   }));
 }
 
-/** Each demo team of the season by name, with its captain's address and its roster entries' addresses. */
 async function demoTeams(t: T) {
   return t.run(async (ctx) => {
     const season = (await ctx.db.query('seasons').collect()).find(
@@ -294,7 +289,6 @@ const ALL = (code: string) => ({
   guardian: code,
 });
 
-// An action's storage write can land in another function's transaction in convex-test: https://github.com/convex/convex-test/pull/151
 async function seedDataWithLogos(t: T) {
   await t.mutation(internal.seed.insertDemoData, {});
   return t.run(async (ctx) => {
@@ -705,7 +699,6 @@ describe('seed:demo accounts: a new deployment', () => {
 });
 
 describe('seed:demo accounts: the demo teams', () => {
-  /** The entry of the player who joined Sand Sharks by invite. */
   async function invitedShark(ctx: Pick<QueryCtx, 'db'>): Promise<Doc<'rosterEntries'>> {
     const sharks = (await ctx.db.query('teams').collect()).find(
       ({ name }) => name === 'Sand Sharks',
@@ -854,7 +847,6 @@ describe('seed:demo accounts: the demo teams', () => {
         sharks: (await ctx.db.query('teams').collect()).find((row) => row.name === 'Sand Sharks'),
       }));
       expect(entry.addedByUserId).toBe(sharks?.captainUserId);
-      // Each fictional captain's password was random and discarded.
       for (const email of FICTIONAL_CAPTAINS) {
         expect((await signIn(t, email)).status).toBe(401);
       }
@@ -1477,7 +1469,6 @@ describe('seed:demo accounts: the player-priced team', () => {
         ['carried', payments[0].rosterEntryId],
       ]);
 
-      // The rest of what makes a deployment staging, where payments are simulated.
       vi.stubEnv('SITE_URL', STAGING_ORIGIN);
       vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
       const seenBy = async (email: string) =>
@@ -1993,13 +1984,11 @@ describe('seed:demo accounts: the next platform bill', () => {
     async () => {
       const t = setup();
       await run(t);
-      // Staging has these set, so payments are simulated there.
       vi.stubEnv('SITE_URL', STAGING_ORIGIN);
       vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
       vi.stubEnv('STRIPE_SECRET_KEY', undefined);
       const admin = await as(t, EMAILS.admin);
       const { draftSeasonOf, portAransasId } = await t.run(async (ctx) => {
-        // Rockport's bill would refuse it first.
         for (const { _id } of await ctx.db.query('platformBills').collect()) {
           await ctx.db.patch('platformBills', _id, { status: 'paid' });
         }
@@ -2049,7 +2038,6 @@ describe('seed:demo accounts: the next platform bill', () => {
     async () => {
       const t = setup();
       await run(t);
-      // Staging has these set, so payments are simulated there.
       vi.stubEnv('SITE_URL', STAGING_ORIGIN);
       vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
       vi.stubEnv('STRIPE_SECRET_KEY', undefined);
@@ -2182,7 +2170,6 @@ describe('seed:demo accounts: the demo free agents', () => {
   test(
     'admin@ sees player@, who owes $60.00, and one who has paid it and can be placed, once',
     async () => {
-      // Staging, where payments are simulated.
       vi.stubEnv('SITE_URL', STAGING_ORIGIN);
       vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
       const t = setup();
@@ -2283,7 +2270,6 @@ describe('seed:demo accounts: registration payments', () => {
       });
       expect(payments[0].checkoutCustomerEmail).toBeUndefined();
 
-      // The rest of what makes a deployment staging, where payments are simulated.
       vi.stubEnv('SITE_URL', STAGING_ORIGIN);
       vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
       const player = await as(t, EMAILS.player);
@@ -2323,7 +2309,6 @@ describe('seed:demo accounts: registration payments', () => {
         paymentIntentId: 'pi_demo_serving_class',
       });
 
-      // The rest of what makes a deployment staging, where payments are simulated.
       vi.stubEnv('SITE_URL', STAGING_ORIGIN);
       vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
       const guardian = await as(t, EMAILS.guardian);
@@ -2407,7 +2392,6 @@ describe('seed:demo accounts: camp registration', () => {
         sessions: await ctx.db.query('campSessions').collect(),
         users: await ctx.db.query('users').collect(),
       }));
-      // Sam R., who holds the one place of Week 4, is the fourth.
       expect(rows).toHaveLength(4);
 
       const week = sessions.find((session) => session.places === 12)!;
@@ -2792,7 +2776,6 @@ describe('seed:demo accounts: an address someone else holds', () => {
   test(
     'a different password gives conflict, no membership, and leaves the hash and sessions',
     async () => {
-      // Sending off, so the other holder's sign-up makes the session this test keeps an eye on.
       vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
       const t = setup();
       await signUp(t, EMAILS.organizer, OTHER_PASSWORD);
@@ -2857,7 +2840,6 @@ describe('seed:demo accounts: an address someone else holds', () => {
       expect((await authRows(t, 'account')).map((a) => a['userId'])).not.toContain(
         players[0]?.['_id'],
       );
-      // With sending on, a sign-up makes no session.
       expect(await authRows(t, 'session')).toEqual([]);
       expect(await membershipsOf(t, EMAILS.player)).toEqual([]);
     },
@@ -2976,7 +2958,6 @@ describe('seed:demo accounts: the password', () => {
   test(
     'an unexpected error fails the run without the password in its message',
     async () => {
-      // With no auth secret every sign-up is refused with AUTH_NOT_CONFIGURED: not a code the seed maps.
       vi.stubEnv('BETTER_AUTH_SECRET', '');
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const t = setup();
@@ -3063,7 +3044,6 @@ describe('seed:demo accounts: two runs at once', () => {
         expect(user).toHaveLength(1);
         expect(accounts.filter((a) => a['userId'] === user[0]?.['_id'])).toHaveLength(1);
       }
-      // A run that lost the race may have left an account without a role; the next run settles it.
       const third = await run(t);
       expect(third.accounts).toEqual(ALL('exists'));
       const rows = await appRows(t);

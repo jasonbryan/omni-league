@@ -3,7 +3,6 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideHistory } from '@ng-icons/lucide';
 import { formatSavedTime } from './saved-time';
 
-/** It renders only in the browser: a page shows it only for `QueryRef.savedAt`, which the server never sets. */
 @Component({
   selector: 'app-saved-copy-note',
   imports: [NgIcon],

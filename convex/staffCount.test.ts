@@ -34,7 +34,6 @@ async function setup() {
       locations: [],
       leagues: [],
     });
-    // No Better Auth user stands behind these rows, as for an account removed from the auth side.
     const person = async (authUserId: string) =>
       ctx.db.insert('users', { authUserId, name: authUserId, adultConfirmedAt: 1 });
     const adminA = await person('admin-a');

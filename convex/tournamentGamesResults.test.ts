@@ -17,7 +17,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The day after the Gulf Coast Beach Open's registration deadline, 2030-05-20. */
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
 const GAME_INDEX = 'by_tournamentId_and_stage_and_round_and_slot';
@@ -29,10 +28,6 @@ const ANY_ID = expect.any(String) as string;
 
 const ONE_SET: Score = { kind: 'sets', sets: [{ a: 21, b: 15 }] };
 
-/**
- * Five teams make 8 places: Alpha, Bravo, and Charlie have byes, so round 1 slot 2 is Delta v Echo,
- * round 2 slot 1 is Alpha v the winner of that, slot 2 is Bravo v Charlie, and round 3 is the Final.
- */
 const FIVE = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'];
 
 let registeredAt = 1_000;

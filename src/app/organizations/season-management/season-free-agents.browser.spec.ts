@@ -119,7 +119,6 @@ describe('the season’s free agents who pay a player price, in a browser', () =
       const { answer, list } = await openFreeAgents(EVERY_STATE, view);
       const heights = () =>
         [...list().children].map((row) => Math.round(row.getBoundingClientRect().height));
-      // The last row has no line under it.
       const [due, ...others] = heights().slice(0, -1);
       expect(others).toEqual([due, due, due]);
 
@@ -137,7 +136,6 @@ describe('the season’s free agents who pay a player price, in a browser', () =
         return () => vi.useRealTimers();
       });
 
-      /** Where the notice and each row are. */
       const boxes = (page: HTMLElement) =>
         [...page.querySelectorAll('app-free-agent-refund-notice, #free-agents-list > li')].map(
           (element) => {
@@ -174,7 +172,6 @@ describe('the season’s free agents who pay a player price, in a browser', () =
     });
   });
 
-  // The two texts of the notice break into a different number of lines at these widths.
   it.each([
     { width: 420, height: 900, hasMore: false },
     { width: 1175, height: 900, hasMore: false },

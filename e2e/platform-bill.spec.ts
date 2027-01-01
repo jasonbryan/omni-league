@@ -25,7 +25,6 @@ const INVOICE_EVENTS = {
   uncollectible: 'invoice.marked_uncollectible',
 } as const;
 
-/** What Stripe sends once the invoice of the organization's bill has this status. */
 async function deliverInvoice(
   organizationSlug: string,
   status: keyof typeof INVOICE_EVENTS,
@@ -128,7 +127,6 @@ test('a player joins a free season: the team is confirmed, and only the admin se
     await playerPage.getByRole('button', { name: 'Accept invite' }).click();
     await playerPage.getByRole('link', { name: 'Go to Pair of Aces' }).click();
 
-    // Neither the admin's page nor the captain's is reloaded.
     await expect(bill.getByRole('listitem')).toContainText(/Free season: 2 players\s*\$4\.00/);
     await expect(bill).toContainText(/Total\s*\$4\.00/);
     await expect(confirmation).toHaveText('Confirmed');
@@ -142,7 +140,6 @@ test('a player joins a free season: the team is confirmed, and only the admin se
 
     const main = page.getByRole('main');
     await main.getByRole('button', { name: 'Connect Stripe' }).click();
-    // The fake Stripe sends the browser straight back.
     await expect(
       main.getByRole('region', { name: 'Stripe account' }).getByRole('status'),
     ).toHaveText('Ready to take payments');
@@ -184,7 +181,6 @@ test('a player joins a free season: the team is confirmed, and only the admin se
     await expect(platformBill).toContainText(/\$4\.00/);
 
     await deliverInvoice(tenant.slug, 'paid', 400);
-    // The player's page is not reloaded.
     await addMinor.getByRole('button', { name: 'Add minor' }).click();
     await expect(addMinor).toHaveCount(0);
     await expect(

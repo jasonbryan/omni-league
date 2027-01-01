@@ -68,7 +68,6 @@ export async function reportableGameViewsOfTeam(
     }
     views.push({
       gameId: game._id,
-      // The losers' bracket and the grand final are bracket games to a captain, as the previous frontend reads them.
       stage: game.stage === 'pool' ? 'pool' : 'bracket',
       roundName: playoffRoundName(game, rounds),
       teams,

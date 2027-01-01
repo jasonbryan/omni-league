@@ -6,7 +6,6 @@ export interface ScheduleDay<Game> {
   games: Game[];
 }
 
-/** The games come in date and time order, as both schedule queries return them. */
 export function scheduleDays<Game extends { date: string }>(
   games: readonly Game[],
 ): ScheduleDay<Game>[] {

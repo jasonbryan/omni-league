@@ -18,7 +18,6 @@ import {
 const NOW = Date.parse('2030-05-20T12:00:00Z');
 const FIVE_MINUTES = 5 * 60 * 1000;
 
-// Clearly fake and too short for Stripe's key format, so secret scanning never flags it.
 const TEST_KEY = 'sk_test_fixture';
 
 const ORG_A = 'k17organizationa';
@@ -68,8 +67,6 @@ const FINALIZE_REQUEST = { idempotencyKey: `invoice-finalize:${BILL}` };
 function setup() {
   const t = convexTest(schema, modules);
   betterAuthTest.register(t, 'betterAuth');
-  // convex-test types each argument list through a conditional type that ActionCtx's generics do
-  // not satisfy, though the calls are the same.
   const ctx = { runQuery: t.query, runMutation: t.mutation } as StripeGatewayCtx;
   return { t, gateway: stripeGateway(ctx), calls: () => t.query(internal.testing.readStripeCalls) };
 }
@@ -862,7 +859,6 @@ describe('real invoices, without IS_TEST', () => {
     dueAt: DUE_SECONDS * 1000,
   };
 
-  /** What the one request sent, as the platform itself: no `Stripe-Account`. */
   function sent(fetchSpy: ReturnType<typeof stubFetch>) {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [[input, init]] = fetchSpy.mock.calls;

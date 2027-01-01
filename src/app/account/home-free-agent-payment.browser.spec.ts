@@ -19,7 +19,6 @@ const PAID = { ...PENDING, state: 'paid', refundableCents: 6_300 } as const;
 const PAID_OFFLINE = { state: 'paid', paidOffline: true } as const;
 const REFUNDED = { ...PAID, refundableCents: undefined, adjustments: ['Refunded'] };
 const CLOSED = { registrationDeadline: '2027-05-15' };
-/** With a short name, the note about a refund takes a line more on a phone. */
 const SHORT = { ...CLOSED, organizationName: 'Rec Club' };
 const LEFT = { ...SHORT, seasonStartDate: '2027-05-16', leftTeamAfterStart: true as const };
 const ENDED = { ...CLOSED, seasonStartDate: '2027-05-16', seasonEndDate: '2027-05-30' };
@@ -35,7 +34,6 @@ const shown =
       query,
     );
 
-/** The page's own controls: Pay adds one. */
 const REST = 2;
 
 const STATES = [

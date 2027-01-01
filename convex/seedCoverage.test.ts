@@ -48,8 +48,6 @@ const scryptCalls = vi.hoisted(() => ({ count: 0 }));
 
 const CHEAP_SCRYPT_N = 2 ** 4;
 
-// Pure-JavaScript scrypt at the app's cost takes about a quarter of a second a hash, and a test that
-// times out cannot cancel the hashing it started, so the cost is cut here; password.test.ts keeps the real one.
 vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@noble/hashes/scrypt.js')>();
   return {
@@ -63,7 +61,6 @@ vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
 
 function setup() {
   const t = convexTest(schema, modules);
-  // The demo accounts are made through Better Auth's sign-up, so the component is registered.
   betterAuthTest.register(t, 'betterAuth');
   return t;
 }
@@ -87,8 +84,6 @@ function rowCounts(tableIds: Record<string, string[]>): Record<string, number> {
 
 beforeEach(() => {
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
-  // What the demo accounts need: a throwaway password, the auth variables, and the breached
-  // password check on (IS_TEST unset) against a mocked Pwned Passwords range response.
   vi.stubEnv('DEMO_ACCOUNT_PASSWORD', 'throwaway coverage passphrase 2026');
   vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-0123456789abcdef0123456789');
   vi.stubEnv('SITE_URL', 'http://localhost:4000');

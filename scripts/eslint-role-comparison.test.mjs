@@ -1,6 +1,3 @@
-// What a role may do is decided in convex/lib/permissions.ts only, so no other file compares a role
-// with a literal.
-
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';

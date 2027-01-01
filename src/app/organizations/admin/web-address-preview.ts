@@ -7,7 +7,6 @@ import {
   input,
 } from '@angular/core';
 
-// The break opportunities keep a long address wrapping at the path, not mid-word, on a phone.
 @Component({
   selector: 'app-web-address-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,

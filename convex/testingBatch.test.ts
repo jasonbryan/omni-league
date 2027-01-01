@@ -139,7 +139,6 @@ beforeEach(() => {
   vi.stubEnv('CONVEX_SITE_URL', 'http://127.0.0.1:3211');
   vi.stubEnv('SITE_URL', 'http://localhost:4000');
   vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-0123456789abcdef0123456789');
-  // No outside call even if the breached-password check were on.
   vi.stubGlobal('fetch', () => Promise.reject(new Error('no network in tests')));
 });
 

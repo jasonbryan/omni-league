@@ -27,7 +27,6 @@ const APPLIED = { status: 200, text: 'applied' };
 
 type TableName = keyof typeof schema.tables;
 
-/** Every stored row but the processed events, so a test proves what an event did not touch. */
 const everyTable = (world: PaymentRecords) =>
   world.t.run(async (ctx) => {
     const names = (Object.keys(schema.tables) as TableName[]).filter(
@@ -40,7 +39,6 @@ const everyTable = (world: PaymentRecords) =>
 
 type Snapshot = Awaited<ReturnType<typeof everyTable>> & { payments?: Doc<'payments'>[] };
 
-/** The snapshot with the refund and dispute fields taken off its payments. */
 function withoutAdjustments(snapshot: Snapshot): object {
   const isAdjustment = (field: string) => /^(refunded|dispute)/.test(field);
   return {
@@ -66,7 +64,6 @@ async function pay(
 const paymentNow = async (world: PaymentRecords, paymentId: Id<'payments'>) =>
   (await world.payments()).find(({ _id }) => _id === paymentId)!;
 
-/** A confirmed team of four whose $400.00 team price is paid. */
 async function paidTeam() {
   const world = await paymentWorld({ rostered: 4 });
   const payment = await pay(world, () => world.start(), 'pi_team');
@@ -80,7 +77,6 @@ async function paidPlayer() {
   return { world, payment };
 }
 
-/** A player added past the places the team price paid for, who has paid their own. */
 async function paidLateAddition() {
   const world = await paymentWorld({ rostered: 4, playerPriceCents: 6_000 });
   await pay(world, () => world.start(), 'pi_team');
@@ -90,7 +86,6 @@ async function paidLateAddition() {
   return { world, payment };
 }
 
-/** A free agent who has paid and is on no team yet. */
 async function paidWaitingFreeAgent() {
   const world = await paymentWorld({ teamPriceCents: null, playerPriceCents: 6_000 });
   const { payment } = await paidFreeAgent(world, world.player);
@@ -119,7 +114,6 @@ const teamOf = (world: PaymentWorld) =>
 
 const captainWords = async (world: PaymentWorld) => (await world.teamPayment())!.adjustments;
 
-/** The warnings the event route logs; Better Auth also warns, once a test file. */
 const eventWarnings = () =>
   vi
     .mocked(console.warn)
@@ -201,14 +195,8 @@ describe('charge.refunded', () => {
 });
 
 describe('charge.dispute events', () => {
-  type Step = [
-    type: Parameters<typeof disputeEvent>[1],
-    dispute: DisputeFields,
-    /** Seconds after the first event. */
-    after: number,
-  ];
+  type Step = [type: Parameters<typeof disputeEvent>[1], dispute: DisputeFields, after: number];
 
-  /** Delivers the steps in order; each is applied, whether or not it changes the payment. */
   async function disputed(steps: readonly Step[]) {
     const { world, payment } = await paidTeam();
     for (const [type, dispute, after] of steps) {
@@ -435,7 +423,6 @@ describe('nothing else moves', () => {
     expect((await teamOf(world)).confirmedAt).toBeDefined();
 
     await deliver(world, event(payment));
-    // A roster change looks at the team again, with the refunded payment in place.
     const captainEntry = await world.entryOf(world.captain);
     await world.t.run(async (ctx) => {
       const entries = await ctx.db.query('rosterEntries').collect();
@@ -605,7 +592,6 @@ describe('the pipeline', () => {
     ['no PaymentIntent', null],
   ])('%s is ignored', async (_, payment_intent) => {
     const { world, payment } = await paidTeam();
-    // A payment with no PaymentIntent must not match a charge that has none.
     await world.patchPayment(payment._id, { paymentIntentId: undefined });
     for (const sent of [
       refundEvent(payment, { payment_intent }),

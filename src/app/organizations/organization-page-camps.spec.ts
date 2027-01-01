@@ -25,7 +25,6 @@ const OPEN_CAMPS = 'camps:listOpenForOrganization';
 const ORG = '/organizations/gulf-coast-sport-social';
 const JUNIOR_PATH = `${ORG}/camps/junior-beach-volleyball-camp`;
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 const at = (date: string) => Date.parse(`${date}T18:00:00Z`);
 
 const JUNIOR: PublicCampRows[number] = {

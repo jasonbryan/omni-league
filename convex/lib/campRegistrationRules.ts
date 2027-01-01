@@ -20,11 +20,9 @@ export function refuseRegistration(
     code: CampRegistrationRefusal['code'] | CampWaitlistCode;
   },
 ): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...refusal });
 }
 
-/** Another guardian's minor and a removed one are refused like an unknown one. */
 export async function checkedParticipant(
   ctx: Pick<QueryCtx, 'db'>,
   userId: Id<'users'>,
@@ -35,7 +33,6 @@ export async function checkedParticipant(
   return { kind: 'minor', minorId: _id, minorName: name };
 }
 
-/** Whether the session has a place is the caller's to check. */
 export async function checkedRegistrant(
   ctx: Pick<QueryCtx, 'db'>,
   {

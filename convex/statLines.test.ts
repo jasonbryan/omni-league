@@ -50,7 +50,6 @@ interface SaveOptions {
   expected?: number | null | undefined;
 }
 
-/** Shore Thing v Sandstorm, played today, every entry active. `rivalPlayer`, and Leo under `guardian`, are on Sandstorm. */
 async function playedToday() {
   const world = await scheduleWorld({ fees: true });
   const { t, as, teams, captain, player, rivalPlayer, guardian, captains, organizer } = world;
@@ -86,7 +85,6 @@ async function playedToday() {
   on(DATE);
   const current = async () => (await world.stored(gameId))!.resultEnteredAt;
   const withCurrent = async () => {
-    // A roster change leaves a team of fewer than four unconfirmed, and a result needs both confirmed.
     await setConfirmed();
     const expected = await current();
     return { gameId, ...(expected !== undefined && { expected }) };
@@ -129,7 +127,6 @@ async function playedToday() {
         ...(expected != null && { expected }),
       }),
     forGame,
-    /** What a viewer reads: each team's lines by name. */
     linesSeenBy: async (who?: Who) => {
       const { teams: shown } = await forGame(who);
       return shown.map(({ lines }) => lines.map(({ name, values }) => [name, values]));
@@ -502,7 +499,6 @@ describe('whose line it may be', () => {
 });
 
 describe('a player who joins after the result', () => {
-  /** Sand Sharks, whose captain has paid, v Block Party, with a result, and Leo added since. */
   async function lateAddition() {
     stubPaymentEnv();
     vi.setSystemTime(NOW);

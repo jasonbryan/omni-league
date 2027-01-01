@@ -62,7 +62,7 @@ The `ci` workflow does not run on pushes to `main` (only `warm-cache` does), so 
 
 ## The E2E workflow
 
-The whole e2e suite runs on every PR that changes the app, through `.github/workflows/e2e.yml`, which `ci` calls ([ADR 0009](../decisions/0009-ci-pipeline.md), "Amendment: the whole e2e suite on every PR"). There is no nightly run and no selection of specs. The workflow has two jobs side by side: `e2e` (a development build, [E2E steps](#e2e-steps)) and `e2e-production` (the service-worker specs on a production build, [below](#the-e2e-production-job)). A `workflow_dispatch` runs the same two jobs on any branch; with `webkit: true` it runs only `e2e`, in WebKit. `scripts/e2e-workflow.test.mjs` checks the workflow.
+The whole e2e suite runs on every PR that changes the app, through `.github/workflows/e2e.yml`, which `ci` calls ([ADR 0009](../decisions/0009-ci-pipeline.md), "Amendment: the whole e2e suite on every PR"). The workflow has two jobs side by side: `e2e` (a development build, [E2E steps](#e2e-steps)) and `e2e-production` (the service-worker specs on a production build, [below](#the-e2e-production-job)). A `workflow_dispatch` runs the same two jobs on any branch; with `webkit: true` it runs only `e2e`, in WebKit. `scripts/e2e-workflow.test.mjs` checks the workflow.
 
 **What belongs in the suite.** One test for each main journey, and only what needs the whole app: several pages, server rendering, offline, or sign-in. Everything else is a component test in Chromium, a unit test, or a Convex test ([Angular conventions](../conventions/angular.md)). Every test runs once, on a phone (`chromium-mobile`); a test of something only a desktop shows passes `DESKTOP` and runs on `chromium-desktop` instead.
 

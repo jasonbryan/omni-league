@@ -32,7 +32,6 @@ import { injectAdminCounts } from './admin-counts';
 import type { AdminOrganization } from './admin-context';
 import { adminPath } from './admin-path';
 
-/** The shell renders this twice while the phone sheet is open (the desktop column and the sheet), so it carries no `id`. */
 @Component({
   selector: 'app-admin-sidebar',
   imports: [NgIcon, NgTemplateOutlet, RouterLink],

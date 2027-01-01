@@ -453,7 +453,6 @@ export class TournamentCreateForm {
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly organizationName = input.required<string>();
   readonly locations = input.required<readonly { locationId: Id<'locations'>; name: string }[]>();
-  /** Read once, so a later answer of the source never undoes what the user typed. */
   readonly copy = input<TournamentCopy | null>(null);
 
   readonly created = output<CreatedProgram>();
@@ -537,7 +536,6 @@ export class TournamentCreateForm {
   }
 
   protected nameTyped(event: Event): void {
-    // Read from the event, so the order of this handler and the form field's does not matter.
     this.form.nameTyped((event.target as HTMLInputElement).value);
   }
 

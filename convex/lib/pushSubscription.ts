@@ -1,6 +1,3 @@
-// Imports nothing, so the app can use the same rules before it sends a subscription.
-
-/** The browser vendors' push services. Anything else is refused, so a send can never be pointed at an arbitrary URL. */
 export const PUSH_SERVICE_HOSTS = [
   'fcm.googleapis.com',
   'push.services.mozilla.com',
@@ -8,10 +5,8 @@ export const PUSH_SERVICE_HOSTS = [
   'notify.windows.com',
 ] as const;
 
-/** Real endpoints are a few hundred characters; the bound keeps an oversized argument out of an index. */
 export const MAX_ENDPOINT_LENGTH = 2048;
 
-/** An uncompressed P-256 public point: 0x04, then 32 bytes each of x and y. */
 export const P256DH_BYTES = 65;
 export const AUTH_SECRET_BYTES = 16;
 const UNCOMPRESSED_POINT_PREFIX = 0x04;

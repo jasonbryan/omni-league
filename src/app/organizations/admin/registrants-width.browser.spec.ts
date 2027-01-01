@@ -19,7 +19,6 @@ import {
   trainingClass,
 } from './testing/training-harness';
 
-/** The page opens an upcoming date's registrants by itself. */
 const PAST = '2026-01-06';
 
 const REGISTRANTS = [

@@ -9,14 +9,12 @@ export interface TournamentSeed {
   division?: Omit<DivisionSeed, 'minimumRosterSize'>;
   startDate: string;
   endDate: string;
-  /** Defaults to a date long past, so registration is closed. */
   registrationDeadline?: string;
   maximumTeams?: number;
   status?: 'draft' | 'published';
   teamPriceCents?: number;
 }
 
-/** Skips the rules of `tournaments.create`. Local runs only. */
 export async function seedTournament(tenant: Tenant, tournament: TournamentSeed): Promise<string> {
   const { slug } = (await convexRun('testing:seedTournament', {
     organizationSlug: tenant.slug,

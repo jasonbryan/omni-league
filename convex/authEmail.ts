@@ -43,12 +43,8 @@ import {
   authEmailDigestContent,
 } from './lib/authEmailTemplates';
 
-// Each delete counts as a read, and the account deletion that calls this does its own reads in the
-// same transaction, so a batch stays far below Convex's 4,096-read limit.
 export const AUTH_EMAIL_SENDS_DELETE_BATCH = 200;
 
-// The component's default test mode throws for every recipient outside resend.dev. The component
-// calls the `onEmailEvent` saved by its latest send, so every send must pass it.
 function sender(secrets: { apiKey: string } | { webhookSecret: string }): Resend {
   return new Resend(components.resend, {
     ...secrets,
@@ -171,7 +167,6 @@ async function enqueueOrSkip(ctx: MutationCtx, { kind, to, url }: EnqueueArgs): 
       ...(replyTo ? { replyTo: [replyTo] } : {}),
     });
   } catch (error) {
-    // Only the name: a validation message can quote the recipient.
     console.error(`auth_email_failed kind=${kind} error=${errorName(error)}`);
     await record('failed');
     return;
@@ -181,8 +176,6 @@ async function enqueueOrSkip(ctx: MutationCtx, { kind, to, url }: EnqueueArgs): 
   console.log(`auth_email_queued kind=${kind} email=${emailId}`);
 }
 
-// Better Auth's callbacks await this, and a throw would only become a log line there or, on
-// `/send-verification-email`, an error that reveals the account exists.
 export const enqueue = internalMutation({
   args: { kind: authEmailKindValidator, to: v.string(), url: v.string() },
   returns: v.null(),
@@ -204,7 +197,7 @@ const sendingStatusValidator = v.object({
 
 export type SendingStatus = Infer<typeof sendingStatusValidator>;
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: signed-out sign-up and reset screens read it, and it returns global state with no address, user, or count.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const sendingStatus = query({
   args: {},
   returns: sendingStatusValidator,
@@ -294,7 +287,6 @@ export const resendWebhook = httpAction(async (ctx, request) => {
     return await sender({ webhookSecret }).handleResendEventWebhook(ctx, request);
   } catch (error) {
     const name = errorName(error);
-    // By name: the class is in `svix`, which the component brings and the project does not import.
     if (name === 'WebhookVerificationError') return new Response(null, { status: 401 });
     console.error(`auth_email_webhook_failed error=${name}`);
     return new Response(null, { status: 500 });
@@ -304,7 +296,6 @@ export const resendWebhook = httpAction(async (ctx, request) => {
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-// The component reports API failures only through its own status, never as a webhook event.
 const RECONCILE_AFTER_MS = 20 * MINUTE_MS;
 const RECONCILE_BATCH = 100;
 
@@ -343,7 +334,6 @@ export const reconcile = internalMutation({
         row.emailId === undefined
           ? null
           : await ctx.runQuery(components.resend.lib.getStatus, { emailId: row.emailId });
-      // Only the status: the component's error message can quote the recipient.
       const status = reconciledStatus(component?.status ?? null);
       if (status === null) continue;
       await ctx.db.patch('authEmailSends', row._id, { status });
@@ -355,7 +345,6 @@ export const reconcile = internalMutation({
   },
 });
 
-// Bodies hold live verification and reset links, so the component's copy goes after a day.
 const COMPONENT_FINALIZED_RETENTION_MS = DAY_MS;
 const COMPONENT_ABANDONED_RETENTION_MS = 7 * DAY_MS;
 const SENDS_RETENTION_MS = 30 * DAY_MS;
@@ -430,12 +419,10 @@ interface OwnerEmail {
   subject: string;
   text: string;
   limit?: number;
-  /** What each log line starts with. */
   logName: string;
   configMissing: string;
 }
 
-/** Queues one email to the owner. It uses the daily quota, writes no `authEmailSends` row, and every way it can end is one log line. */
 export async function emailOwner(
   ctx: MutationCtx,
   { to, subject, text, limit = dailyLimit(), logName, configMissing }: OwnerEmail,
@@ -456,7 +443,6 @@ export async function emailOwner(
   try {
     emailId = await sender({ apiKey }).sendEmail(ctx, { from, to, subject, text });
   } catch (error) {
-    // Only the name: a validation message can quote the recipient.
     console.error(`${logName}_failed error=${errorName(error)}`);
     return;
   }

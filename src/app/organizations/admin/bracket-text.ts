@@ -6,7 +6,6 @@ export type SeedDirection = 'up' | 'down';
 
 const CHECK_CONNECTION = 'Check your connection and try again.';
 
-/** Only a refusal the server words for the organizer is shown; any other failure's message is server detail. */
 export function bracketRefusalMessage(error: unknown): string | null {
   if (!(error instanceof ConvexError)) return null;
   const data: unknown = error.data;
@@ -49,7 +48,6 @@ export function createOfflineText(recreating: boolean): string {
     : 'No bracket was created. Try again when you’re connected.';
 }
 
-/** `roundCount` is `null` for double elimination, whose games are in three brackets rather than one run of rounds. */
 export function createdText(
   recreated: boolean,
   gameCount: number,

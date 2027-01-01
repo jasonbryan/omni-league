@@ -16,10 +16,8 @@ import schema from './schema';
 import { insertTournamentProgram, modules } from './test.setup';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 
-// 2027-02-01, a Monday, at noon UTC.
 const NOW = Date.UTC(2027, 1, 1, 12, 0, 0);
 
-// The deployment opens tournaments, camps, and training programs only on previews, staging, and local e2e.
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
@@ -39,7 +37,6 @@ const identity = (authUserId: string) => ({
   sessionId: 's1',
 });
 
-// 2027-02-02 is a Tuesday.
 const PATTERN: TrainingPattern = {
   weekday: 2,
   startTime: '18:00',

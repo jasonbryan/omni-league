@@ -81,7 +81,6 @@ describe('the two stylesheets that import the base file', () => {
     ['design/mockup-kit/mockup-kit.css', ['design', 'mockup-kit', 'mockup-kit.css']],
   ]) {
     it(`${name} imports base.css and does not repeat its rules`, async () => {
-      // An @source entry is a class name, and `dark:focus-visible:ring-destructive/40` holds `:focus-visible`.
       const css = withoutComments(await read(...path)).replace(/@source\b[^;]*;/g, '');
       assert.match(css, /@import\s+'[^']*styles\/base\.css'\s*;/);
       assert.doesNotMatch(css, /scroll-padding-top|:focus-visible|@apply|border-border/);
@@ -102,9 +101,6 @@ describe('the two stylesheets that import the base file', () => {
     assert.match(css, /@import\s+'@spartan-ng\/brain\/hlm-tailwind-preset\.css'\s*;/);
   });
 
-  // @ng-icons/core puts its host `color: var(--ng-icon__color, currentColor)` in `@layer ng-icon`,
-  // and a layer declared later wins. Declared before Tailwind's layers, a colour utility on an
-  // <ng-icon> wins over it, as in the mockup kit.
   it('src/styles.css declares the ng-icon layer first, before Tailwind declares its layers', async () => {
     const css = withoutComments(await read('src', 'styles.css'));
     const statement = /@layer\s+ng-icon\s*;/.exec(css);
@@ -151,19 +147,11 @@ describe('focus treatment in the app shell and the vendored sheet', () => {
 });
 
 describe('colour literals in src/', () => {
-  // Run on the source with comments removed, because a `#` followed by digits in a comment is not a
-  // colour. A hex literal is not followed by a hyphen either, so the fragment `#add-location` (the
-  // jump link to the add form) is not one.
   const COLOUR = /#[0-9a-fA-F]{3,8}(?![\w-])|rgba?\(|hsla?\(|oklch\(/;
-  // tokens.css defines the colours. The preset's black stops are alpha masks for `mask-image`, and its
-  // shimmer colours derive from the text colour.
   const COLOUR_EXEMPT_FILES = new Set([
     join('src', 'styles', 'tokens.css'),
     join('src', 'styles', 'spartan-preset.css'),
   ]);
-  // The install colours cannot be tokens: the theme-color meta and the manifest are read by
-  // the browser and the operating system, which know no CSS variable. These four lines are the only
-  // ones allowed. Each entry is an exact file and full trimmed line, allowed at most once.
   const ALLOWED = [
     { file: join('src', 'index.html'), line: '<meta name="theme-color" content="#ffffff" />' },
     {
@@ -282,8 +270,6 @@ describe('colour literals in src/', () => {
 });
 
 describe('touch-target classes in src/', () => {
-  // A width breakpoint cannot tell a tablet from a desktop, so `min-h-11` released at `md:` leaves a
-  // 768px-wide touch screen below 44px. `pointer-coarse:min-h-11` asks the pointer instead.
   const QUOTED = /(["'`])([^"'`\n]*)\1/g;
   const WIDTH_RELEASE = /^(?:sm|md|lg|xl|2xl):min-h-(?:0|auto)$/;
 

@@ -13,7 +13,6 @@ export interface HomeTeam extends TeamForNextStep {
   seasonEndDate: string;
 }
 
-// Keyed by string: a role this build does not know (one a later backend adds) gets no badge.
 const ROLE_BADGES: Readonly<Record<string, { label: string; crown: boolean } | undefined>> = {
   captain: { label: 'Captain', crown: true },
   player: { label: 'Player', crown: false },
@@ -100,7 +99,6 @@ export class HomeTeamCards {
     this.teams().map((team) => ({
       ...team,
       badge: ROLE_BADGES[team.role],
-      // Segments, not a string, so the router encodes the id and it cannot change the path.
       path: ['/app', 'teams', team.teamId],
       dates: seasonRange(team.seasonStartDate, team.seasonEndDate),
       progress: rosterProgress(team.rosterCount, team.minimumRosterSize),

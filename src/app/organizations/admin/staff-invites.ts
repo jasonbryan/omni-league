@@ -66,7 +66,6 @@ function revokeAlert(failure: unknown, email: string): ConfirmAlertView {
   };
 }
 
-/** The pending invites as a short list. Each opens in a panel with what it gives, which is where it is revoked. */
 @Component({
   selector: 'app-staff-invites',
   imports: [
@@ -254,7 +253,6 @@ export class StaffInvites {
 
   protected readonly alert = signal<ConfirmAlertView | null>(null);
   protected readonly notice = signal<SavedChange | null>(null);
-  /** The server enforces the same window. */
   private readonly undoUntil = signal(0);
   private readonly now = injectNowAtDeadlines(() => [
     ...(this.rows() ?? []).map(({ expiresAt }) => expiresAt),
@@ -309,7 +307,6 @@ export class StaffInvites {
     this.alert.set(null);
     this.panel.started(invite);
     try {
-      // The adapter refuses the call itself while there is no connection.
       await this.revokeCall.run({ inviteId: invite.inviteId });
     } catch (failure) {
       const alert = revokeAlert(failure, invite.email);

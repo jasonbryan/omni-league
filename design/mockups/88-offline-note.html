@@ -5,9 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Mockup: offline note and refused changes (#88)</title>
     <style id="outside-kit">
-      /* Styles the app gets from outside the kit, copied here so the mockup matches it: ng-icon's
-         own component style (@ng-icons/core), which the kit cannot see. The tokens and the base
-         layer come from the kit itself (src/styles/tokens.css and base.css, #61). */
       ng-icon {
         display: inline-block;
         width: var(--ng-icon__size, 1em);
@@ -320,7 +317,6 @@
         </div>
       </section>
     </div>
-    <!-- ===================== States (rendered alone with ?state=<id>) ===================== -->
     <template id="state-org-offline" data-title="Gulf Coast Sport &amp; Social | Omni League"
       ><a
         href="#main"
@@ -1130,7 +1126,6 @@
         </div>
       </div></template
     >
-    <!-- The refusal alert takes focus (drawn focused). -->
     <template id="state-refused" data-title="Sign in | Omni League"
       ><a
         href="#main"
@@ -1986,8 +1981,6 @@
     >
 
     <script>
-      // Mockup viewer only, not app code. With ?state=<id> the page renders that state alone, as the app would; the frames above load
-      // the page that way. Each framed page reports its height so the frame shows it in full.
       (() => {
         const params = new URLSearchParams(location.search);
         const state = params.get('state');

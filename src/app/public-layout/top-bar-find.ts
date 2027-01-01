@@ -6,7 +6,6 @@ import { isReplayedEvent } from '../core/replayed-event';
 
 const FIND_PATH = '/programs';
 
-/** A plain GET form, so a search works before hydration. */
 @Component({
   selector: 'app-top-bar-find',
   imports: [NgIcon, RouterLink],

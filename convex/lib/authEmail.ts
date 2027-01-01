@@ -28,7 +28,6 @@ export const authEmailSuppressionReasonValidator = v.union(
   v.literal('suppressed'),
 );
 
-// 5 below Resend Free's 100 a day, so the project's own budget is reached before Resend's quota.
 export const DEFAULT_DAILY_LIMIT = 95;
 
 export const MIN_GAP_MS = 60 * 1000;
@@ -75,7 +74,6 @@ type EventStatus = 'sent' | 'delivered' | 'delivery_delayed' | 'bounced' | 'comp
 
 export type FinalEventStatus = Extract<EventStatus, 'bounced' | 'complained' | 'failed'>;
 
-// Resend delivers events out of order, so a later event of a lower rank must not move a row back.
 const EVENT_STATUS_RANK: Readonly<Partial<Record<AuthEmailSendStatus, number>>> = {
   queued: 0,
   sent: 1,
@@ -109,7 +107,6 @@ export function isFinalEventStatus(status: EventStatus): status is FinalEventSta
   return status === 'bounced' || status === 'complained' || status === 'failed';
 }
 
-// Resend suppresses only permanent bounces; a full mailbox (`Transient`) must not block reset.
 export function suppressionReason(
   type: string,
   bounceType: string | undefined,
@@ -132,10 +129,8 @@ export function firstOfMonth(utcDate: string): string {
 
 export const RESEND_FREE_MONTHLY_QUOTA = 3000;
 
-// 80% of Resend Free's monthly quota: early enough to move to Pro before sends stop.
 export const MONTHLY_WARNING_COUNT = 2400;
 
-// Resend Free allows 100 a day, so a higher EMAIL_DAILY_LIMIT means the owner has moved to Pro.
 export const FREE_PLAN_MAX_DAILY_LIMIT = 100;
 
 export function crossesMonthlyWarning(monthToDate: number, dayCount: number): boolean {
@@ -150,8 +145,6 @@ export const DIGEST_STATUSES: readonly AuthEmailSendStatus[] = [
   'skipped_capped',
 ];
 
-// Each status is counted from at most this many rows, so a burst of skipped sends cannot push a
-// count past Convex's per-transaction read limits.
 export const STATUS_READ_CAP = 1000;
 
 export function formatCount(count: number): string {

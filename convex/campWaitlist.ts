@@ -67,7 +67,6 @@ export const promote = mutation({
   args: { campWaitlistEntryId: v.id('campWaitlistEntries') },
   returns: v.object({ registrationId: v.id('campRegistrations') }),
   handler: async (ctx, { campWaitlistEntryId }) => {
-    // Signed in first, so an unknown entry and another organization's look alike.
     await requireUser(ctx);
     const entry = await ctx.db.get('campWaitlistEntries', campWaitlistEntryId);
     if (!entry) throw new Error('Not allowed');
@@ -115,7 +114,7 @@ export const listForSession = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, and a signed-out caller gets an empty list.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMineForCamp = query({
   args: { orgSlug: v.string(), campSlug: v.string() },
   returns: v.array(

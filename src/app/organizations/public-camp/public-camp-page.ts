@@ -126,7 +126,6 @@ export class PublicCampPage {
   protected readonly paymentDueSessionIds = computed(() =>
     this.viewerReady() ? (this.paymentDue.value() ?? []) : [],
   );
-  /** The answers apply together, so each row changes once and not once for each answer. */
   private readonly viewerReady = computed(() => {
     if (!this.auth.signedIn() || !this.auth.convexAuthenticated()) return true;
     return [this.registrations, this.minors, this.waiting, this.paymentDue].every(

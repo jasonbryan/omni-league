@@ -185,8 +185,6 @@ describe('onEmailEvent', () => {
   );
 });
 
-// convex-test never moves a function's clock back past its last commit, so each test only sets
-// the time forward.
 const DIGEST_TIME = Date.UTC(2026, 11, 7, 0, 15);
 const PREVIOUS_DAY = Date.UTC(2026, 11, 6);
 

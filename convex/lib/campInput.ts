@@ -1,4 +1,3 @@
-// Imports only `convex/values` and other `convex/lib` files that do the same, so the app can import it.
 import { ORGANIZATION_MESSAGES } from './organizationInput';
 import {
   HIDDEN_CHARACTER_MESSAGE,
@@ -15,7 +14,6 @@ export const MAX_CAMP_AGE = 99;
 
 export type CampField = 'name' | 'slug' | 'sport' | 'locations' | 'minimumAge' | 'maximumAge';
 
-// The order of the page, which is the order focus follows to the first invalid field.
 export const CAMP_FIELDS: readonly CampField[] = [
   'name',
   'slug',
@@ -70,10 +68,8 @@ export const CAMP_PUBLISH_MESSAGES = {
 export interface CampValues {
   name: string;
   slug: string;
-  /** `null` while none is chosen, which only the form can be in. */
   sport: Sport | null;
   locationCount: number;
-  /** `undefined` while none is entered; text that is not a number is `NaN`. */
   minimumAge: number | undefined;
   maximumAge: number | undefined;
 }

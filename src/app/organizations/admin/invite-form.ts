@@ -24,7 +24,6 @@ export interface InviteValues {
   email: string;
   role: Role;
   leagueIds: Id<'leagues'>[];
-  /** Sent only with tournaments, camps, or training programs to choose from, so the server words its refusal to match. */
   programIds?: Id<'programs'>[];
 }
 
@@ -57,7 +56,6 @@ function inputErrorOf(failure: unknown): InviteInputError | null {
   return { field: field as InviteField, code: code as InviteInputError['code'], message };
 }
 
-/** Role defaults to Manager, the least access; with no league, tournament, camp, or training program in the organization Manager is unavailable and it is Admin. Someone who may not choose the role invites managers only. */
 export class InviteForm {
   readonly model: WritableSignal<InviteTextModel> = signal({ email: '' });
   readonly fields: FieldTree<InviteTextModel>;
@@ -82,8 +80,6 @@ export class InviteForm {
     availableTrainings: () => readonly Id<'programs'>[],
     mayChooseRole: () => boolean,
   ) {
-    // `required` puts the attribute on the input; the messages are ours (`inviteInput.ts`), so the
-    // form and `invites.create` agree.
     this.fields = form(this.model, (path) => {
       required(path.email);
     });

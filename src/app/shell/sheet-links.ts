@@ -1,7 +1,6 @@
 import { DestroyRef, Directive, ElementRef, Renderer2, inject, output } from '@angular/core';
 import { isPlainClick } from './follow-link';
 
-/** It listens in the capture phase, so the link's own handlers (a `routerLink`, for example) do not navigate first. */
 @Directive({ selector: '[appSheetLinks]' })
 export class SheetLinks {
   readonly linkActivated = output<string>();

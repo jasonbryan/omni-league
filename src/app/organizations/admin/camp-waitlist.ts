@@ -308,9 +308,7 @@ export class CampWaitlist {
   readonly sessionId = input.required<Id<'campSessions'>>();
   readonly sessionName = input.required<string>();
   readonly freePlaces = input.required<number>();
-  /** `false` for a coach, who sees who is waiting and gives no place. */
   readonly mayPromote = input.required<boolean>();
-  /** So the skeleton takes the room the rows will. */
   readonly waitlistCount = input.required<number>();
   readonly retryHref = input.required<string>();
   readonly paymentsViewer = input.required<PaymentsViewer>();

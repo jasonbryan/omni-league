@@ -47,7 +47,6 @@ export const ADD_MINOR_ALERTS = {
   full: { title: 'The team is full.', description: 'Ask the captain to remove a player first.' },
 } as const;
 
-/** Why the server added nobody, where the payments or the platform bill decide it. */
 type Refusal = 'unavailable' | 'paused';
 
 type PanelState = NewEntryPayment | 'loading' | 'failed';
@@ -198,11 +197,9 @@ export class AddMinorPanel {
   readonly organizationName = input.required<string>();
   readonly program = input.required<'season' | 'tournament'>();
   readonly hasPlayerPrice = input.required<boolean>();
-  /** The team page asks, for its Player price section too. `undefined` while it loads. */
   readonly payments = input.required<PlayerPayments | undefined>();
   readonly paymentsFailed = input.required<boolean>();
   readonly paymentsOffline = input.required<boolean>();
-  /** The minor is on the team and nothing is left to do here. `notOpened` names them when their Checkout did not open. */
   readonly added = output<{ minorName: string; notOpened: Id<'rosterEntries'> | null }>();
 
   protected readonly online = injectOnline();
@@ -217,7 +214,6 @@ export class AddMinorPanel {
   protected readonly retryHref = inject(Router).url;
 
   private readonly quote = computed(() => this.payments()?.newEntry);
-  /** What the page offered when it was pressed, which holds until the press ends, whatever the team becomes since. */
   private readonly pressed = signal<PanelState | null>(null);
   readonly submitting = computed(() => this.pressed() !== null);
   private readonly openingCheckout = signal(false);
@@ -232,7 +228,6 @@ export class AddMinorPanel {
     return newEntryPayment(payments?.availability, this.quote());
   });
 
-  /** The server's refusal, until the payments say more themselves. */
   private readonly refusal = linkedSignal<unknown, Refusal | null>({
     source: () => this.payments()?.availability,
     computation: () => null,
@@ -242,7 +237,6 @@ export class AddMinorPanel {
     () => this.state() === 'unavailable' || (this.refused() && this.state() !== 'covered'),
   );
 
-  /** Refused before the payments say that the paid places are gone, the form stays and says it failed. */
   protected readonly failure = computed<MinorNameFormAlertKind | 'paused' | null>(() => {
     if (this.refusal() === 'paused') return 'paused';
     return this.form.alert() ?? (this.refused() && this.state() === 'covered' ? 'failed' : null);
@@ -272,7 +266,6 @@ export class AddMinorPanel {
     return this.openingCheckout() ? 'Opening checkout.' : 'Adding the minor.';
   });
 
-  /** The minor whose Checkout is opening. */
   private addedMinor: string | null = null;
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
@@ -322,7 +315,6 @@ export class AddMinorPanel {
     }
   }
 
-  /** Back from Checkout can restore this page as it was left, with its button still pending. */
   protected pageShown({ persisted }: PageTransitionEvent): void {
     const minorName = this.addedMinor;
     if (!persisted || !this.openingCheckout() || minorName === null) return;
@@ -340,7 +332,6 @@ export class AddMinorPanel {
     }
   }
 
-  /** The team page stays in history, because the minor is on it. */
   private async openCheckout(rosterEntryId: Id<'rosterEntries'>, minorName: string): Promise<void> {
     this.addedMinor = minorName;
     this.openingCheckout.set(true);

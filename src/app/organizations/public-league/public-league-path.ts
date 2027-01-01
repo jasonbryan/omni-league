@@ -13,7 +13,6 @@ export interface PublicLeagueView {
   seasons: PublicLeagueSeasons;
 }
 
-/** Built from the slugs, never copied from the current URL, which can carry a query string or a fragment. */
 export function publicLeaguePath(orgSlug: string, leagueSlug: string): string {
   return `${organizationPath(orgSlug)}/leagues/${encodeURIComponent(leagueSlug)}`;
 }
@@ -22,7 +21,6 @@ export function publicSeasonPath(orgSlug: string, leagueSlug: string, seasonSlug
   return `${publicLeaguePath(orgSlug, leagueSlug)}/seasons/${encodeURIComponent(seasonSlug)}`;
 }
 
-/** Built from the query result's page number, an integer, never the request's query string. */
 export function publicLeagueCanonicalPath(
   orgSlug: string,
   leagueSlug: string,
@@ -32,7 +30,6 @@ export function publicLeagueCanonicalPath(
   return page > 1 ? `${path}?page=${page}` : path;
 }
 
-/** Built from the query result's page number, an integer, never the request's query string. */
 export function publicSeasonCanonicalPath(
   orgSlug: string,
   leagueSlug: string,

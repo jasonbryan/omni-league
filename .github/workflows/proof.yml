@@ -13,7 +13,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Runs the PR's changed tests with and without its change, and records the result as an annotation.
   proof:
     name: proof
     if: ${{ !github.event.pull_request.draft }}
@@ -38,7 +37,6 @@ jobs:
         run: |
           npx playwright install --only-shell chromium
           node scripts/chromium-launch.mjs
-      # The body is read here, not from the event, so a re-run sees an edited reason.
       - name: proof
         env:
           GH_TOKEN: ${{ github.token }}

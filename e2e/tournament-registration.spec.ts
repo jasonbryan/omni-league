@@ -196,7 +196,6 @@ test('a captain registers a team for a tournament with a team price and pays it 
     await card(captainPage).getByRole('link', { name: 'Register a team' }).click();
     await teamName(captainPage).fill('Sand Crabs');
     await captainPage.getByRole('button', { name: 'Register and pay $80.00' }).click();
-    // The fake Stripe sends the browser straight back.
     await captainPage.waitForURL(/\/app\/teams\/\w+\?payment=\w+$/);
     await expect(captainPage.getByRole('heading', { level: 1 })).toHaveText('Sand Crabs');
     const payment = captainPage.getByRole('region', { name: 'Team payment' });
@@ -258,12 +257,10 @@ test('a captain registers a team for a tournament with a team price and pays it 
     } finally {
       await partnerPage.context().close();
     }
-    // Both pages are still open and were not reloaded.
     await expect(confirmation).toHaveText('Confirmed');
     await expect(row.locator('[data-slot="badge"]')).toHaveText('Confirmed');
     await expect(page.getByTestId('confirmed-count')).toHaveText('1 of 1 team confirmed');
 
-    // The finished form and Checkout left no page of their own behind the team page.
     await captainPage.goBack();
     await expect(captainPage).toHaveURL(`${baseURL}${tournamentPage}`);
   } finally {

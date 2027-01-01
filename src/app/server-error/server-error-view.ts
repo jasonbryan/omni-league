@@ -7,7 +7,6 @@ import { PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmCard } from '../ui/card';
 import { bindViewTitle } from '../core/page-title';
 
-/** It never shows the error's message, which on the server is the real one. */
 @Component({
   selector: 'app-server-error-view',
   imports: [HlmCard, NgIcon],
@@ -36,7 +35,6 @@ import { bindViewTitle } from '../core/page-title';
         Omni League could not load it just now. It will appear here as soon as it loads, or you can
         try again.
       </p>
-      <!-- A plain link, so it works before hydration. -->
       <a [href]="retryHref()" data-slot="button" [class]="retryClasses">
         <ng-icon name="lucideRotateCw" data-icon="inline-start" aria-hidden="true" />
         Try again
@@ -45,7 +43,6 @@ import { bindViewTitle } from '../core/page-title';
   `,
 })
 export class ServerErrorView {
-  /** The page's own path, built from the route (never the request URL, which can carry `?ott=`). */
   readonly retryHref = input.required<string>();
 
   protected readonly retryClasses = `${PRIMARY_BUTTON} mt-8`;

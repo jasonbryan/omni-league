@@ -39,21 +39,15 @@ export type Payment = Omit<
 > &
   Pick<PlayerPayments, 'availability'>;
 
-/** What differs between the prices a Checkout can be opened for. */
 export interface CheckoutCopy {
   price: string;
-  /** What came off the price before it is paid. */
   credit?: string;
   loading: string;
   cancelled: string;
   expiring: string;
-  /** For a payer whose Checkout did not open from the form that registered them. */
   registeredNotOpened?: string;
-  /** What paying changes, shown until the price is paid. */
   untilPaid?: string;
-  /** For a payer whose organizer can mark the price paid offline, shown while they owe it. */
   paidAnotherWay?: string;
-  /** Ends the button's name for a screen reader, when the page has more than one Pay. */
   payFor?: string;
 }
 
@@ -68,7 +62,6 @@ export const CANT_CONFIRM =
 
 const CHECKOUT_NOT_OPENED = "Checkout didn't open. Try again.";
 
-/** What a price shows in place of Pay while it can't be paid online. */
 export const noPaymentsTitle = (
   availability: Payment['availability'] | undefined,
   organizationName: string,
@@ -85,7 +78,6 @@ function failureOf(error: unknown): Failure {
   return 'notOpened';
 }
 
-/** One price with its state and Pay, inside what provides its `CheckoutFocusTarget`. */
 @Component({
   selector: 'app-checkout-panel',
   imports: [AdminAlert, AdminOfflineAlert, HlmSkeleton, HlmSpinner, NgIcon, PaySpace],
@@ -233,11 +225,9 @@ function failureOf(error: unknown): Failure {
 })
 export class CheckoutPanel {
   readonly target = input.required<FunctionArgs<typeof api.payments.start>>();
-  /** `undefined` while it loads. */
   readonly payment = input.required<Payment | undefined>();
   readonly copy = input.required<CheckoutCopy>();
   readonly organizationName = input.required<string>();
-  /** The payment's id, `CANCELLED`, or `NOT_OPENED`, when the payer came from this price's Checkout. `NOT_OPENED` also comes from a form on the same page. */
   readonly returnedWith = input.required<string | null>();
 
   private readonly injector = inject(Injector);
@@ -256,7 +246,6 @@ export class CheckoutPanel {
     const returned = state === 'pending' && paymentId === this.returnedWith();
     return { state: returned ? 'processing' : state, paymentId };
   });
-  /** The payment last seen processing here, which its paid answer then confirms. */
   private readonly processedId = linkedSignal<
     { state: string; paymentId: string | null } | null,
     string | null
@@ -274,7 +263,6 @@ export class CheckoutPanel {
 
   private readonly available = computed(() => this.payment()?.availability === 'available');
   protected readonly status = computed<Status | null>(() => {
-    // Read in every state, so a payment is seen processing before it is seen paid.
     this.processedId();
     const state = this.progress()?.state;
     if (state === undefined) return null;
@@ -357,7 +345,6 @@ export class CheckoutPanel {
     }
   }
 
-  /** Back from Checkout can restore this page as it was left, with its button still pending. */
   protected pageShown({ persisted }: PageTransitionEvent): void {
     if (persisted) this.opening.set(false);
   }

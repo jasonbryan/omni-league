@@ -1,6 +1,5 @@
 import { Directive } from '@angular/core';
 
-// Local changes from spartan helm 1.9.0: a 2px gap between rows, as the pages draw it, and no padding rule for a header border.
 @Directive({
   selector: '[hlmCardHeader],hlm-card-header',
   exportAs: 'hlmCardHeader',

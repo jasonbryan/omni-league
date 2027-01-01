@@ -15,7 +15,6 @@ import { HlmSheet, HlmSheetClose, HlmSheetContent, HlmSheetPortal } from '../ui/
 import { FollowLink } from './follow-link';
 import { SheetLinks } from './sheet-links';
 
-/** The shell imports this file with `import()` on the first press of its menu button, so pages load none of the sheet, dialog, or overlay code until then, and the server never renders it. */
 @Component({
   selector: 'app-shell-sheet',
   imports: [
@@ -87,10 +86,6 @@ export class ShellSheet {
     this.sheet().close();
   }
 
-  /**
-   * After the overlay detaches: the CDK block scroll strategy has restored the scroll position
-   * from before the sheet opened, and focus is back on the menu button, so the jump runs now.
-   */
   protected onClosed(): void {
     const href = this.pendingLink;
     this.pendingLink = null;

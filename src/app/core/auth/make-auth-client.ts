@@ -18,7 +18,6 @@ function cookieWithoutJwtEntries(value: string): string | null {
   return kept.length === entries.length ? null : JSON.stringify(Object.fromEntries(kept));
 }
 
-/** The plugin's hook writes the whole session answer and the Convex JWT, and both hold the user's name and email. */
 function withoutPersonalData(storage: Storage) {
   return {
     getItem: (key: string) => storage.getItem(key),
@@ -29,13 +28,10 @@ function withoutPersonalData(storage: Storage) {
   };
 }
 
-/** A failure here must not sign out a valid session, so it is ignored. */
 function ignoringErrors(action: () => void): void {
   try {
     action();
-  } catch {
-    // Storage that refuses the change keeps what an earlier version left.
-  }
+  } catch {}
 }
 
 function removePersonalDataLeftByEarlierVersions(storage: Storage): void {
@@ -47,13 +43,7 @@ function removePersonalDataLeftByEarlierVersions(storage: Storage): void {
   });
 }
 
-/**
- * The app and `*.convex.site` are different sites, so the `crossDomain` plugin keeps the session in `localStorage`. Only the session token stays there:
- * the user's name and email are never written. Only the `AUTH_CLIENT` factory calls this, through a dynamic import, so Better Auth's client code
- * (about 40 kB) stays out of the initial bundle.
- */
 export function makeAuthClient(baseURL: string) {
-  // Read once, as the plugin's default does, so blocked storage still fails here.
   const storage = typeof window === 'undefined' ? undefined : window.localStorage;
   if (storage) removePersonalDataLeftByEarlierVersions(storage);
   return createAuthClient({
@@ -62,7 +52,6 @@ export function makeAuthClient(baseURL: string) {
       convexClient(),
       crossDomainClient(storage ? { storage: withoutPersonalData(storage) } : {}),
     ],
-    // By default every tab focus fetches the session again.
     sessionOptions: { refetchOnWindowFocus: false },
   });
 }

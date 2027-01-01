@@ -17,7 +17,6 @@ test.describe('smoke: front page', () => {
     const at = (pattern: RegExp): number => html.search(pattern);
     const skipLink = at(/<a\b[^>]*\bhref="[^"]*#main"[^>]*>\s*Skip to main content\s*<\/a>/);
     const header = at(/<header\b/);
-    // The link's only text is "Omni League"; Angular may leave comment nodes beside it.
     const home = at(
       /<a\b[^>]*\bhref="\/"[^>]*>(?:(?!<\/a>)[\s\S])*>\s*Omni League\s*(?:<!--[^>]*-->\s*)*<\/a>/,
     );
@@ -50,7 +49,6 @@ test.describe('smoke: front page', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Find your next game' }),
     ).toBeVisible();
-    // On the local development build, scan the hydrated page, not the server HTML alone.
     if (!remoteBaseUrl) await hydrated(consoleGuard);
 
     const skipLink = page.getByRole('link', { name: 'Skip to main content' });
@@ -83,13 +81,10 @@ test.describe('smoke: front page', () => {
       }),
     ).toEqual({ position: 'sticky', top: '0px', height: '65px' });
 
-    // The offset that keeps anchor targets and focused elements below the sticky top bar (4.5rem at
-    // the 16px root font size, WCAG 2.4.11).
     await expect
       .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop))
       .toBe('72px');
 
-    // `fonts.check` is true when no face matches, so the loaded face is asserted too.
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.fonts.check('16px "Inter Variable"'))).toBe(true);
     expect(
@@ -120,9 +115,6 @@ test.describe('smoke: front page', () => {
       ],
     });
 
-    // The sticky header cancels the html scroll-padding-top, which otherwise makes the browser
-    // scroll focused header elements "into view". The phone sheet returns focus to the menu button
-    // the same way. The page is made tall here, so that it scrolls on every screen.
     await page.evaluate(() => {
       const spacer = document.createElement('div');
       spacer.style.height = '3000px';

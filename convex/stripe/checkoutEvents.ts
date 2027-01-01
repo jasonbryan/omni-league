@@ -26,7 +26,6 @@ function checkoutEventOf(event: Stripe.Event): CheckoutEvent {
   }
 }
 
-/** An organization can create sessions of its own, with any metadata, on the account it owns. */
 async function paymentNamedBy(
   ctx: MutationCtx,
   session: Stripe.Checkout.Session,

@@ -250,7 +250,6 @@ export class AdminProgramTab {
   protected readonly closed = this.publishable.closed;
   protected readonly closedTitle = programTypeClosedTitle(this.tab.kind);
   protected readonly closedDescription = `${programTypeClosedReason(this.tab.kind)} ${DRAFTS_STAY_OPEN}`;
-  // The list waits for the answer, so the note never pushes the rows down when it arrives.
   protected readonly rows = computed(() =>
     this.publishable.waiting() ? undefined : this.tab.rows(),
   );

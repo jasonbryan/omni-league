@@ -20,7 +20,6 @@ export interface CoachedProgram {
 const detailOf = (kind: string, organization: string, { archived }: { archived?: true }) =>
   [kind, organization, ...(archived ? ['Archived'] : [])].join(' · ');
 
-/** The camps and training programs the reader coaches, in the order `organizations.listMine` gives. */
 export function coachedPrograms(organizations: readonly StaffedOrganization[]): CoachedProgram[] {
   return organizations.flatMap(({ name: organization, slug, camps = [], trainings = [] }) => [
     ...camps

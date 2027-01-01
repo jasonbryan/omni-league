@@ -1,4 +1,3 @@
-// Imports only `convex/values` and other such `convex/lib/` files, so the app can show the texts without the server code.
 import { ConvexError } from 'convex/values';
 import type { ProgramType } from './programs';
 

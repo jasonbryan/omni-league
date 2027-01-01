@@ -69,7 +69,6 @@ export const leagueSeedValidator = v.object({
   sport: sportValidator,
   locations: v.array(v.string()),
   status: v.optional(publicationValidator),
-  // Optional only because the `testing:` seeds fill in a default.
   division: v.optional(divisionSeedValidator),
 });
 
@@ -88,7 +87,6 @@ export function sortName(name: string): string {
   return name.toLowerCase();
 }
 
-// Compared on the UTC-12 day, as every deadline is, so a program stays current until its last day has ended everywhere.
 export function programEndFields(
   type: Doc<'programs'>['type'],
   endDate: string | undefined,
@@ -108,7 +106,6 @@ async function syncProgramEnd(
   return true;
 }
 
-// An organization's `sortName` and `hasPublishedLeague` feed the organizations list: a writer that renames an organization, or deletes its last published league, must keep both current.
 async function markHasPublishedLeague(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -139,7 +136,6 @@ async function locationNamesOf(
   return names;
 }
 
-// Every writer of a league's or tournament's name, sport, division, or locations, of a camp's or training program's name, sport, or locations, of a location's name, or of an organization's name or City, state keeps `searchText` current through these, so a new writer must too.
 async function programSearchText(
   ctx: Pick<MutationCtx, 'db'>,
   organization: Doc<'organizations'>,
@@ -154,7 +150,6 @@ async function programSearchText(
   ]);
 }
 
-// The `programs` row of a camp or training program holds the sport's default division for the schema's sake, so its words stay out and a division search never finds one.
 async function divisionlessSearchText(
   ctx: Pick<MutationCtx, 'db'>,
   organization: Doc<'organizations'>,
@@ -266,7 +261,6 @@ async function increment(
   await ctx.db.patch('organizations', organizationId, { [counter]: organization[counter] + 1 });
 }
 
-// Every league that enters or leaves `draft` goes through here, so `organizations.draftLeagueCount` stays equal to their count; a new writer does too.
 async function changeDraftLeagueCount(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -311,7 +305,6 @@ export async function insertOrganization(
   },
 ): Promise<Id<'organizations'>> {
   const { name, slug, cityState, createdByUserId } = organization;
-  // Reserved slugs are allowed: the demo seeds use them.
   await assertSlugFree(ctx, slug);
   return ctx.db.insert('organizations', {
     name,
@@ -487,7 +480,6 @@ export async function findCustomLevel(
     .unique();
 }
 
-// The caller has checked access and that the name is free.
 export async function insertCustomLevel(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -506,7 +498,6 @@ export async function insertCustomLevel(
   });
 }
 
-// The caller has checked access and that no program uses it.
 export async function deleteCustomLevel(
   ctx: MutationCtx,
   customLevelId: Id<'customLevels'>,
@@ -539,7 +530,6 @@ export interface NewTournament {
   playerPriceCents?: number;
 }
 
-// The caller has checked access, the input, and that the slug is free. The minimum roster size is the division's players per side, which a tournament cannot raise.
 export async function insertDraftTournament(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -594,7 +584,6 @@ export interface NewCamp {
   maximumAge: number;
 }
 
-// The caller has checked access, the input, and that the slug is free. `programs` requires a division, which a camp has none of, so its row holds the sport's default and nothing reads it for a camp.
 export async function insertDraftCamp(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -634,7 +623,6 @@ export interface NewTraining {
   slug: string;
   sport: Sport;
   locationIds: Id<'locations'>[];
-  /** The first coach. */
   coachName: string;
   minimumAge?: number;
   maximumAge?: number;
@@ -642,7 +630,6 @@ export interface NewTraining {
   classPriceCents?: number;
 }
 
-// The caller has checked access, the input, and that the slug is free. `programs` requires a division, which a training program has none of, so its row holds the sport's default and nothing reads it for a training program.
 export async function insertDraftTraining(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -679,7 +666,6 @@ export async function insertDraftTraining(
   });
 }
 
-// The caller has checked access, the input, and that the training program has no class yet.
 export async function insertTrainingClasses(
   ctx: MutationCtx,
   training: Doc<'trainings'>,
@@ -703,7 +689,6 @@ export async function insertTrainingClasses(
   return dates.length;
 }
 
-// Read again: a caller that schedules classes holds a training row whose fields are already out of date.
 async function refreshTraining(ctx: MutationCtx, trainingId: Id<'trainings'>): Promise<boolean> {
   const training = await ctx.db.get('trainings', trainingId);
   if (!training) throw new Error(`Training ${trainingId} does not exist`);
@@ -777,7 +762,6 @@ export interface NewCampSession {
   priceCents?: number | undefined;
 }
 
-// The caller has checked access and the input.
 export async function insertCampSession(
   ctx: MutationCtx,
   camp: Doc<'camps'>,
@@ -798,7 +782,6 @@ export async function insertCampSession(
   return id;
 }
 
-// The caller has checked access and that the session has no registrations.
 export async function deleteCampSession(
   ctx: MutationCtx,
   session: Doc<'campSessions'>,
@@ -812,7 +795,6 @@ async function refreshCamp(
   campId: Id<'camps'>,
   sessionChange: -1 | 0 | 1,
 ): Promise<void> {
-  // Read again: a caller that inserts several sessions holds a camp whose counter is already out of date.
   const camp = await ctx.db.get('camps', campId);
   if (!camp) throw new Error(`Camp ${campId} does not exist`);
   const program = await ctx.db.get('programs', camp.programId);
@@ -879,14 +861,12 @@ export async function publishTournament(
   await ctx.db.patch('tournaments', tournament._id, { status: 'published', ...fees });
 }
 
-// The caller has checked access and the input.
 export async function updateTournamentDetails(
   ctx: MutationCtx,
   tournament: Doc<'tournaments'>,
   change: TournamentEditable,
 ): Promise<{ earlier: TournamentEditable; written: TournamentEditable }> {
   const earlier = editableOf(tournament);
-  // A patch with an undefined field removes it, which the required fields cannot lose; the optional grand final is removed when the caller sends none, as an Undo does for a tournament that held none.
   const written = {
     ...change,
     structure: change.structure ?? earlier.structure,
@@ -964,8 +944,6 @@ function effectiveMinimum(division: {
   return division.minimumRosterSize ?? division.playersPerSide;
 }
 
-// The caller has checked access and the input. Draft seasons follow the league only when its
-// players per side or its effective minimum changes, so a rename leaves a season's own minimum.
 export async function updateLeague(
   ctx: MutationCtx,
   league: Doc<'leagues'>,
@@ -1117,7 +1095,6 @@ export async function publishLeague(ctx: MutationCtx, league: Doc<'leagues'>): P
 
 type CountedLeague = Pick<Doc<'leagues'>, 'sport' | 'locationIds' | 'status'>;
 
-/** An archived league is in no count. */
 async function countLeague(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -1153,7 +1130,6 @@ interface ProgramStatusFields {
   keptFinishDay?: string | undefined;
 }
 
-/** Every type keeps its program's status on its own row, for its indexes. */
 async function setProgramStatus(
   ctx: MutationCtx,
   program: Doc<'programs'>,
@@ -1176,7 +1152,6 @@ async function setProgramStatus(
   await ctx.db.patch(table, row._id, { status });
 }
 
-// The caller has checked access and that nothing in the program is still to come. A repeat changes nothing.
 export async function archiveProgram(
   ctx: MutationCtx,
   program: Doc<'programs'>,
@@ -1191,7 +1166,6 @@ export async function archiveProgram(
   if (program.type === 'league') await uncountLeague(ctx, program.organizationId, program);
 }
 
-// Not a publish: the fees a published program copied stay as they were. A repeat changes nothing.
 export async function restoreProgram(
   ctx: MutationCtx,
   program: Doc<'programs'>,
@@ -1226,8 +1200,6 @@ export interface NewSeason {
   fees?: CopiedFees;
 }
 
-// Values are validated in `seasons.create`, not here, so a seed can hold a deadline on or after the
-// start date.
 export async function insertSeason(
   ctx: MutationCtx,
   league: Doc<'leagues'>,
@@ -1268,7 +1240,6 @@ export async function publishSeason(
   await countPublishedSeason(ctx, season.leagueId);
 }
 
-// Read fresh so a stale `Doc` cannot lose a count.
 async function countPublishedSeason(ctx: MutationCtx, leagueId: Id<'leagues'>): Promise<void> {
   const league = await ctx.db.get('leagues', leagueId);
   if (!league) throw new Error('No league has this id');
@@ -1353,7 +1324,6 @@ function assertDivision(sport: Sport, division: LeagueDivision): void {
   }
 }
 
-// Every division field is set, so one the change leaves out is cleared.
 function leagueDivisionPatch(division: LeagueDivision) {
   const { customLevelId, minimumRosterSize, ...required } = division;
   return { ...required, customLevelId, minimumRosterSize };
@@ -1396,7 +1366,6 @@ export async function leagueSlugTaken(
   return existing !== null || (await programSlugTaken(ctx, organizationId, slug));
 }
 
-// Every writer of a league's name, status, locations, or division calls `syncProgramOfLeague` after the league patch, so a new writer must too.
 function programFieldsOfLeague(
   league: Pick<
     Doc<'leagues'>,
@@ -1495,7 +1464,6 @@ async function uncountLeagueInSport(
     if (row.leagueCount > 1) {
       await ctx.db.patch('sportLocations', row._id, { leagueCount: row.leagueCount - 1 });
     } else {
-      // `countLeagueInSport` counts a location only when it has no row.
       await ctx.db.delete('sportLocations', row._id);
       goneLocations++;
     }

@@ -16,7 +16,6 @@ import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '../ui/alert';
 import { HlmSpinner } from '../ui/spinner';
 
-/** Part of the shell's own chunk, not the sheet's, because it must render when the sheet's chunk cannot load. */
 @Component({
   selector: 'app-nav-load-alert',
   imports: [HlmAlert, HlmAlertDescription, HlmAlertTitle, HlmSpinner, NgIcon],

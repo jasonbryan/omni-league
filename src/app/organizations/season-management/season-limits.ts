@@ -198,7 +198,6 @@ export class SeasonLimits {
     this.editPanel().open(currentTarget as HTMLElement);
   }
 
-  /** The notice takes focus, so the panel does not return it to Edit. */
   protected savedLimit(field: Limit, value: number | null): void {
     const saved =
       field === 'maxTeams'

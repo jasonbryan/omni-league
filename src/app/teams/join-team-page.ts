@@ -81,7 +81,6 @@ interface TeamInviteSummary extends Pick<
   | 'playerPayment'
   | 'payments'
 > {
-  /** Set for a tournament team, whose `seasonName` and `leagueName` are stand-ins. */
   tournamentName?: string | undefined;
   tournamentSlug?: string | undefined;
   organizationSlug?: string | undefined;
@@ -122,10 +121,8 @@ const NOT_ACCEPTED: RefusalText = {
   description: 'Check your connection and try again.',
 };
 
-/** These refusals leave the invite pending but nothing to press here. */
 const SETTLED: ReadonlySet<Refusal['kind']> = new Set(['alreadyOnTeam', 'onWaitlist']);
 
-/** The one-team and free-agent rules stop only the person's own entry, so a minor can still be added. */
 type SelfBlocked = { kind: 'otherTeam'; teamName: string } | { kind: 'freeAgent' };
 
 const OFFLINE_DESCRIPTION = "The invite is still waiting. Try again when you're connected.";
@@ -165,10 +162,6 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
   }
 }
 
-/**
- * `captureTeamInviteToken` has already moved the token into its own `sessionStorage` key and taken it out of the URL, so it is in no `returnTo`, address bar, or request URL.
- * The page sends it only as the argument of `teamInvites.getByToken` and `teamInvites.accept`.
- */
 @Component({
   selector: 'app-join-team-page',
   imports: [
@@ -653,7 +646,6 @@ export class JoinTeamPage {
   protected readonly offlineDescription = OFFLINE_DESCRIPTION;
   protected readonly rowLink = ROW_LINK;
 
-  /** Read again only when the guard captures another link while the page is open; a new token starts the page over. */
   private readonly token = linkedSignal({
     source: this.store.captured,
     computation: () => this.store.read(),
@@ -663,14 +655,12 @@ export class JoinTeamPage {
     const token = this.token();
     return token ? { token } : skipToken;
   });
-  // Asked only once Convex has accepted the token, so the first answer is the caller's own row.
   private readonly me = injectQuery(api.users.me, () =>
     this.auth.convexAuthenticated() ? {} : skipToken,
   );
   private readonly acceptInvite = injectMutation(api.teamInvites.accept);
 
   private readonly sessionKnown = signal(false);
-  /** What the button offered when it was pressed, which holds until the press ends, whatever the team becomes since. */
   private readonly pressed = signal<NewEntryPayment | null>(null);
   protected readonly accepting = computed(() => this.pressed() !== null);
   private readonly openingCheckout = signal(false);
@@ -689,7 +679,6 @@ export class JoinTeamPage {
     computation: () => null,
   });
 
-  /** "Join the roster myself" starts checked, so a player who is not a guardian only presses Accept. */
   protected readonly joinSelf = linkedSignal<string | null, boolean>({
     source: this.token,
     computation: () => true,
@@ -728,7 +717,6 @@ export class JoinTeamPage {
 
   protected readonly name = computed(() => this.me.value()?.name ?? null);
 
-  /** Keeps the last valid answer: accepting makes `getByToken` answer `invalid` a moment before `accept` returns. */
   protected readonly summary = linkedSignal<
     ReturnType<typeof this.invite.value>,
     TeamInviteSummary | null
@@ -748,7 +736,6 @@ export class JoinTeamPage {
       this.bothChosen() &&
       this.quote()?.freePrepaidSlots === 1,
   );
-  /** Joining would need a payment the organization can't take. */
   protected readonly takesNobody = computed(() => {
     const kind = this.refusal()?.kind;
     if (this.accepting() || kind === 'emailMismatch' || this.settledLink()) return false;
@@ -802,14 +789,12 @@ export class JoinTeamPage {
     if (!this.sessionKnown()) return 'checking';
     if (!this.auth.signedIn()) return 'signedOut';
     if (!this.auth.convexAuthenticated() || this.me.value() === undefined) return 'checking';
-    // The form waits for the notice above its button, so the button never moves down for it.
     const noticeKnown =
       this.configured.value() !== undefined || this.configured.error() !== undefined;
     if (this.entryPayment() === 'pay' && !noticeKnown) return 'checking';
     return 'ready';
   });
 
-  // Offline, the offline note already explains the wait, so none runs.
   private readonly waitedOut = injectPageLoadWait(
     () => this.phase() === 'checking' && this.online(),
     () => this.token(),
@@ -917,7 +902,6 @@ export class JoinTeamPage {
             'Nothing was added. If you chose two entries, there may be room for one; otherwise ask the captain whether a place opens.',
         };
       case 'paymentsUnavailable':
-        // Refused before the invite says that its paid places are gone, which the page can't name yet.
         return this.entryPayment() === 'covered' && !this.choiceError() ? NOT_ACCEPTED : null;
       case 'paused':
         return { alert: 'notice', ...joiningPausedText(playsIn) };
@@ -928,7 +912,6 @@ export class JoinTeamPage {
     }
   });
 
-  /** The link holds an id or a path only, never the token. */
   protected readonly settledLink = computed<{ label: string; route: string[] } | null>(() => {
     const refusal = this.refusal();
     if (refusal?.kind === 'alreadyOnTeam' && refusal.teamId) {
@@ -970,7 +953,6 @@ export class JoinTeamPage {
               : 'Team invite',
         ]);
       }
-      // An unusable invite and a roster refusal end this link here. The link may be opened again on this page (`captured` changes), which stores the token again.
       this.store.captured();
       const refusal = this.refusal();
       if (view === 'invalid' || (refusal && SETTLED.has(refusal.kind))) this.store.clear();
@@ -996,7 +978,6 @@ export class JoinTeamPage {
       }
       minorName = checked;
     }
-    // Offline, the button looks disabled but stays focusable: a press explains and sends nothing.
     if (!this.online()) {
       this.refusal.set({ kind: 'offline' });
       this.focusAfterRender('alert');
@@ -1022,7 +1003,6 @@ export class JoinTeamPage {
     if (!this.destroyRef.destroyed) this.focusAfterRender('heading');
   }
 
-  /** Pays for the person's own entry; a minor who joined with them is paid for on the team page. */
   private async leftForCheckout({
     teamId,
     rosterEntryId,
@@ -1057,7 +1037,6 @@ export class JoinTeamPage {
     this.focusAfterRender(this.takesNobody() ? 'notice' : this.choiceError() ? 'choices' : 'alert');
   }
 
-  /** Signs out, then opens sign-in; the token stays in `sessionStorage`, out of `returnTo`. */
   protected async switchAccount(): Promise<void> {
     if (this.switching()) return;
     this.switching.set(true);

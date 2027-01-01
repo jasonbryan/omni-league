@@ -2,12 +2,10 @@ import { expect, type Page } from '@playwright/test';
 import { api } from '../../convex/_generated/api';
 import { savedCopyKey } from '../../src/app/core/data/convex/saved-copies';
 
-/** The header query takes no `sport`, so every view of one organization shares this key. */
 export function organizationHeaderSavedKey(slug: string): string {
   return savedCopyKey(api.organizations.getPublicPage, { slug });
 }
 
-/** The page opens offline only when these four are saved; without the facets copy it opens with no filters (`organization-page.ts`). */
 export function organizationPageSavedKeys(slug: string, sport?: string): string[] {
   const sportArg = sport === undefined ? {} : { sport };
   return [

@@ -59,8 +59,6 @@ export class LocationForm {
 
   constructor(initial: LocationModel) {
     this.model = signal(initial);
-    // `required` puts the attribute on both inputs; the messages are ours (`locationInput.ts`), so
-    // the form and `locations.create` / `locations.update` agree.
     this.fields = form(this.model, (path) => {
       required(path.name);
       required(path.address);

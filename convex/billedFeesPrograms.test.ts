@@ -54,7 +54,6 @@ afterEach(() => {
 const freeWorld = (options: RegistrationWorldOptions = {}) =>
   registrationWorld({ priced: false, ...options });
 
-/** A training program with these prices, `0` for none. */
 async function clinic({
   seriesPriceCents = 0,
   classPriceCents = 0,
@@ -88,7 +87,6 @@ const pendingTotals = (count: number) => [
 const registerClass = (world: RegistrationWorld, index = 0, participant = SAM) =>
   world.register(world.guardian, participant, 'class', world.classIds[index]);
 
-/** Everything a registration, a waitlist, or a fee writes. */
 const written = ({ t }: RegistrationWorld) =>
   t.run(async (ctx) => ({
     campRegistrations: await ctx.db.query('campRegistrations').collect(),
@@ -120,7 +118,6 @@ const seriesRow = ({ t }: RegistrationWorld) =>
 const nextBill = (world: RegistrationWorld) =>
   world.as(world.admin).query(api.billing.nextBill, { organizationId: world.a });
 
-/** Waits for what `kind` is, which has a place free again. `fill` takes the last place before that. */
 async function waiting(
   world: RegistrationWorld,
   fill: () => Promise<unknown> = () => world.register(world.captain, SELF_PARTICIPANT),
@@ -132,7 +129,6 @@ async function waiting(
   return entry;
 }
 
-/** The last class is full, so the whole series is. */
 const fillLastClass = (world: RegistrationWorld) => () =>
   world.register(world.captain, SELF_PARTICIPANT, 'class', world.classIds[2]);
 
@@ -642,7 +638,6 @@ describe('with a past-due bill', () => {
   });
 });
 
-/** A small seeded generator, so a failing sequence runs again the same way. */
 function randomFrom(seed: number): (below: number) => number {
   let state = seed;
   return (below) => {
@@ -661,7 +656,6 @@ describe('any order of registrations and payments', () => {
     const world = await clinic({ seriesPriceCents, classPriceCents });
     const people = [world.guardian, world.captain, world.player];
     const participants = [SELF_PARTICIPANT, SAM, LEO];
-    /** What each registration was, by id, since a series deletes the classes it replaces. */
     const made = new Map<string, { kind: string; who: string; isPaid: boolean }>();
     const mayFail = (call: Promise<unknown>) => call.catch(() => undefined);
 

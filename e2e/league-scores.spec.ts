@@ -12,14 +12,12 @@ import { dateFromToday, newTenant } from './support/tenant';
 import { newUser } from './support/users';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
-// The choice made after a score report is refused on purpose.
 test.use({ expectedConvexErrors: ['seasons:setSetsPerGame'] });
 
 const LEAGUE_SLUG = 'thursday-coed-2s';
 const SEASON_SLUG = 'spring-open';
 const COURTS = 'North Beach Sand Courts';
 
-/** Three published games of today, by their start times. Sunburnt is one player short, so it is not confirmed. */
 const GAMES = [
   { teamBName: 'Sandstorm', startTime: '18:00' },
   { teamBName: 'Sunburnt', startTime: '19:00' },
@@ -102,7 +100,7 @@ test('a captain reports a score, the organizer confirms it, and the public sched
   page,
   browser,
 }, testInfo) => {
-  test.slow(); // four pages of three people, each scanned at both widths: over 30 s on a loaded runner
+  test.slow();
   const admin = newUser('Admin');
   const captain = newUser('Captain');
   const captainContext = await browser.newContext({ baseURL, viewport: page.viewportSize() });
@@ -114,7 +112,6 @@ test('a captain reports a score, the organizer confirms it, and the public sched
     const { teamPage, managed, shown } = await seedPlayedSeason(admin.email, captain.email);
     const publicResults = visitor.locator('section#schedule [data-slot="game-result"]');
     const heldSave = await holdMutations(page);
-    // A second organizer tab, which does not hear of the captain's report before it acts.
     const stale = await page.context().newPage();
     const heldView = await holdQueries(stale, ['seasons:getOrganizerView'], {
       holdFromStart: false,

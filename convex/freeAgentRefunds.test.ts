@@ -37,7 +37,6 @@ const SPLIT = {
   teamPriceCents: 40_000,
   playerPriceCents: 6_000,
 } as const satisfies PaymentWorldOptions;
-/** The first moment of the start date, in the last time zone to reach it. */
 const SEASON_STARTS = Date.parse('2030-06-01T12:00:00Z');
 const SEASON_STARTED = Date.parse('2030-06-05T12:00:00Z');
 const LATER = { created: NOW / 1000 + 60 };
@@ -55,13 +54,11 @@ const owedOnBothPages = async (world: PaymentWorld) => [
 const mark = ({ as, leagueOrganizer }: PaymentWorld, freeAgentId: Id<'freeAgents'>) =>
   as(leagueOrganizer).mutation(api.payments.markOffline, { freeAgentId });
 
-/** The player has paid and waits for a team. */
 async function paidWorld(options: PaymentWorldOptions = PLAYER_PRICED) {
   const world = await paymentWorld(options);
   return { world, ...(await paidFreeAgent(world, world.player)) };
 }
 
-/** Writes the payment again, once for each of `copies`, with the fields each one changes. */
 const copyPayment = (
   { t }: PaymentWorld,
   payment: Doc<'payments'>,

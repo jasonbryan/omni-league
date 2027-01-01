@@ -10,7 +10,7 @@ import {
   standingsOf,
 } from './lib/standings';
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published season's standings, read by an anonymous public page, with no identity read and no ids returned.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const forSeason = query({
   args: seasonSlugsValidator.fields,
   returns: getLeagueStandingsReturns,
@@ -27,7 +27,6 @@ export const forSeason = query({
     const playing = new Set(games.flatMap(({ teamAId, teamBId }) => [teamAId, teamBId]));
     const teams = (await Promise.all([...playing].map((id) => ctx.db.get('teams', id))))
       .filter((team) => team !== null)
-      // Name order stands where pools use seed order, so level teams are listed by name.
       .sort((a, b) => (a.sortName < b.sortName ? -1 : a.sortName > b.sortName ? 1 : 0));
     const names = new Map<string, string>(teams.map((team) => [team._id, team.name]));
     const results = games.flatMap(({ teamAId, teamBId, score }) =>

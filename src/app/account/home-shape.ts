@@ -11,7 +11,6 @@ interface Remembered {
   epoch: number;
 }
 
-/** The shape the home had when this tab last left it. It stays in memory, so nothing signed-in is saved on the device. */
 @Injectable({ providedIn: 'root' })
 export class HomeShape {
   private readonly auth = inject(AuthService);
@@ -24,14 +23,12 @@ export class HomeShape {
   });
 
   constructor() {
-    // A sign-in from another tab reaches this tab as a check that signs it in from signed out.
     merge(inject(ChangesInFlight).settled, this.auth.signedInByCheck)
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.remembered.set(null));
   }
 
   record(shape: HomeShapeKind): void {
-    // A sign-out in another tab can end the session before this page is destroyed and records its shape.
     if (this.auth.signedIn()) this.remembered.set({ shape, epoch: this.auth.authEpoch() });
   }
 }

@@ -17,7 +17,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The day after the Gulf Coast Beach Open's registration deadline, 2030-05-20. */
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
 const GAME_INDEX = 'by_tournamentId_and_stage_and_round_and_slot';
@@ -31,7 +30,6 @@ const runs = (a: number, b: number): Score => ({ kind: 'runs', a, b });
 
 let registeredAt = 1_000;
 
-/** Six teams in 2 pools of 3, with their games: Pool A holds Team 01, Team 04, and Team 05. */
 async function world(sport: Sport = 'beachVolleyball', setsPerGame?: 1 | 3) {
   vi.useFakeTimers({ now: AFTER_DEADLINE });
   const s = await tournamentWorld();

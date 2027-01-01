@@ -9,10 +9,8 @@ import { waitingQueueOf } from './trainingWaitlistQueue';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
-// Far more seasons than a league holds, so the reads stay bounded.
 const LEAGUE_SEASONS_LIMIT = 200;
 
-/** A league's published seasons, the latest start first. */
 export function publishedSeasonsOf(
   ctx: Ctx,
   leagueId: Id<'leagues'>,
@@ -27,7 +25,6 @@ export function publishedSeasonsOf(
     .take(limit);
 }
 
-/** The first session's start and the last session's end, absent while there is no session. */
 export async function campDates(ctx: Ctx, camp: Doc<'camps'>): Promise<Partial<ProgramRun>> {
   const first = await ctx.db
     .query('campSessions')
@@ -39,7 +36,6 @@ export async function campDates(ctx: Ctx, camp: Doc<'camps'>): Promise<Partial<P
   };
 }
 
-/** The first and last scheduled class, absent while none is scheduled. */
 export async function trainingDates(
   ctx: Ctx,
   training: Doc<'trainings'>,
@@ -66,7 +62,6 @@ async function seasonHasPeople(ctx: Ctx, season: Doc<'seasons'>): Promise<boolea
 
 interface ProgramUse {
   runs: ProgramRun[];
-  /** Someone is registered or waiting for a date that has not passed. */
   hasPeopleToCome: () => Promise<boolean>;
 }
 
@@ -162,7 +157,6 @@ function useOf(ctx: Ctx, program: Doc<'programs'>, today: string): Promise<Progr
   }
 }
 
-/** Why the program cannot be archived now, or null when it can. */
 export async function archiveRefusalOf(
   ctx: Ctx,
   program: Doc<'programs'>,

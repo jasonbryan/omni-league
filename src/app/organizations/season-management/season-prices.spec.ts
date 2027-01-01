@@ -14,7 +14,6 @@ interface Prices {
   playerPriceCents: number;
 }
 
-/** A save of `prices` over the ones the organizer last saw. */
 const sent = (prices: Prices, expected: Prices) => [
   SET_PRICES,
   { seasonId: 'se_summer27', ...prices, expected },
@@ -38,7 +37,6 @@ describe('SeasonPrices', () => {
     [...card.querySelectorAll('dl > div')].map((row) => [...row.children].map(text));
   const note = () => text(card.querySelector('[data-testid="prices-note"]')) ?? null;
   const panel = () => document.querySelector<HTMLElement>('#prices-form');
-  /** The panel's controls while it is open, and the card's otherwise. */
   const front = () => panel() ?? card;
   const button = (label: string) =>
     [...front().querySelectorAll('button')].find((each) => text(each)?.startsWith(label));
@@ -75,7 +73,6 @@ describe('SeasonPrices', () => {
     await press('Save');
   }
 
-  /** Saves $450.00 over $400.00, as the server and the live query answer it. */
   async function saved() {
     await open();
     await saveTeamPrice('450');

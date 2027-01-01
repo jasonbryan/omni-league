@@ -18,11 +18,6 @@ export const BACK_ONLINE_MS = 5_000;
 
 export const NOTE_HEIGHT_PROPERTY = '--offline-note-h';
 
-/**
- * The host is the region itself, so `sticky` works against the shell's column rather than a wrapper.
- * In the browser it keeps `--offline-note-h` on `<html>` equal to its measured height (unset while empty).
- * html's `scroll-padding-top` and the header's negative scroll margin add it, so they follow the note however many lines it wraps to (two at 320px).
- */
 @Component({
   selector: 'app-offline-note',
   imports: [NgIcon],
@@ -54,7 +49,6 @@ export class OfflineNote {
   constructor() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wasOffline = false;
-    // Starts and clears a timer, which leaves Angular.
     effect(() => {
       clearTimeout(timer);
       if (!this.online()) {
@@ -81,7 +75,6 @@ export class OfflineNote {
         else root.style.removeProperty(NOTE_HEIGHT_PROPERTY);
       };
       write();
-      // Every supported browser has ResizeObserver; jsdom (unit tests) does not.
       const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(write);
       observer?.observe(host);
       destroyRef.onDestroy(() => {

@@ -89,7 +89,6 @@ export class LeaguePage {
   );
 
   constructor() {
-    // Providers are created on first use; the landing must listen from the arrival, not from when the league loads.
     inject(LeagueLanding);
   }
 

@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 
-/** For a screen that shows payments, while `payments.configured` returns `simulated`. */
 @Component({
   selector: 'app-simulated-payments-notice',
   imports: [AdminAlert],

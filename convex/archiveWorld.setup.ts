@@ -13,13 +13,10 @@ import { CAMP_SLUGS, registrationWorld, TRAINING_SLUGS } from './registrationWor
 
 export const TYPES = ['league', 'tournament', 'camp', 'training'] as const;
 
-/** Every published program of the world ends by this day, and nothing in it has begun by `OPEN_NOW`. */
 export const AFTER_THE_LAST_DAY = '2030-09-10';
 
-/** Noon UTC, when the date at UTC−12 has just begun. */
 export const on = (date: string) => vi.setSystemTime(Date.parse(`${date}T12:00:00Z`));
 
-/** Organization A with a published and a draft program of each type, that nobody is in. */
 export async function archiveWorld() {
   const world = await registrationWorld();
   const { t, as, a, admin, gulf, draft, campId, trainingId } = world;
@@ -88,11 +85,9 @@ export async function archiveWorld() {
       caller.mutation(api.programs.archive, { programId }),
     restore: (programId: Id<'programs'>, caller = who) =>
       caller.mutation(api.programs.restore, { programId }),
-    /** Archives whoever is in the program, which the mutation would refuse. */
     archiveAnyway: (programId: Id<'programs'>) =>
       t.run(async (ctx) => archiveProgram(ctx, (await ctx.db.get('programs', programId))!)),
     programOf: (programId: Id<'programs'>) => t.run((ctx) => ctx.db.get('programs', programId)),
-    /** Every row of every table an archive could reach. */
     rows: () =>
       t.run(async (ctx) => ({
         organizations: await ctx.db.query('organizations').collect(),
@@ -116,7 +111,6 @@ export async function archiveWorld() {
 
 export type ArchiveWorld = Awaited<ReturnType<typeof archiveWorld>>;
 
-/** What a signed-out visitor can ask that names a program of the type, each a name and its answer. */
 export async function publicAnswers(
   { t, sessionId }: ArchiveWorld,
   type: ProgramType,

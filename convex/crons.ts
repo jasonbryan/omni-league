@@ -21,7 +21,6 @@ crons.daily(
   {},
 );
 
-// The UTC-12 day turns at 12:00 UTC.
 crons.daily(
   'mark programs that ended as no longer current',
   { hourUTC: 12, minuteUTC: 1 },
@@ -50,7 +49,6 @@ crons.hourly(
   {},
 );
 
-// After 00:00 UTC, when Resend's daily quota resets and the previous UTC day is complete.
 crons.daily(
   'email the owner a summary of failed and skipped auth email',
   { hourUTC: 0, minuteUTC: 15 },

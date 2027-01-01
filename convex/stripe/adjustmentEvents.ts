@@ -17,7 +17,6 @@ const RESPONSE_STATUSES: readonly string[] = ['needs_response', 'warning_needs_r
 
 const milliseconds = (seconds: number) => seconds * 1000;
 
-/** The organization also has charges of its own on the account, which no payment here stands for. */
 async function paymentBehind(
   ctx: MutationCtx,
   { payment_intent: intent }: Pick<Stripe.Charge | Stripe.Dispute, 'payment_intent'>,
@@ -80,7 +79,6 @@ export async function applyDisputeEvent(
     disputeId: dispute.id,
     status: FINISHED_STATUSES.get(dispute.status) ?? 'open',
     needsResponse: RESPONSE_STATUSES.includes(dispute.status),
-    // Stripe sends 0 when the payer's bank takes no response.
     evidenceDueBy: dueBy ? milliseconds(dueBy) : null,
   });
 }

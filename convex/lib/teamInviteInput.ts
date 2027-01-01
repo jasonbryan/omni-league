@@ -1,7 +1,5 @@
-// Imports only `inviteInput.ts`, which imports nothing, so the app can import it.
 import { checkInviteEmail, INVITE_MESSAGES } from './inviteInput';
 
-/** More than a team holds, so the list is bounded whatever the captain does. */
 export const TEAM_INVITE_LIST_LIMIT = 200;
 
 export type TeamInviteCode = 'emailEmpty' | 'emailInvalid' | 'alreadyOnTeam' | 'alreadyInvited';
@@ -29,12 +27,10 @@ export function checkTeamInviteEmail(
   };
 }
 
-/** The link a captain sends: the token stays in the fragment, so no server or log sees it. */
 export function teamInviteLink(origin: string, token: string): string {
   return `${origin}/teams/join#${token}`;
 }
 
-/** `alreadyOnAnotherTeam`, with the other team's name, `onWaitlist`, with the waiting team's name and position, `waitingFreeAgent`, and `teamFull` come from the roster writer. */
 export type TeamInviteAcceptCode =
   | 'invalid'
   | 'emailMismatch'

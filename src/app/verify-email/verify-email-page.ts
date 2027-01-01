@@ -76,10 +76,6 @@ type View = 'checking' | 'loadFailed' | 'unavailable' | 'leaving' | 'form' | Out
 
 type FormAlert = 'offline' | 'unexpected' | AlertText;
 
-/**
- * Opening the link alone never verifies an account or changes who is signed in: the token goes to the server only after the account's
- * password, entered here, gets `EMAIL_NOT_VERIFIED`. The session then comes from a second sign-in, never from the token.
- */
 @Component({
   selector: 'app-verify-email-page',
   imports: [
@@ -194,7 +190,6 @@ type FormAlert = 'offline' | 'unexpected' | AlertText;
                       [attr.data-invalid]="passwordError() ? 'true' : null"
                     >
                       <label hlmFieldLabel for="password">Password</label>
-                      <!-- No maxlength: a long paste is never cut silently (WCAG 3.3.8). -->
                       <input
                         hlmInput
                         #passwordField
@@ -450,7 +445,6 @@ export class VerifyEmailPage {
     return token === null ? null : readVerificationClaims(token);
   });
 
-  // Asked only once Convex has accepted the token, so the first answer is the caller's own row.
   private readonly me = injectQuery(api.users.me, () =>
     this.auth.convexAuthenticated() ? {} : skipToken,
   );
@@ -503,7 +497,6 @@ export class VerifyEmailPage {
     () => this.phase() === 'checking' || this.phase() === 'leaving',
   );
 
-  // Offline, the offline note already explains the wait, so none runs.
   private readonly waitedOut = injectPageLoadWait(
     () => this.waits() && this.online(),
     () => this.token(),
@@ -586,7 +579,6 @@ export class VerifyEmailPage {
       this.showOutcome('verifiedSignInFailed');
       return;
     }
-    // The account was created at sign-up but first signs in here, so its home has nothing yet.
     if (this.destination === AFTER_AUTH_DEFAULT) this.homeShape.record('new');
     await this.leave();
   }
@@ -604,7 +596,6 @@ export class VerifyEmailPage {
     this.showAlert(throttleAlert(result) ?? 'unexpected');
   }
 
-  /** An invite page needs its token in this tab; without one, landing there would show an unusable invite. */
   private async leave(): Promise<void> {
     if (this.leaving()) return;
     if (this.invitePageWithoutToken()) {
@@ -612,7 +603,6 @@ export class VerifyEmailPage {
       return;
     }
     this.leaving.set(true);
-    // The router's navigation error handler reports a failure, and the page-load wait then offers Try again.
     await this.router.navigateByUrl(this.destination, { replaceUrl: true }).catch(() => false);
   }
 

@@ -37,7 +37,6 @@ import { emailOf, TOURNAMENT_SLUGS, type Person } from './tournamentWorld.setup'
 const PLAYER_ONLY = { teamPriceCents: null, playerPriceCents: 6_000 } as const;
 const SPLIT = { teamPriceCents: 40_000, playerPriceCents: 3_000 } as const;
 const UNSETTLED = { session: { payment_status: 'unpaid' } };
-/** The season and the tournament start on 2030-06-01. */
 const FIRST_MOMENT_OF_START = Date.parse('2030-06-01T12:00:00Z');
 
 type Target = { teamId: Id<'teams'> } | { rosterEntryId: Id<'rosterEntries'> };
@@ -55,7 +54,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Both parents take four players here, whose places the team price pays for. */
 const worldIn = (
   parent: PaymentWorld['parent'],
   options: Parameters<typeof paymentWorld>[0] = {},
@@ -77,7 +75,6 @@ async function refusal(call: Promise<unknown>): Promise<unknown> {
   return failure instanceof ConvexError ? failure.data : (failure as Error).message;
 }
 
-/** A refusal is a `ConvexError`; any other error is a crash. */
 function ignoreRefusal(error: unknown): void {
   if (!(error instanceof ConvexError)) throw error;
 }
@@ -93,7 +90,6 @@ const assessments = (world: PaymentWorld) =>
 const amounts = async (world: PaymentWorld) =>
   (await world.billed()).fees.map(({ reason, amountCents }) => [reason, amountCents]);
 
-/** The team's row in the organizer's list. */
 async function rowOf(world: PaymentWorld) {
   const caller = world.as(world.organizer);
   const rows =
@@ -103,7 +99,6 @@ async function rowOf(world: PaymentWorld) {
   return rows.find(({ teamId }) => teamId === world.teamId)!;
 }
 
-/** A tab from before a tournament could be marked reads no other word for a paid price. */
 const PAID_OFFLINE = {
   season: { teamPrice: 'paid_offline' },
   tournament: { teamPrice: 'paid', teamPricePaidOffline: true },
@@ -136,7 +131,6 @@ async function payForTeam(world: PaymentWorld) {
 const remove = (world: PaymentWorld, rosterEntryId: Id<'rosterEntries'>) =>
   world.as(world.captain).mutation(api.rosterEntries.remove, { rosterEntryId });
 
-/** Everything a mark writes or changes. */
 const stored = (world: PaymentWorld) =>
   world.t.run(async (ctx) => ({
     marks: await ctx.db.query('offlinePayments').collect(),
@@ -982,7 +976,6 @@ describe.each(PARENTS)('a mark and a Checkout of the same %s price', (parent) =>
   });
 });
 
-/** A small seeded generator, so a failing sequence runs again the same way. */
 function randomFrom(seed: number): (below: number) => number {
   let state = seed;
   return (below) => {
@@ -1063,7 +1056,6 @@ describe.each(PARENTS)('any order of marking, joining, leaving, and paying in a 
       onTeam(async (ctx) => {
         const entry = await anEntry(ctx);
         const user = entry && (await ctx.db.get('users', entry.userId));
-        // The captain stays, so someone can start the team payment.
         if (user && user._id !== world.captain.userId) await deleteUserRecord(ctx, user.authUserId);
       }),
       async () => {

@@ -29,7 +29,6 @@ import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 
 const tokens = (value: string) => value.split(' ').sort();
 
-// The harness seasons are dated, and would become past seasons as real time goes on.
 const TODAY = Date.parse('2027-01-02T18:00:00Z');
 
 const SPRING_2026 = {
@@ -873,7 +872,6 @@ describe('LeaguePage', () => {
       };
       for (const [name, choose] of Object.entries(choices)) {
         it(`${name} before the rows arrive leaves focus where the user put it`, async () => {
-          // The lazy import settles mid-test in a warm worker but not a cold one, so the press resolves it at once.
           TestBed.overrideProvider(LOAD_SHELL_SHEET, {
             useValue: () => Promise.resolve(shellSheet),
           });
@@ -1056,7 +1054,6 @@ describe('LeaguePage', () => {
     });
 
     it('moves a season to Past seasons when the day turns on an open page', async () => {
-      // Summer 2027 ends Aug 25, so Sep 1 is its seventh full day after it.
       vi.useRealTimers();
       vi.useFakeTimers({
         toFake: ['Date', 'setTimeout', 'clearTimeout'],

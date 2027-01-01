@@ -3,7 +3,6 @@ import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import type { ConfirmAlertView } from './confirm-dialog';
 
-/** Why a press failed, or that it was offline. */
 @Component({
   selector: 'app-failure-alert',
   imports: [AdminAlert, AdminOfflineAlert],

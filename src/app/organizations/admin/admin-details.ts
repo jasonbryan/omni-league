@@ -48,10 +48,6 @@ function cityStateRefusal(failure: unknown): string | null {
   return field === 'cityState' && typeof message === 'string' ? message : null;
 }
 
-/**
- * The status takes focus, because it sits above the field and Save is sticky at the bottom on phones.
- * Only the admin area renders this page, and only once the caller is known to be an admin of this organization.
- */
 @Component({
   selector: 'app-admin-details',
   imports: [
@@ -305,7 +301,6 @@ export class AdminDetails {
     bindAdminTitle('Details');
   }
 
-  /** A status about the value that was saved no longer fits once the user edits it. */
   protected typed(): void {
     const kind = this.notice()?.kind;
     if (kind === 'saved' || kind === 'restored') this.notice.set(null);

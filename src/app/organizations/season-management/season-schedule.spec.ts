@@ -113,7 +113,6 @@ describe('SeasonSchedule', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.parse('2027-02-10T18:00:00Z'));
-    // jsdom has no scrollIntoView.
     scrolled = vi.fn<() => void>();
     Element.prototype.scrollIntoView = scrolled;
   });
@@ -173,7 +172,6 @@ describe('SeasonSchedule', () => {
   };
   const choose = (id: 'team-a' | 'team-b' | 'location', key: string) =>
     chooseOption(field(id), key, o.flush);
-  /** Focus moves on to the form's button, as Tab does in the end. */
   const leave = async (id: string) => {
     field(id).focus();
     form()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.focus();
@@ -192,7 +190,6 @@ describe('SeasonSchedule', () => {
     await type('date', '2027-02-20');
     await type('time', '18:00');
   };
-  // The template drops the whitespace between elements, so `textContent` runs one into the next.
   const spaced = (element: Element | null) =>
     element?.innerHTML
       .replace(/<!--.*?-->|<[^>]*>/gs, ' ')
@@ -715,7 +712,6 @@ describe('SeasonSchedule', () => {
       expect(status()).toBe('Game deleted. Undo');
       expect(spaced(document.activeElement)).toBe('Game deleted. Undo');
 
-      // A day on, its date has passed.
       vi.setSystemTime(Date.parse('2027-02-21T18:00:00Z'));
       await press(section(), 'Undo');
       expect(calls()[1]).toEqual([UNDO_REMOVE, { seasonId: SEASON_ID, game: VALUES }]);

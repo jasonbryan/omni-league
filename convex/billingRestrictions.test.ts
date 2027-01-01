@@ -33,11 +33,9 @@ import {
 import type { Person } from './tournamentWorld.setup';
 import { ACCEPT, ADD_MINOR, PLACE, waysToJoin, waysToTakeAPlace } from './waysToBill.setup';
 
-/** `toEqual` on it also proves that the refusal holds nothing else. */
 const PAUSED = { code: 'platform_bill_past_due' };
 
 const FREE = { teamPriceCents: null, minimumRosterSize: 2 } as const;
-/** Its team payment pays for the captain and one place. */
 const TEAM_ONLY = { teamPriceCents: 40_000, minimumRosterSize: 2 } as const;
 const SPLIT = { ...TEAM_ONLY, playerPriceCents: 3_000 } as const;
 
@@ -236,7 +234,6 @@ test.each(PARENTS)(
   },
 );
 
-/** The draft and the published one of each kind an organizer publishes. */
 const PUBLISHING = {
   season: async (world: PaymentWorld) => {
     const { t, season } = world;

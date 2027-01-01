@@ -22,7 +22,6 @@ import type { FocusTarget, GameResultDraft } from './game-result-state';
 import { SAVE_OFFLINE, forfeitNote, saveFailedText } from './game-result-text';
 import { GameScoreFields } from './game-score-fields';
 
-/** What an organizer enters or corrects a result with. The component that shows it sends the draft and puts focus where the answer needs it. */
 @Component({
   selector: 'app-game-result-form',
   imports: [
@@ -114,11 +113,9 @@ import { GameScoreFields } from './game-score-fields';
 })
 export class GameResultForm {
   readonly draft = input.required<GameResultDraft>();
-  /** Starts every control's id, so two games on one page keep theirs apart. */
   readonly idPrefix = input.required<string>();
   readonly sport = input.required<Sport>();
   readonly setsPerGame = input.required<number>();
-  /** In the order of the game, `a` first. */
   readonly teamNames = input.required<readonly [string, string]>();
   readonly correcting = input.required<boolean>();
   readonly submitted = output();

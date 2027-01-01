@@ -5,26 +5,21 @@ updates:
     schedule:
       interval: monthly
     cooldown:
-      # Every window must equal .npmrc min-release-age.
       default-days: 3
       semver-patch-days: 3
       semver-minor-days: 3
       semver-major-days: 3
     ignore:
-      # Angular 22 supports TypeScript >=6.0 <6.1.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
-      # @convex-dev/better-auth 0.13 needs peer better-auth <1.8.0, so 1.8 waits for a component that accepts it.
       - dependency-name: better-auth
         versions: ['>=1.8.0']
-      # Each stripe minor pins a newer Stripe API version, and the webhook endpoints move with it.
       - dependency-name: stripe
         versions: ['>=23.1.0']
     groups:
       npm-minor-patch:
         applies-to: version-updates
         update-types: [minor, patch]
-        # A grouped PR would hide a version change of a one-maintainer package that runs with every deployment secret.
         exclude-patterns: ['@block65/webcrypto-web-push']
     labels: [type:chore, area:infra]
     commit-message:

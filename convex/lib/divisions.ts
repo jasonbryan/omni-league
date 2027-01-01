@@ -1,8 +1,6 @@
 import { v, type Infer } from 'convex/values';
 import type { Sport } from './sports';
 
-// Imports stay `convex/values` and `./sports` so the Angular app can import these values.
-
 export const GENDERS = ['coed', 'mens', 'womens'] as const;
 
 export const genderValidator = v.union(v.literal('coed'), v.literal('mens'), v.literal('womens'));
@@ -159,7 +157,6 @@ export function divisionLabel(division: DivisionLabelInput): string {
   return divisionLabelParts(division).join(' · ');
 }
 
-/** A search typed with the plural "mens" or "womens" must still match the label word "Men" or "Women". */
 export function genderSearchAlias(gender: Gender, ageGroup?: AgeGroup): string | undefined {
   if (gender === 'coed' || (ageGroup !== undefined && isYouth(ageGroup))) return undefined;
   return gender;
@@ -179,7 +176,6 @@ export interface DerivedDivision {
   ageGroup?: AgeGroup;
 }
 
-// iOS types this character for the apostrophe.
 const TYPOGRAPHIC_APOSTROPHE = '\u2019';
 
 const WORD_BEFORE = "(?<![\\p{L}\\p{N}'])";

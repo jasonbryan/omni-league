@@ -2,10 +2,6 @@ import type { CDPSession, ElementHandle, Page, TestInfo } from '@playwright/test
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-/**
- * `-<browser>` is added for a browser other than Chromium, because `webkit-mobile` and
- * `chromium-mobile` share the 360 px width and two workers would otherwise write the same file.
- */
 function screenshotFile(rootDir: string, name: string, width: number, browserName: string): string {
   const browser = browserName === 'chromium' ? '' : `-${browserName}`;
   return join(rootDir, 'screenshots', `${name}-${width}${browser}.png`);
@@ -43,14 +39,8 @@ function measurePage(): PageExtent {
   };
 }
 
-// Playwright refuses a WebKit capture taller than this many device px on Linux.
 const WEBKIT_CAPTURE_LIMIT_PX = 32767;
 
-/**
- * A full-page capture in Chromium draws a sticky bar at the scroll position and a locked page at
- * the document height, so a touch page is captured as one viewport resized to the document. The two
- * frames let resize handlers such as CDK `reposition` move popups.
- */
 async function capturePage(page: Page): Promise<Buffer> {
   const viewport = page.viewportSize();
   const chromium = page.context().browser()?.browserType().name() === 'chromium';
@@ -81,7 +71,6 @@ async function capturePage(page: Page): Promise<Buffer> {
 
 type FullPageOptions = Pick<NonNullable<Parameters<Page['screenshot']>[0]>, 'fullPage' | 'clip'>;
 
-/** Playwright trims the clip to the page, so a page shorter than the limit is captured whole. */
 async function fullPage(page: Page, chromium: boolean): Promise<FullPageOptions> {
   if (chromium) return { fullPage: true };
   const devicePixelRatio = await page.evaluate(() => window.devicePixelRatio);
@@ -96,10 +85,6 @@ async function fullPage(page: Page, chromium: boolean): Promise<FullPageOptions>
   };
 }
 
-/**
- * At scroll 0 the CDK flips a connected pane whose trigger lies below the viewport, so a page with
- * an overlay keeps the capture at its scroll position.
- */
 function capturableFromTop(extent: PageExtent): boolean {
   const scrolled = extent.scrollX > 0 || extent.scrollY > 0;
   return scrolled && !extent.locked && !extent.overlayPane;
@@ -114,7 +99,6 @@ async function scrollPage(page: Page, x: number, y: number): Promise<void> {
   );
 }
 
-/** Long enough for Chromium's hover update after a scroll, which waits for a frame or a timer. */
 const HOVER_RETURN_TIMEOUT_MS = 1000;
 
 interface Restore {
@@ -125,11 +109,6 @@ interface Restore {
   timeout: number;
 }
 
-/**
- * The style goes and the page scrolls back in one task, so the next hover update hit-tests at the
- * restored offset. The caller keeps `:hover` forced until that update's `mouseover`, or a hovered
- * element would replay its colour transition while the test reads it.
- */
 function restorePage({ pointerOff, x, y, awaitHover, timeout }: Restore): Promise<void> {
   const hoverBack = awaitHover
     ? new Promise<void>((resolve) => {
@@ -147,7 +126,6 @@ function restorePage({ pointerOff, x, y, awaitHover, timeout }: Restore): Promis
   return hoverBack;
 }
 
-// Chromium fires `online` in an offline page when a CDP session detaches, so a page keeps its one.
 const cdpSessions = new WeakMap<Page, CDPSession>();
 
 async function cdpSession(page: Page): Promise<CDPSession> {
@@ -158,11 +136,6 @@ async function cdpSession(page: Page): Promise<CDPSession> {
   return session;
 }
 
-/**
- * A full-page capture in Chromium draws a sticky element at the scroll offset, and a scroll to the
- * top would move `:hover` to what is under the pointer there. The hovered elements get `mouseleave`
- * during the capture and `mouseenter` after it.
- */
 async function captureFromTop(page: Page, extent: PageExtent): Promise<Buffer> {
   const session = await cdpSession(page);
   const hovered: number[] = [];
@@ -200,11 +173,6 @@ async function captureFromTop(page: Page, extent: PageExtent): Promise<Buffer> {
   }
 }
 
-/**
- * Give each test its own `name` (add the role or case to a name a loop reuses): two tests that run
- * on different workers and share a name still write one file, and the last one wins. The write goes
- * to a temporary file first and is renamed into place, so the file is never half written.
- */
 export async function screenshot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   const width = page.viewportSize()?.width ?? 0;

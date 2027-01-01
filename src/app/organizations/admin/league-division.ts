@@ -128,7 +128,6 @@ export class LeagueDivision {
   private readonly chosenByHand = signal<ReadonlySet<DivisionChoice>>(new Set());
   private readonly filled = signal<ReadonlySet<DivisionChoice>>(new Set());
   private levelBeforeCustom: LevelChoice | null = null;
-  // A saved division is not news when the name states it again.
   private loaded = false;
   private savedBaseline: SavedDivision | undefined;
   private readonly baselineValues = signal(valuesOf(undefined));
@@ -147,7 +146,6 @@ export class LeagueDivision {
     CHOICES.filter((choice) => this.filled().has(choice)),
   );
 
-  /** Undefined when blank; NaN when the text is not a number, which the input check refuses. */
   readonly minimumRosterSize = computed(() => {
     const text = this.minimumText().trim();
     return text === '' ? undefined : Number(text);
@@ -225,7 +223,6 @@ export class LeagueDivision {
     }
   }
 
-  /** A saved custom level counts as chosen by hand, so the name never replaces it. */
   load(saved: SavedDivision): void {
     this.gender.set(saved.gender);
     this.playersPerSide.set(saved.playersPerSide);
@@ -318,7 +315,6 @@ export class LeagueDivision {
     if (choice) this.forget(choice);
   }
 
-  // A value the name once stated and now does not goes back to its default, so the status line stays true.
   private fillOrReset<T>(
     choice: DivisionChoice,
     stated: T | undefined,
@@ -344,7 +340,6 @@ export class LeagueDivision {
   private noteRename(choice: DivisionChoice, blocked: boolean): void {
     const note = this.noteSignals[choice];
     const saved = this.savedBaseline;
-    // A field the name filled before the other save kept that value, so the name did change it.
     if (blocked && saved && !this.edited().has(choice)) {
       note.set({ kind: 'rename', value: valueLabel(choice, saved) });
     } else if (note()?.kind === 'rename') {

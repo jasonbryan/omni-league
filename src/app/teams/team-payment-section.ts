@@ -16,7 +16,6 @@ const COPY: CheckoutCopy = {
   paidAnotherWay: PAID_ANOTHER_WAY,
 };
 
-/** For the captain of a team in a season or tournament with a team price. */
 @Component({
   selector: 'app-team-payment-section',
   imports: [CheckoutPanel, PaymentCard],
@@ -57,14 +56,12 @@ export class TeamPaymentSection {
     this.configured,
   ]);
   protected readonly simulated = computed(() => this.configured.value()?.simulated === true);
-  /** Waits until the notice above the payment is known, so the payment never moves down for it. */
   protected readonly loaded = computed(() => {
     const payment = this.query.value();
     const noticeKnown =
       this.configured.value() !== undefined || this.configured.error() !== undefined;
     return payment === null || noticeKnown ? payment : undefined;
   });
-  /** Nothing below the section moves any more. */
   readonly settled = computed(
     () =>
       this.loaded() !== undefined ||

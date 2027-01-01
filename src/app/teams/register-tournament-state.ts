@@ -10,7 +10,6 @@ export type TournamentRegistrationAnswer = FunctionReturnType<
 export type RegisterTournamentState =
   'loading' | 'not-found' | 'signed-out' | 'on-team' | 'waitlisted' | 'closed' | 'full' | 'form';
 
-/** "On a team" and "waitlisted" come before "closed", so a rostered player still reaches their team, and a waiting captain still sees their place, after the deadline. "Full" offers the waitlist form. */
 export function registerTournamentState({
   answer,
   signedIn,
@@ -29,7 +28,6 @@ export function registerTournamentState({
   return answer.isFull ? 'full' : 'form';
 }
 
-/** Registration also closes when the tournament starts, so a deadline on or after the start date is not the day it closed. */
 export function tournamentClosedLine(
   tournament: Pick<NonNullable<TournamentRegistrationAnswer>, 'registrationDeadline' | 'startDate'>,
 ): string {

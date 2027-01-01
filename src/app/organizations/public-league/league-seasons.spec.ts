@@ -1,6 +1,5 @@
 import { seasonStatus, type LeaguePageSeason } from './league-seasons';
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 const at = (date: string) => Date.parse(`${date}T18:00:00Z`);
 
 const season = (overrides: Partial<LeaguePageSeason> = {}): LeaguePageSeason => ({

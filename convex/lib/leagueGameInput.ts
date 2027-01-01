@@ -1,4 +1,3 @@
-// Imports only `convex/values` and `convex/lib` files that import nothing from the server, so the app can import it.
 import { v, type Infer } from 'convex/values';
 import { isDailyTime } from './campSessionInput';
 import { isCalendarDate } from './seasonInput';
@@ -9,7 +8,6 @@ export const leagueGameStatusValidator = v.union(v.literal('draft'), v.literal('
 
 export type LeagueGameStatus = Infer<typeof leagueGameStatusValidator>;
 
-/** What an organizer enters for a game. */
 export const leagueGameValuesFields = {
   teamAId: v.id('teams'),
   teamBId: v.id('teams'),
@@ -24,7 +22,6 @@ export type LeagueGameValues = Infer<typeof leagueGameValuesValidator>;
 
 export type LeagueGameField = keyof LeagueGameValues;
 
-// The order of the form, which is the order focus follows to the first invalid field.
 export const LEAGUE_GAME_FIELDS: readonly LeagueGameField[] = [
   'teamAId',
   'teamBId',
@@ -63,17 +60,14 @@ const GAME_TIME = new Intl.DateTimeFormat('en-US', {
 
 const midnight = (date: string) => new Date(`${date}T00:00:00Z`);
 
-/** `Feb 20, 2027` */
 export function formatGameDate(date: string): string {
   return GAME_DATE.format(midnight(date));
 }
 
-/** `Sat, Feb 20, 2027` */
 export function formatGameDay(date: string): string {
   return GAME_DAY.format(midnight(date));
 }
 
-/** `6:00 PM`, as stored. Some engines write a narrow no-break space before PM, so the server and a browser would differ. */
 export function formatGameTime(startTime: string): string {
   return GAME_TIME.format(new Date(`2000-01-01T${startTime}:00Z`)).replace(/\s/g, ' ');
 }
@@ -107,7 +101,6 @@ export interface LeagueGameTeam {
   confirmed: boolean;
 }
 
-/** The form's text: an id is empty until one is chosen. */
 export type LeagueGameEntry = Record<LeagueGameField, string>;
 
 export interface OtherLeagueGame {
@@ -119,15 +112,12 @@ export interface OtherLeagueGame {
 }
 
 export interface LeagueGameContext {
-  /** The caller's clock as a calendar date (`dateAtUtcMinus12`): the server's for a refusal, the form's for a message. */
   today: string;
   seasonEndDate: string;
   teams: readonly LeagueGameTeam[];
   locationIds: readonly string[];
   games: readonly OtherLeagueGame[];
-  /** The game being changed; absent for a new one. */
   stored?: (OtherLeagueGame & { status: LeagueGameStatus }) | undefined;
-  /** An undo: the values passed the today-or-later and confirmed-team rules when they were stored. */
   restoring?: boolean;
 }
 
@@ -246,14 +236,11 @@ export interface GameToPublish {
 
 export interface PublishPlan<Game> {
   publish: Game[];
-  /** Drafts still to be played, held only by a team that is not confirmed. */
   heldForTeams: Game[];
   heldTeamNames: string[];
-  /** Drafts whose date has passed, whatever their teams. */
   heldPast: Game[];
 }
 
-/** What publishing the schedule does with each draft, for the server and for the dialog that asks first. */
 export function planPublish<Game extends GameToPublish>(
   games: readonly Game[],
   today: string,

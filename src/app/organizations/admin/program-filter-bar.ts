@@ -28,7 +28,6 @@ import {
   type ProgramFacts,
 } from './program-filters';
 
-/** The filters in the address, applied to a tab's programs, all of one type. */
 export function injectProgramFilters<T extends ProgramFacts>(
   type: ProgramType,
   rows: () => readonly T[] | undefined,
@@ -52,7 +51,6 @@ export function injectProgramFilters<T extends ProgramFacts>(
 
 const CHIP =
   'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap pointer-coarse:min-h-11';
-// Windows contrast themes replace the border and fill colours, so the current chip is also thicker.
 const CURRENT_CHIP = `${CHIP} border-primary bg-accent text-accent-foreground forced-colors:border-[3px]`;
 const OTHER_CHIP = `${CHIP} border-border hover:bg-muted`;
 
@@ -62,7 +60,6 @@ const BAR = 'flex flex-col gap-3 border-b border-border px-4 py-3 md:px-5';
 const CHIP_ROW = 'flex flex-wrap gap-2';
 const SELECT_ROW = 'flex flex-col gap-2 sm:flex-row';
 
-// The chips' widths, so the placeholders wrap onto the same number of lines.
 const ALL_CHIP_WIDTH = 'w-16';
 const CHIP_WIDTHS: Readonly<Record<ShownProgramStatus, string>> = {
   draft: 'w-20',
@@ -74,7 +71,6 @@ const CHIP_WIDTHS: Readonly<Record<ShownProgramStatus, string>> = {
 
 type SelectName = 'sport' | 'location';
 
-/** Sized for a bar with both selects: which of them a list offers is known only once it arrives. */
 @Component({
   selector: 'app-program-filter-bar-skeleton',
   imports: [HlmSkeleton],
@@ -258,7 +254,6 @@ export class ProgramFilterBar {
     const { status, sport, location } = this.view();
     return `${status} ${sport} ${location}`;
   });
-  // Silent on arrival: only a change of filters is announced.
   private readonly filtersChanged = linkedSignal<string, boolean>({
     source: this.filterKey,
     computation: (key, previous) =>
@@ -288,7 +283,6 @@ export class ProgramFilterBar {
     });
   }
 
-  /** The link in an empty list leaves with it, so focus goes to the chip it chose, which stays. */
   protected focusChip(event: MouseEvent, status: ShownProgramStatus | undefined): void {
     const plain =
       event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;

@@ -6,16 +6,10 @@ import { seedTenant, type Tenant } from './support/tenant';
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
 const PUBLIC_PAGE_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
-/** Netlify removes the spaces after the commas. */
 const noSpaces = (value: string | undefined) => value?.replace(/\s+/g, '');
 
 const COURTS = { name: 'Sand Courts', address: '1 Beach Rd, Corpus Christi, TX 78401' };
 
-/**
- * The list is global and ordered by name, so the tests that count pages seed seven organizations whose names start with a digit,
- * which sorts before every other name, and only the desktop project does it. The digits fall with the clock, so a retry's batch
- * (the serial group runs again as a whole) sorts before the batch of the failed attempt.
- */
 const BATCH = String(9_999_999_999_999 - Date.now()).padStart(13, '0');
 const PREFIX = `${BATCH} Browse`;
 const WORDS = ['echo', 'Delta', 'charlie', 'Bravo', 'alpha', 'Foxtrot', 'Golf'];

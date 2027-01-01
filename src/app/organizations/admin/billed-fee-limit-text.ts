@@ -6,7 +6,6 @@ import { formatDay } from './format-day';
 import type { PaymentsViewer } from './payments-viewer';
 import { payBillLink } from './platform-bill-text';
 
-/** What the server tells someone who may open the Payments page beside a `billed_fee_cap` refusal; `null` for anyone else. */
 export function feeLimitIn(refusal: unknown): FeeLimit | null {
   if (!(refusal instanceof ConvexError)) return null;
   return (refusal.data as { feeLimit?: FeeLimit }).feeLimit ?? null;
@@ -27,7 +26,6 @@ function liftText({ lift }: FeeLimit, { mayPay, mayConnect }: MayLift): string {
   }
 }
 
-/** `otherwise` is what is left to do where nothing lifts the limit yet. */
 export function overFeeLimitLine(
   feeLimit: FeeLimit | null,
   viewer: MayLift,

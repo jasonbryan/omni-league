@@ -71,7 +71,6 @@ export function unconfirmedPoolNote(count: number): string {
   return `${notConfirmedText(count)}, so ${count === 1 ? 'it is' : 'they are'} in no pool.`;
 }
 
-/** Teams that lost their confirmation after their pool's games were created. */
 export function keptTeamsNote(count: number): string {
   return count === 1
     ? "1 team in the pools isn't confirmed. It keeps its games, but can't go on to the bracket until it is confirmed."

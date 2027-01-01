@@ -62,7 +62,6 @@ const MAYA = { minorId: 'minor_maya', name: 'Maya R.' };
 
 const text = (element: Element | null | undefined) =>
   element?.textContent?.replace(/\s+/g, ' ').trim();
-/** The title and the description are blocks, so a reader hears them apart. */
 const alertText = (element: Element | null | undefined) =>
   [
     element?.querySelector('[data-slot="alert-title"]'),

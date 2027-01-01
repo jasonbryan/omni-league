@@ -32,7 +32,6 @@ export interface SavedChange {
   undo?: {
     restored: string;
     run: () => Promise<unknown>;
-    /** `final` when another press could not help, so Undo goes. */
     failureOf: (failure: unknown) => { message: string; final?: boolean };
   };
 }
@@ -42,7 +41,6 @@ interface Note {
   isOffline: boolean;
 }
 
-/** What a page says about a save whose form has closed. */
 @Component({
   selector: 'app-saved-notice',
   imports: [MousePressKeepsFocus, NgIcon],
@@ -91,7 +89,6 @@ export class SavedNotice {
   private readonly focusRecord = inject(MainFocusRecord);
 
   readonly change = input.required<SavedChange | null>();
-  /** `false` once the page holds neither what was saved nor what it replaced. */
   readonly offered = input(true);
   readonly spacing = input('');
   readonly undone = output();
@@ -114,7 +111,6 @@ export class SavedNotice {
   constructor() {
     effect(() => {
       if (this.undoOffered() || this.undoing()) return;
-      // The offline note asks for another press. A refusal can arrive before the change behind it, so it stays.
       if (untracked(this.note)?.isOffline) this.note.set(null);
       if (untracked(this.button)?.nativeElement.matches(':focus'))
         untracked(() => this.focusButtonGone());
@@ -125,7 +121,6 @@ export class SavedNotice {
     this.box()?.nativeElement.focus();
   }
 
-  /** For a notice below the control that keeps focus, where the edge or a sticky footer can hide it. */
   scrollIntoView(): void {
     this.keepsInView = true;
     this.box()?.nativeElement.scrollIntoView({ block: 'nearest' });
@@ -168,7 +163,6 @@ export class SavedNotice {
     }
   }
 
-  /** Someone who has pressed or focused another control since keeps their place. */
   private focusButtonGone(): void {
     if (!this.focusRecord.lastIs(this.button()?.nativeElement ?? null)) return;
     afterNextRender(() => this.focus(), { injector: this.injector });

@@ -7,7 +7,6 @@ export type TournamentRegistrationCard =
   | { kind: 'full'; closes: string }
   | { kind: 'closed'; deadline: string };
 
-/** `isFull` is absent on a saved copy made before it existed, which reads as open. */
 export function tournamentRegistrationCard(
   tournament: Pick<PublicTournamentData, 'registrationDeadline' | 'startDate' | 'isFull'>,
   nowMs: number,

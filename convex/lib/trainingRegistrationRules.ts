@@ -39,11 +39,9 @@ export function refuseTrainingRegistration(
     code: TrainingRegistrationRefusal['code'] | TrainingWaitlistCode;
   },
 ): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...refusal });
 }
 
-/** A class of another program is refused as not open, so nothing says it exists. */
 export async function requestedClassOf(
   ctx: Pick<QueryCtx, 'db'>,
   training: Doc<'trainings'>,
@@ -166,7 +164,6 @@ async function distinctMinorKeysOf(
   );
 }
 
-/** Whether each class has a place, and whether a series entry waits, is the caller's to check. The single-class rows of a series registrant come back, for the series to replace. */
 export async function checkedTrainingRegistrant(
   ctx: Pick<QueryCtx, 'db'>,
   {
@@ -223,7 +220,6 @@ export async function checkedTrainingRegistrant(
   return { participant, replaced };
 }
 
-/** A payment that ends after the series has taken the place of its class could no longer be credited. */
 export async function refuseOpenClassPayments(
   ctx: Pick<QueryCtx, 'db'>,
   replaced: readonly Doc<'trainingRegistrations'>[],
@@ -240,7 +236,6 @@ export async function refuseOpenClassPayments(
   ).filter((payment) => payment !== null);
   if (pending.length === 0) return;
   const refusal = { code: 'classPaymentOpen', ...(field && { field }) } as const;
-  // Named before one that ends by itself, because waiting does not help.
   for (const payment of pending) {
     if (!(await isUnconfirmed(ctx, payment))) continue;
     refuseTrainingRegistration({ ...refusal, message: unconfirmed, unconfirmed: true });

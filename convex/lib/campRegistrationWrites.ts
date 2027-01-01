@@ -3,7 +3,6 @@ import type { MutationCtx } from '../_generated/server';
 import { billFreeRegistration } from './feeAssessmentWrites';
 import { participantKey, type Participant } from './individualRegistration';
 
-/** The caller has checked access, the rules, and that the session has a place; the counter moves with the row. A session with no price is billed. */
 export async function insertCampRegistration(
   ctx: MutationCtx,
   session: Doc<'campSessions'>,
@@ -33,7 +32,6 @@ export async function insertCampRegistration(
 
 const USER_REGISTRATIONS_BATCH = 100;
 
-/** Never throws on a gone session: it runs inside the account-deletion trigger, where a throw rolls back the deletion. */
 export async function deleteUserCampRegistrations(
   ctx: Pick<MutationCtx, 'db'>,
   userId: Id<'users'>,
@@ -45,7 +43,6 @@ export async function deleteUserCampRegistrations(
       .take(USER_REGISTRATIONS_BATCH);
     for (const registration of batch) {
       await ctx.db.delete('campRegistrations', registration._id);
-      // Read per row: several rows of one session each lower its count.
       const session = await ctx.db.get('campSessions', registration.sessionId);
       if (!session) continue;
       await ctx.db.patch('campSessions', session._id, {

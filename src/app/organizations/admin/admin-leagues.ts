@@ -140,8 +140,6 @@ import { HlmSkeleton } from '../../ui/skeleton';
                   <li class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5 md:px-5">
                     <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                        <!-- inline-block: a name that wraps keeps the link's box over both lines, so
-                               the focused link is not "covered" by the heading at its centre (2.4.11). -->
                         <h3 class="me-1 font-medium">
                           <a
                             [routerLink]="leaguePath(row.slug)"
@@ -324,7 +322,6 @@ export class AdminLeagues {
     this.publishDialog()?.open({ leagueId: row.leagueId, name: row.name, slug: row.slug });
   }
 
-  /** A published league moves focus to the status, because the button that had it is gone; a dialog that was cancelled puts focus back on that row's Publish button. */
   protected publishDismissed(outcome: PublishOutcome): void {
     if (outcome.published) {
       this.published.set({

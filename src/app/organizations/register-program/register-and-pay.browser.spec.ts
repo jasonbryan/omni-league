@@ -99,7 +99,6 @@ async function classPaymentOpen(unconfirmed = false): Promise<OpenedRegisterProg
 const openSeries = (changes: object) => () =>
   openRegisterProgram(SERIES, changes, { simulated: true });
 
-/** One minor whose classes cover the series, and one with something left, whose lines are the longest. */
 const MINORS = {
   ...SERIES.feeShown,
   credits: [
@@ -135,7 +134,6 @@ async function minorsFailed(): Promise<OpenedRegisterProgram> {
   return o;
 }
 
-/** The link back, then the form's choice, its fields, and its button, or the card's own links. */
 const STATES = [
   { state: 'pay', show: openCamp(), stops: 4 },
   { state: 'pay with a shown fee', show: openCamp(CAMP.feeShown), stops: 4 },
@@ -227,7 +225,6 @@ describe('the register page of a priced camp or training program in a browser', 
       { form: 'waitlist', changes: { ...MINORS, ...SERIES.full } },
     ])('typing a minor’s name moves nothing on the $form form', async ({ changes }) => {
       await setScreen(size);
-      // The age statement names the minor too, and wraps by the length of the name.
       const o = await openSeries({ ...changes, minimumAge: undefined, maximumAge: undefined })();
       await o.nameMinor('');
       const boxes = () =>

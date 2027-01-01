@@ -67,7 +67,6 @@ async function settle(): Promise<void> {
 
 const VIEWER_QUERIES = [MINE, MINORS, WAITING, PAYMENT_DUE];
 
-/** The rows apply the caller's answers together, so answering one answers the others with nothing. */
 async function emit(name: string, value: unknown): Promise<void> {
   client.activeSubscriptions.find((s) => s.name === name)!.emit(value);
   if (VIEWER_QUERIES.includes(name)) {
@@ -82,7 +81,6 @@ async function emit(name: string, value: unknown): Promise<void> {
   await settle();
 }
 
-/** One answer alone, as a connection that answers the queries one at a time. */
 async function emitAlone(name: string, value: unknown): Promise<void> {
   client.activeSubscriptions.find((s) => s.name === name)!.emit(value);
   await settle();

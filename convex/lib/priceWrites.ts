@@ -14,7 +14,6 @@ import {
   type Prices,
 } from './priceFields';
 
-/** The fee settings a season, tournament, camp or training program keeps from its publish on. */
 export type CopiedFees = Required<
   Pick<Doc<'seasons'>, 'feePercentBps' | 'feeFloorCents' | 'feeShownToPayer'>
 >;
@@ -51,7 +50,6 @@ function feeSettingsIfReady(): FeeSettings | null {
   }
 }
 
-/** The floor copied at publish, else the current one. `null` while the fee settings are unset or invalid. */
 export function currentFloorCents(parent: Pick<MayHoldFees, 'feeFloorCents'> = {}): number | null {
   return parent.feeFloorCents ?? feeSettingsIfReady()?.floorCents ?? null;
 }
@@ -65,18 +63,15 @@ function refuseInvalidPrices(
   const errors = checkPrices(prices, priceRules(fields, floorCents));
   for (const { field } of fields) {
     const refusal = errors[field];
-    // Spread: `ConvexError` data must be a plain object value, which an interface is not.
     if (refusal) throw new ConvexError({ ...refusal, ...about });
   }
 }
 
-/** A program with no prices needs no floor, so it can be created before the fee settings are ready. */
 export function requireNewPrices(prices: Prices, fields: readonly PriceField[]): void {
   if (isFree(prices, fields)) return;
   refuseInvalidPrices(prices, fields, requireFeeSettings().floorCents);
 }
 
-/** The fee settings a draft takes when it is published. A refusal carries `about`, which says whose price it is. */
 export function requirePublishableFees(
   held: Prices,
   fields: readonly PriceField[],
@@ -90,13 +85,11 @@ export function requirePublishableFees(
 export interface PriceChange {
   fields: readonly PriceField[];
   prices: Prices;
-  /** What the organizer last saw, so a save never replaces a price someone else has set unseen. */
   expected?: Prices;
   locked: boolean;
   lockedMessage: string;
 }
 
-/** Refuses a change the parent cannot take, and returns the fee settings a published one then holds. */
 export function requirePriceChange(
   held: Prices & MayHoldFees,
   { fields, prices, expected, locked, lockedMessage }: PriceChange,

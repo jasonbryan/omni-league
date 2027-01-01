@@ -28,7 +28,6 @@ export function leadingKind(kinds: readonly OpenCardKind[]): OpenCardKind {
   );
 }
 
-/** Camp sessions take a person, so the team line of seasons and tournaments gives way to a line for each. */
 export function openIntro(kinds: readonly OpenCardKind[]): string {
   const season = kinds.includes('season');
   const tournament = kinds.includes('tournament');

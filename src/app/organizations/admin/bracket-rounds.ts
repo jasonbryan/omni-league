@@ -35,7 +35,6 @@ type Bracket = NonNullable<BracketSetup['bracket']>;
 export class BracketRounds {
   readonly bracket = input.required<Bracket>();
   readonly tournament = input.required<ManagedTournament>();
-  /** Keeps the heading ids of two brackets on one page apart. */
   readonly idPrefix = input.required<string>();
 
   protected readonly rounds = computed(() => {

@@ -1,5 +1,3 @@
-// @ts-check
-// Must stay ESM: @convex-dev/eslint-plugin returns an eslintrc-shaped config under CommonJS.
 import convexPlugin from '@convex-dev/eslint-plugin';
 import eslint from '@eslint/js';
 import angular from 'angular-eslint';
@@ -8,12 +6,8 @@ import globals from 'globals';
 import { builtinModules } from 'node:module';
 import tseslint from 'typescript-eslint';
 
-// Selector regexes cannot contain `/`, so the `/` in names like `fs/promises` is `.`.
 const BUILTIN_SOURCE = `/^(?:node:.*|${builtinModules.map((name) => name.replaceAll('/', '.')).join('|')})$/`;
 
-// `@convex-dev/better-auth` makes npm install React as a required peer. React is not an approved
-// framework here, so no file may import it. Every `no-restricted-imports` block below repeats
-// these, because a later block's options replace an earlier one's for the files they share.
 const REACT_MESSAGE =
   'React is installed only as a peer of @convex-dev/better-auth and is not an approved framework.';
 const REACT_PATHS = ['react', 'react-dom', '@convex-dev/better-auth/react'].map((name) => ({
@@ -22,14 +16,11 @@ const REACT_PATHS = ['react', 'react-dom', '@convex-dev/better-auth/react'].map(
 }));
 const REACT_PATTERNS = [{ group: ['react/*', 'react-dom/*'], message: REACT_MESSAGE }];
 
-// Every src/ block below repeats these, for the same reason as the React ones.
 const STRIPE_MESSAGE =
   'stripe runs only in Convex functions (convex/stripe/gateway.ts); in the app it would add the package to the browser bundle.';
 const STRIPE_PATHS = [{ name: 'stripe', message: STRIPE_MESSAGE }];
 const STRIPE_PATTERNS = [{ group: ['stripe/*'], message: STRIPE_MESSAGE }];
 
-// A runtime import of either puts Convex's server code (its schema builder) in the browser bundle.
-// Specs may import them at runtime: specs never ship in the browser bundle.
 const CONVEX_SERVER_MESSAGE =
   'Import api and getFunctionName from the Convex adapter in src/app/core/data/convex/; only `import type` may name this module.';
 const CONVEX_SERVER_PATHS = [
@@ -54,9 +45,6 @@ const CONVEX_BARREL_PATTERN = {
   allowTypeImports: true,
 };
 
-// PageTitle (core/page-title.ts) is the only writer of the tab title, so the slim bar, which reads
-// it, always names the page the tab names. PageMeta sets the public pages' titles, which have no bar.
-// Specs may import Title to read getTitle(). The blocks below that apply to non-spec files repeat it.
 const TITLE_PATH = {
   name: '@angular/platform-browser',
   importNames: ['Title'],
@@ -65,8 +53,6 @@ const TITLE_PATH = {
 };
 const TITLE_WRITERS = ['src/app/core/page-title.ts', 'src/app/core/page-meta.ts'];
 
-// Rights come from the permission table, so a new role changes one file. The first two selectors read
-// TypeScript, the last two an Angular template.
 const ROLE_LITERAL = '/^(?:owner|admin|manager|assigned|coach)$/';
 const ROLE_MESSAGE =
   'Ask convex/lib/permissions.ts what the role may do instead of comparing it with a literal.';
@@ -76,7 +62,6 @@ const ROLE_COMPARISONS = [
   `Binary[operation=/^[!=]==?$/] > LiteralPrimitive[value=${ROLE_LITERAL}]`,
   `SwitchBlockCase > ASTWithSource > LiteralPrimitive[value=${ROLE_LITERAL}]`,
 ].map((selector) => ({ selector, message: ROLE_MESSAGE }));
-// They set or name a role, or say what a stored one carries.
 const ROLE_FILES = [
   'convex/lib/permissions.ts',
   'convex/lib/memberships.ts',
@@ -107,7 +92,6 @@ export default defineConfig([
     '**/.env*',
     '.convex/',
     '.convex-e2e/',
-    // Agent worktrees inside the checkout; flat config does not read .gitignore.
     '.claude/worktrees/',
   ]),
 
@@ -146,10 +130,6 @@ export default defineConfig([
     },
   },
 
-  // Vendored spartan helm code, copied from upstream and formatted by Prettier only.
-  // Upstream uses `hlm*` selectors, untyped `inject(ElementRef)`, `input(…, { alias: 'class' })`,
-  // and `state ?? signal('closed')` fallbacks on an optional signal; these rules are off here so a
-  // re-copy from upstream stays a plain diff. Every other rule still applies.
   {
     files: ['src/app/ui/**/*.ts'],
     rules: {
@@ -233,10 +213,6 @@ export default defineConfig([
     },
   },
 
-  // esbuild puts every file a barrel re-exports into the chunk of the code that imports it, so a
-  // value import of the barrel from eager code ships every lazy page's adapter code at startup.
-  // This block replaces the options of the src/**/*.ts block above for these files, so it repeats
-  // its restrictions.
   {
     files: [
       'src/app/app.config.ts',
@@ -269,7 +245,6 @@ export default defineConfig([
     },
   },
 
-  // The two files that write the title are in the block above's globs, so they repeat its restrictions without Title.
   {
     files: TITLE_WRITERS,
     rules: {
@@ -288,21 +263,12 @@ export default defineConfig([
     },
   },
 
-  // An inline template is linted as a file under its component's path. The server-entry block below
-  // replaces these options for its files, so it repeats them.
   {
     files: ['convex/**/*.ts', 'src/app/**/*.{ts,html}'],
     ignores: ['**/*.{test,spec}.ts', ...ROLE_FILES.flatMap((file) => [file, `${file}/**`])],
     rules: { 'no-restricted-syntax': ['error', ...ROLE_COMPARISONS] },
   },
 
-  // Server-entry files (src/server*.ts) and the app file they import
-  // (src/app/core/url-serializer.ts) are bundled into the Netlify edge function: Web APIs only,
-  // and no environment reads, because the production edge function can read the production deploy
-  // key. A file added to that import graph needs a `files` entry here:
-  // scripts/eslint-edge-runtime.test.mjs walks the imports and fails when one is missing.
-  // This block replaces the options of the no-restricted-imports block above for these files, so
-  // it repeats convex/browser and the Convex server modules.
   {
     files: ['src/server*.ts', 'src/app/core/url-serializer.ts'],
     ignores: ['src/**/*.spec.ts'],
@@ -321,8 +287,6 @@ export default defineConfig([
           name: 'Deno',
           message: 'Server-entry files must not read the environment.',
         },
-        // The global object reaches the environment through casts and aliases
-        // (`(globalThis as T).process`) that no-restricted-properties cannot see.
         ...['globalThis', 'self', 'window', 'global'].map((name) => ({
           name,
           message: 'Server-entry files must not use the global object: it reaches the environment.',
@@ -345,7 +309,6 @@ export default defineConfig([
           property: 'env',
           message: 'Server-entry files must not read the environment.',
         },
-        // The edge function runs on Deno, where the plugin's polyfill assigns globalThis.process.
         ...['process', 'Netlify', 'Deno'].map((property) => ({
           object: 'globalThis',
           property,
@@ -359,8 +322,6 @@ export default defineConfig([
             CONVEX_BROWSER_PATH,
             ...CONVEX_SERVER_PATHS,
             TITLE_PATH,
-            // Un-prefixed built-ins (`fs`, `fs/promises`, ...), as exact names: a pattern like
-            // `path` would also match a relative `./path` module.
             ...builtinModules.map((name) => ({
               name,
               message: 'Server-entry files are Web-API-only: no Node built-in imports.',
@@ -379,9 +340,6 @@ export default defineConfig([
           ],
         },
       ],
-      // no-restricted-imports sees only static imports. A dynamic import() of a built-in is
-      // refused by name, and one whose source is computed is refused outright, since its
-      // module cannot be checked.
       'no-restricted-syntax': [
         'error',
         ...ROLE_COMPARISONS,
@@ -427,5 +385,10 @@ export default defineConfig([
     files: ['**/*.{js,mjs,cjs}'],
     extends: [eslint.configs.recommended],
     languageOptions: { globals: globals.node },
+  },
+
+  {
+    files: ['**/*.{ts,mts,cts,js,mjs,cjs}'],
+    rules: { 'no-empty': ['error', { allowEmptyCatch: true }] },
   },
 ]);

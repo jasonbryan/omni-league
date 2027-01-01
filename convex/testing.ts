@@ -155,7 +155,6 @@ export const readStripeCalls = internalQuery({
   },
 });
 
-/** Only the calls about one organization's account, so tests that run at once do not mix. */
 export const readOrganizationStripeCalls = internalQuery({
   args: { organizationSlug: v.string() },
   returns: v.array(stripeCallValidator),
@@ -170,7 +169,6 @@ export const readOrganizationStripeCalls = internalQuery({
   },
 });
 
-/** Closes and sends one organization's platform bill, as the monthly run does for every organization. */
 export const closePlatformBill = internalMutation({
   args: { organizationSlug: v.string() },
   returns: v.null(),
@@ -185,7 +183,6 @@ export const closePlatformBill = internalMutation({
   },
 });
 
-/** The state the Checkout check then reads for a session the fake gateway created. */
 export const setFakeCheckoutSession = internalMutation({
   args: testCheckoutSessionFields,
   returns: v.null(),
@@ -201,8 +198,6 @@ export const setFakeCheckoutSession = internalMutation({
   },
 });
 
-// Playwright reads the link of a verification or reset email here, since local e2e sends none. It
-// reads by address, so rows other workers write never push a test's own row out of the answer.
 export const readOutbox = internalQuery({
   args: { to: v.string(), kind: v.optional(authEmailKindValidator) },
   returns: v.array(
@@ -226,9 +221,6 @@ export const readOutbox = internalQuery({
   },
 });
 
-// Convex stops a transaction at 4,096 reads and counts each delete as a read, so a batch of 500
-// deletes (about 1,000 reads) leaves room even for the component's `deleteMany`, which runs inside
-// the calling transaction.
 const RESET_BATCH = 500;
 
 const resetCountsValidator = v.object({
@@ -238,13 +230,10 @@ const resetCountsValidator = v.object({
   files: v.number(),
 });
 
-// Convex refuses tokens signed with a new key until the key set it holds expires, so staging keeps
-// its keys. A test run has a new `BETTER_AUTH_SECRET`, which cannot decrypt an earlier run's key.
 function keepsSigningKeys(): boolean {
   return env.IS_TEST !== 'true';
 }
 
-// An action: each batch is its own transaction, under the read limit.
 export const reset = internalAction({
   args: {},
   returns: resetCountsValidator,
@@ -267,7 +256,6 @@ export const reset = internalAction({
         if (count < RESET_BATCH) break;
       }
     }
-    // Cancelling keeps the row, so each batch resumes from the previous one's cursor.
     let scheduledFunctions = 0;
     let cursor: string | null = null;
     for (;;) {
@@ -297,7 +285,6 @@ export const resetSchemaBatch = internalMutation({
     if (!Object.hasOwn(schema.tables, table)) {
       throw new Error(`No table named ${JSON.stringify(table)} in the schema`);
     }
-    // Table names come from the schema at run time, so the writer is typed by name only.
     const db: GenericDatabaseWriter<GenericDataModel> = ctx.db;
     const docs = await db.query(table).take(RESET_BATCH);
     for (const doc of docs) await db.delete(table, doc['_id'] as GenericId<string>);
@@ -310,8 +297,6 @@ export const resetAuthBatch = internalMutation({
   returns: v.number(),
   handler: async (ctx, { model }) => {
     assertResettableDeployment();
-    // The component's generated return type is `any`. Deleted documents leave the index, so every
-    // call starts from the beginning.
     const { count } = (await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
       input: { model },
       paginationOpts: { numItems: RESET_BATCH, cursor: null },
@@ -358,16 +343,13 @@ const seedUserValidator = v.object({ name: v.string(), email: v.string(), passwo
 
 type SeedUser = Infer<typeof seedUserValidator>;
 
-/** Verified through the component, so a seeded user signs in whether sending is on or off. */
 async function signUpVerified(
   ctx: ActionCtx,
   auth: ReturnType<typeof createAuth>,
   { name, email, password }: SeedUser,
 ): Promise<void> {
-  // The 18+ field is this app's (convex/auth.ts), so Better Auth's body type does not list it.
   const body = { name, email, password, [ADULT_CONFIRMATION_FIELD]: true };
   await auth.api.signUpEmail({ body });
-  // Better Auth stores emails in lower case.
   await ctx.runMutation(components.betterAuth.adapter.updateOne, {
     input: {
       model: 'user',
@@ -377,7 +359,6 @@ async function signUpVerified(
   });
 }
 
-// An action: sign-up runs through the Better Auth component's adapter.
 export const seedLeague = internalAction({
   args: { ...tenantValidator.fields, users: v.optional(v.array(seedUserValidator)) },
   returns: v.object({ slug: v.string() }),
@@ -433,7 +414,6 @@ export const seedSignInFailures = internalMutation({
   },
 });
 
-/** An active Stripe account, which publishing needs, without the onboarding. */
 export const seedConnectedAccount = internalMutation({
   args: { organizationSlug: v.string() },
   returns: v.null(),
@@ -567,7 +547,6 @@ export const assignForeignLeague = internalMutation({
   },
 });
 
-// Skips `seasons.create`'s rules, so a test can seed a deadline on or after the start date.
 export const seedSeason = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -601,7 +580,6 @@ export const seedSeason = internalMutation({
   },
 });
 
-// Skips `tournaments.create`'s rules, so a test can seed a deadline that has passed.
 export const seedTournament = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -714,13 +692,11 @@ export const seedCampSession = internalMutation({
   },
 });
 
-/** A minor is named: the seed finds or saves the one of that name on the account. */
 const seededParticipantValidator = v.union(
   v.object({ kind: v.literal('self') }),
   v.object({ kind: v.literal('minor'), minorName: v.string() }),
 );
 
-/** Skips every rule of `campRegistrations.register`: publication, the deadline, the limits on minors, a repeat, the ages, and the places. */
 export const seedCampRegistration = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -742,7 +718,6 @@ export const seedCampRegistration = internalMutation({
   },
 });
 
-/** Skips the rules `seedCampRegistration` skips, for many participants in one transaction so their writes to the session's count cannot conflict. */
 export const seedCampRegistrations = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -765,7 +740,6 @@ export const seedCampRegistrations = internalMutation({
     );
     const user = await userByEmail(ctx, email);
     for (const participant of participants) {
-      // The helper adds 1 to the count of the document it is given, so a document read before an earlier insert is stale.
       const session = await ctx.db.get('campSessions', sessionId);
       await insertCampRegistration(ctx, session!, {
         userId: user._id,
@@ -776,7 +750,6 @@ export const seedCampRegistrations = internalMutation({
   },
 });
 
-/** Skips every rule of `campWaitlist.join`, the places included, so a session can wait with a place free. */
 export const seedCampWaitlistEntry = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -798,7 +771,6 @@ export const seedCampWaitlistEntry = internalMutation({
   },
 });
 
-/** Skips the rule that a camp has a session. */
 export const publishSeededCamp = internalMutation({
   args: { organizationSlug: v.string(), campSlug: v.string() },
   returns: v.null(),
@@ -846,7 +818,6 @@ export const seedTraining = internalMutation({
   },
 });
 
-/** Skips the rules of `trainingClasses.schedule`, so a test can seed classes that have passed. */
 export const seedTrainingClasses = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -875,7 +846,6 @@ export const seedTrainingClasses = internalMutation({
   },
 });
 
-/** Cancels every class the way `trainingClasses.cancel` does, which the e2e has no sign-in for. */
 export const cancelSeededTrainingClasses = internalMutation({
   args: { organizationSlug: v.string(), trainingSlug: v.string() },
   returns: v.null(),
@@ -894,7 +864,6 @@ export const cancelSeededTrainingClasses = internalMutation({
   },
 });
 
-/** Skips the rule that a training program has a class. */
 export const publishSeededTraining = internalMutation({
   args: { organizationSlug: v.string(), trainingSlug: v.string() },
   returns: v.null(),
@@ -909,7 +878,6 @@ export const publishSeededTraining = internalMutation({
   },
 });
 
-/** Sets the count directly, so a class can be part-filled or full with no registrant. */
 export const setTrainingClassRegistered = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -936,7 +904,6 @@ export const setTrainingClassRegistered = internalMutation({
   },
 });
 
-/** Skips every rule of `trainingRegistrations.register`: publication, the deadline, the limits on minors, a repeat, the ages, and the places. The series takes a place in every class that is scheduled, passed ones included; `date` names the one class instead. */
 export const seedTrainingRegistration = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -978,7 +945,6 @@ export const seedTrainingRegistration = internalMutation({
   },
 });
 
-/** Skips every rule of `trainingWaitlist.join`, the places included, so a series, or the class `date` names, can wait with a place free. */
 export const seedTrainingWaitlistEntry = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1015,7 +981,6 @@ export const seedTrainingWaitlistEntry = internalMutation({
   },
 });
 
-/** Another editor's save, for the e2e of a form that was loaded before it. */
 export const setTournamentMaximumTeams = internalMutation({
   args: { organizationSlug: v.string(), tournamentSlug: v.string(), maximumTeams: v.number() },
   returns: v.null(),
@@ -1029,7 +994,6 @@ export const setTournamentMaximumTeams = internalMutation({
   },
 });
 
-/** The sets per game an organizer would choose on the tournament's details, so a test can play a best-of-3 game. */
 export const setTournamentSetsPerGame = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1047,7 +1011,6 @@ export const setTournamentSetsPerGame = internalMutation({
   },
 });
 
-/** The structure an organizer would choose on the tournament's details, so a test can open a Pools, then bracket tournament. */
 export const setTournamentStructure = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1065,7 +1028,6 @@ export const setTournamentStructure = internalMutation({
   },
 });
 
-/** A team's pool as another organizer's move sets it, so a test can change the pools behind an open page. */
 export const setTeamPool = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1106,8 +1068,6 @@ const seasonSeedValidator = v.object({
   status: v.optional(seasonStatusValidator),
 });
 
-// One mutation writes the league's `publishedSeasonCount` once per season. Many `seedSeason` calls at
-// once for one league conflict (`OptimisticConcurrencyControlFailure`) on a slow runner.
 export const seedSeasons = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1150,7 +1110,6 @@ function seasonToInsert<S extends { playersPerSide?: number | undefined }>(
   };
 }
 
-// Through the roster writer, so a seeded team keeps the counters and the one-team rule. Skips the registration window.
 export const seedTeam = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1169,7 +1128,6 @@ export const seedTeam = internalMutation({
   },
 });
 
-/** A published game at the league's first location, through the writer the schedule uses. Skips its rules and the organizer check. */
 export const seedPublishedGame = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1210,7 +1168,6 @@ export const seedPublishedGame = internalMutation({
   },
 });
 
-// Through the roster writer, so a seeded team keeps the counters and the one-team rule. Skips the registration window.
 export const seedTournamentTeam = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1233,12 +1190,10 @@ export const seedTournamentTeam = internalMutation({
   },
 });
 
-/** Teams with full rosters through the roster writers, for a bracket: the players are accounts with no sign-in, so a seed hashes no password. Skips the registration window. */
 export const seedTournamentRosters = internalMutation({
   args: {
     organizationSlug: v.string(),
     tournamentSlug: v.string(),
-    // Players default to the tournament's minimum roster size.
     teams: v.array(
       v.object({
         name: v.string(),
@@ -1282,7 +1237,6 @@ export const seedTournamentRosters = internalMutation({
   },
 });
 
-/** The bracket of the tournament's confirmed teams, in registration order, through the writer `tournamentGames.createBracket` uses. Skips the registration window and the organizer check. */
 export const seedTournamentBracket = internalMutation({
   args: { organizationSlug: v.string(), tournamentSlug: v.string() },
   returns: v.object({ gameCount: v.number() }),
@@ -1299,7 +1253,6 @@ export const seedTournamentBracket = internalMutation({
   },
 });
 
-/** The confirmed teams split into pools and their pool games, through the writers `tournamentGames.splitPools` and `createPoolGames` use. Skips the registration window and the organizer check. */
 export const seedTournamentPools = internalMutation({
   args: { organizationSlug: v.string(), tournamentSlug: v.string(), poolCount: v.number() },
   returns: v.object({ gameCount: v.number() }),
@@ -1318,7 +1271,6 @@ export const seedTournamentPools = internalMutation({
   },
 });
 
-/** The bracket from the pool finish, through the writer `tournamentGames.createBracketFromPools` uses. Every pool game needs a result. Skips the organizer check. */
 export const seedPoolBracket = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1352,11 +1304,6 @@ export const seedPoolBracket = internalMutation({
   },
 });
 
-/**
- * One pool result through the writer `tournamentGames.enterResult` uses, with its score rules; a tie is allowed in the sports
- * that allow it in pool play. `teams` names the pair, and `score.a` is the first name's, whichever team the game lists first.
- * Skips the organizer check.
- */
 export const seedPoolResult = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1411,11 +1358,6 @@ export const seedPoolResult = internalMutation({
   },
 });
 
-/**
- * One team's report on a pool game, as that team's captain sends it through `scoreReports.report`, with its score rules and its
- * replacement of the team's earlier report. `teams` names the pair, and `score.a` is the first name's, whichever team the game
- * lists first. Skips the captain's session.
- */
 export const seedScoreReport = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1488,7 +1430,6 @@ function swapSides(score: Score): Score {
   return { kind: score.kind, a: score.b, b: score.a };
 }
 
-/** One bracket result through the writer `tournamentGames.enterResult` uses, with its score rules. Skips the organizer check. */
 export const seedTournamentResult = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1550,7 +1491,6 @@ export const seedTournamentResult = internalMutation({
   },
 });
 
-/** A team on the tournament's waitlist through the roster writer, skipping the registration window; the tournament must be full. */
 export const seedTournamentWaitlistEntry = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1574,7 +1514,6 @@ export const seedTournamentWaitlistEntry = internalMutation({
   },
 });
 
-/** A team on the season's waitlist through the roster writer, skipping the registration window; the season must be full. */
 export const seedWaitlistEntry = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1597,10 +1536,6 @@ export const seedWaitlistEntry = internalMutation({
   },
 });
 
-/**
- * A waiting free agent through the roster writer, skipping the registration window. With `placedTeamId`, a placed one: the roster entry
- * is written first, because the writer refuses a waiting free agent any entry but a placement.
- */
 export const seedFreeAgent = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1625,11 +1560,6 @@ export const seedFreeAgent = internalMutation({
   },
 });
 
-/**
- * Up to `ACCOUNTS_PER_SEED_CALL` waiting free agents, numbered from `from`, each with an account of its own. A test reaches the
- * list's cap with sequential calls. The rows of one call share one registration time and a later call's come after, so the index
- * keeps insertion order.
- */
 export const seedWaitingFreeAgents = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1654,7 +1584,6 @@ export const seedWaitingFreeAgents = internalMutation({
   },
 });
 
-/** Up to `ACCOUNTS_PER_SEED_CALL` managers, numbered from `from`, so a test can pass the Staff list's 200 rows with sequential calls. */
 export const seedStaff = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1674,7 +1603,6 @@ export const seedStaff = internalMutation({
   },
 });
 
-/** Many pending invites at once. They are admin invites because Undo refuses a manager invite with no league. */
 export const seedPendingInvites = internalMutation({
   args: { organizationSlug: v.string(), count: v.number(), emailPrefix: v.string() },
   returns: v.null(),
@@ -1724,16 +1652,11 @@ async function createAccounts(
   }
 }
 
-/**
- * An account with no credential, for a person a test never signs in as: it stores no password, so
- * no password goes around `hashPassword`. The adapter runs no trigger, so the `users` row is written here.
- */
 async function createAccount(
   ctx: MutationCtx,
   { name, email }: { name: string; email: string },
 ): Promise<Id<'users'>> {
   const now = Date.now();
-  // The component's generated return types are `any`.
   const account = (await ctx.runMutation(components.betterAuth.adapter.create, {
     input: {
       model: 'user',
@@ -1809,8 +1732,6 @@ function batchOrganizationSlug({
 
 const batchResultValidator = v.object({ slug: v.string(), teamIds: v.array(v.id('teams')) });
 
-// `users` sign up through Better Auth's own sign-up, so each password gets a real hash;
-// `accounts` store none.
 export const seedBatch = internalAction({
   args: { ...batchRowsFields, users: v.optional(v.array(seedUserValidator)) },
   returns: batchResultValidator,
@@ -1823,7 +1744,6 @@ export const seedBatch = internalAction({
   },
 });
 
-/** Teams come before the waitlist, so a waitlist entry can join the season they fill. */
 export const seedBatchRows = internalMutation({
   args: batchRowsFields,
   returns: batchResultValidator,
@@ -1900,7 +1820,6 @@ export const seedBatchRows = internalMutation({
   },
 });
 
-// The roster writers read the team's counters from the document they are given.
 async function teamById(ctx: Pick<MutationCtx, 'db'>, teamId: Id<'teams'>): Promise<Doc<'teams'>> {
   const team = await ctx.db.get('teams', teamId);
   if (!team) throw new Error('No team has this id');
@@ -1939,7 +1858,6 @@ export const addToTeam = internalMutation({
   },
 });
 
-/** A minor's entry under the guardian, as an accepted invite writes it. */
 export const addMinorToTeam = internalMutation({
   args: { teamId: v.id('teams'), guardianEmail: v.string(), minorName: v.string() },
   returns: v.null(),
@@ -1958,7 +1876,6 @@ export const addMinorToTeam = internalMutation({
   },
 });
 
-/** A pending invite that `token` opens, or that no token opens without one; `expiresAt` in the past makes an expired one. */
 export const addTeamInvite = internalMutation({
   args: {
     teamId: v.id('teams'),
@@ -2057,7 +1974,6 @@ async function campSessionByName(
 }
 
 async function userByEmail(ctx: MutationCtx, email: string): Promise<Doc<'users'>> {
-  // Better Auth stores emails in lower case. The component's generated return types are `any`.
   const authUser = (await ctx.runQuery(components.betterAuth.adapter.findOne, {
     model: 'user',
     where: [{ field: 'email', value: email.toLowerCase() }],
@@ -2177,7 +2093,6 @@ export const accountByEmail = internalQuery({
   ),
   handler: async (ctx, { email }) => {
     assertTestDeployment();
-    // Better Auth stores emails in lower case. The component's generated return types are `any`.
     const authUser = (await ctx.runQuery(components.betterAuth.adapter.findOne, {
       model: 'user',
       where: [{ field: 'email', value: email.toLowerCase() }],

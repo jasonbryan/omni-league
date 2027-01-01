@@ -28,7 +28,6 @@ class TestSocket {
   send(data: string): void {
     this.sent.push(data);
   }
-  /** As in a browser, `onclose` follows `close()` asynchronously. */
   close(): void {
     if (this.readyState === 3) return;
     this.readyState = 3;
@@ -80,7 +79,6 @@ describe('offline guard with the real ConvexClient (convex 1.46)', () => {
 
   afterEach(async () => {
     const closing = convex.close();
-    // A socket still connecting is never closed by the client; it waits for `onclose`.
     const last = latestSocket();
     if (last.readyState === 0) last.close();
     await closing;
@@ -112,7 +110,6 @@ describe('offline guard with the real ConvexClient (convex 1.46)', () => {
     expect(mutation.error()).toBeInstanceOf(ConvexOfflineError);
     expect(action.error()).toBeInstanceOf(ConvexOfflineError);
 
-    // The client reconnects on its own back-off; the new socket must carry no refused change.
     await vi.advanceTimersByTimeAsync(30_000);
     expect(latestSocket()).not.toBe(dropped);
     latestSocket().open();
@@ -153,7 +150,6 @@ describe('offline guard with the real ConvexClient (convex 1.46)', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(changeFrames()).toEqual([]);
 
-    // convex 1.46 reconnects at once on the browser's `online` event.
     window.dispatchEvent(new Event('online'));
     await vi.advanceTimersByTimeAsync(0);
     latestSocket().open();

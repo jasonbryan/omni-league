@@ -4,7 +4,6 @@ import { leagueLocations } from './publicLeague';
 
 export const UPCOMING_ROWS_LIMIT = 50;
 
-/** The newest rows read from each table, so a user with years of past registrations is not read whole. */
 export const MINE_SCAN_LIMIT = 200;
 
 export interface ProgramSummary {
@@ -15,7 +14,6 @@ export interface ProgramSummary {
   locations: string[];
 }
 
-/** A draft program answers like an unknown one, so a row of it is left out. */
 export async function publishedProgramSummary(
   ctx: Pick<QueryCtx, 'db'>,
   programId: Id<'programs'>,

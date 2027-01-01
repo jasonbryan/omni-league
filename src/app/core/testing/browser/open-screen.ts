@@ -13,13 +13,10 @@ export interface Screen {
   url: string;
   today: string;
   signedIn?: boolean;
-  /** The answer of every query the screen asks, by function name. */
   answers: Record<string, unknown>;
-  /** Session storage of a page opened from a link that carries a token. */
   stored?: Record<string, string>;
 }
 
-/** Opens a screen through the routes of the app, with every query answered. */
 export async function openScreen(screen: Screen): Promise<HTMLElement> {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(`${screen.today}T18:00:00Z`) });
   localStorage.clear();

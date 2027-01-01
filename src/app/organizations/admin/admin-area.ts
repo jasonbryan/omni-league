@@ -12,7 +12,6 @@ import { AdminNoAccess } from './admin-no-access';
 import { AdminSidebar } from './admin-sidebar';
 import { PaymentsDisputesLanding } from './payments-disputes-landing';
 
-/** Only the `ready` state renders the outlet, so no child page asks for data before the caller is known to be an admin of this organization. */
 @Component({
   selector: 'app-admin-area',
   imports: [
@@ -65,7 +64,6 @@ export class AdminArea {
   protected readonly path = computed(() => adminPath(this.context.slug()));
 
   constructor() {
-    // Providers are created on first use; a landing must listen from the arrival, not from when the area is ready.
     inject(CreateFormLanding);
     inject(PaymentsDisputesLanding);
   }

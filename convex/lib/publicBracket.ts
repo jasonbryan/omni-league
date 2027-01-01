@@ -65,7 +65,6 @@ export async function publicBracket(
 
 type Result = Pick<PublicGame, 'score' | 'forfeit'>;
 
-/** A forfeit is a side and never its stored score, which the page would otherwise show as a played game. */
 function resultOf(game: Game): Result {
   if (!gameHasResult(game)) return {};
   if (game.forfeitTeamId !== undefined) {

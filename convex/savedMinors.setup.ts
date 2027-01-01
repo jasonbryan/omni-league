@@ -12,7 +12,6 @@ import { getCurrentUser } from './lib/users';
 import { classParticipantKey } from './lib/trainingRegistration';
 import type schema from './schema';
 
-/** A minor as `register` and `join` take one: the caller's saved minor of that name, saved now if there is none. */
 export async function asked(
   caller: Pick<TestConvex<typeof schema>, 'run'>,
   named: ParticipantName,
@@ -28,7 +27,6 @@ export async function asked(
   });
 }
 
-/** A named participant as it is stored and returned, whatever the saved minor's id. */
 export const storedParticipant = (named: ParticipantName) =>
   named.kind === 'self'
     ? named
@@ -36,10 +34,8 @@ export const storedParticipant = (named: ParticipantName) =>
 
 export const storedMinor = (minorName: string) => storedParticipant({ kind: 'minor', minorName });
 
-/** `minor:` and the saved minor's id. */
 export const MINOR_KEY = expect.stringMatching(/^minor:[^:]+$/) as string;
 
-/** What a row stores for a named participant, for a test that inserts the row itself. */
 export async function participantFields(
   ctx: Pick<MutationCtx, 'db'>,
   userId: Id<'users'>,

@@ -17,7 +17,6 @@ type Parent = PaymentWorld['parent'];
 
 export interface Way {
   way: string;
-  /** Answers the press itself, which a test can send more than once. */
   prepare: (world: PaymentWorld) => Promise<() => Promise<unknown>>;
 }
 
@@ -42,7 +41,6 @@ export const PLACE: Way = {
   },
 };
 
-/** Every way an entry joins a team that is there already. */
 export const waysToJoin = (parent: Parent): Way[] => [
   ACCEPT,
   {
@@ -63,7 +61,6 @@ export const waysToJoin = (parent: Parent): Way[] => [
   ...(parent === 'season' ? [PLACE] : []),
 ];
 
-/** Every way a team takes a place. */
 export const waysToTakeAPlace = (parent: Parent): Way[] => [
   {
     way: 'a captain registers a team',

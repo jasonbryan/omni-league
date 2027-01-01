@@ -4,7 +4,6 @@ import { convexRun } from './convex';
 export interface TestUser {
   name: string;
   email: string;
-  /** Random per run, never stored. */
   password: string;
 }
 
@@ -24,10 +23,6 @@ export function newUser(label = 'Player'): TestUser {
   };
 }
 
-/**
- * Creates `user` through Better Auth's own sign-up, with a throwaway organization as its tenant.
- * Local runs only.
- */
 export async function seedUser(user: TestUser = newUser()): Promise<TestUser> {
   const id = randomBytes(4).toString('hex');
   await convexRun('testing:seedLeague', {

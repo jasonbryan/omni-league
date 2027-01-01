@@ -29,7 +29,6 @@ const SUMMER: NewSeason = {
   minimumRosterSize: 4,
 };
 const SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'summer-2030' };
-/** 12:00 UTC on the deadline day, well inside registration. */
 const OPEN_NOW = Date.parse('2030-05-20T12:00:00Z');
 
 async function setup() {
@@ -97,7 +96,6 @@ async function setup() {
     );
     await insertSeason(ctx, mens, { ...SUMMER, slug: 'mens-only' }, 'published');
     await insertSeason(ctx, draftLeague, SUMMER, 'published');
-    // Seeded past `seasons.create`'s rules: the deadline is after the start date.
     await insertSeason(
       ctx,
       (await ctx.db.get('leagues', coed._id))!,
@@ -574,7 +572,6 @@ describe('teams.getForMember', () => {
           addedByUserId: s.captain,
         });
       }
-      // The last player to join becomes captain, so the captain is not first in join order.
       await ctx.db.patch('teams', teamId, { captainUserId: s.organizer });
     });
     const team = await as(s, 'player').query(api.teams.getForMember, { teamId });

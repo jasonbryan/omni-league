@@ -1,6 +1,5 @@
 export interface TeamRowLines {
   roster: string;
-  /** `null` with no pending invite, so the row leaves the line out. */
   invites: string | null;
 }
 

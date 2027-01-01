@@ -1,6 +1,3 @@
-// A runtime import of `convex/server` or `convex/_generated/api` puts Convex's server code in the
-// browser bundle, so app files get `api` and `getFunctionName` from the Convex adapter instead.
-
 import assert from 'node:assert/strict';
 import { dirname, join, relative } from 'node:path';
 import { describe, it } from 'node:test';

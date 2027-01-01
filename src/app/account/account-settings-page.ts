@@ -95,7 +95,6 @@ export class AccountSettingsPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
-  // Asked only once Convex has accepted the token, so the first answer is the caller's own row.
   private readonly me = injectQuery(api.users.me, () =>
     this.auth.convexAuthenticated() ? {} : skipToken,
   );

@@ -1,4 +1,3 @@
-// The only file that writes `statLines`. Access, and the rules in `statLineInput.ts`, are the caller's.
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { StatValues } from './statLineInput';
@@ -29,11 +28,9 @@ export async function gameHasStatLines(ctx: ReadCtx, gameId: Id<'leagueGames'>):
   return line !== null;
 }
 
-/** When the team's lines were last saved, which is the same on each of them. */
 export const enteredAtOf = (lines: readonly Doc<'statLines'>[]): number | null =>
   lines[0]?.enteredAt ?? null;
 
-/** Puts `lines` in place of `replaced`. The `kept` ones take the new time and nothing else, so a page that showed the team's lines before this save is refused. */
 export async function saveStatLines(
   ctx: WriteCtx,
   game: Doc<'leagueGames'>,
@@ -51,7 +48,6 @@ export async function saveStatLines(
     kept?: readonly Doc<'statLines'>[];
   },
 ): Promise<number | null> {
-  // Later than the save it replaces, even within one millisecond, so an Undo shown the earlier one is refused.
   const enteredAt = Math.max(Date.now(), (enteredAtOf([...replaced, ...kept]) ?? 0) + 1);
   for (const { _id } of replaced) await ctx.db.delete('statLines', _id);
   for (const { _id } of kept) await ctx.db.patch('statLines', _id, { enteredAt });

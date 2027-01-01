@@ -5,7 +5,6 @@ const DATES = {
   endDate: '2027-05-16',
   registrationDeadline: '2027-05-08',
 };
-// 18:00 UTC is 06:00 on that date at UTC-12.
 const at = (date: string) => Date.parse(`${date}T18:00:00Z`);
 
 describe('tournamentStatus', () => {

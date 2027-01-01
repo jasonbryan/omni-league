@@ -14,10 +14,6 @@ import { MarkOfflineDialog, type MarkOfflineOutcome } from '../../payments/mark-
 import { markedOfflineText, type MarkOfflineTarget } from '../../payments/mark-offline-text';
 import type { AlertText } from './alert-text';
 
-/**
- * The one dialog of a page with several registrants lists. A list is named by the id of the element that holds it, because a
- * series registrant is in the list of every class.
- */
 @Component({
   selector: 'app-registrant-marks',
   imports: [MarkOfflineDialog],
@@ -58,7 +54,6 @@ export class RegistrantMarks {
     });
   }
 
-  /** The row's button is gone after a mark, and when the registrant has paid since. */
   private focusIn(listId: string, target: MarkOfflineTarget, isMarked: boolean): void {
     const list = this.document.getElementById(listId);
     const place = list?.querySelector<HTMLElement>(

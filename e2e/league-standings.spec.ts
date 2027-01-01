@@ -15,7 +15,6 @@ const LEAGUE_SLUG = 'thursday-coed-2s';
 const SEASON_SLUG = 'spring-open';
 const COURTS = 'North Beach Sand Courts';
 
-/** Four confirmed teams with two games of today and no result. */
 async function seedSeason(adminEmail: string, captainEmail: string) {
   const { tenant, args } = newTenant({
     name: 'E2E Standings',
@@ -79,7 +78,6 @@ const gameAt = (page: Page, section: 'games' | 'schedule', time: string) =>
     .locator(`section#${section} [data-slot="game"]`)
     .filter({ has: page.locator(`time[datetime="${time}"]`) });
 
-/** The short headers show, and each column keeps its full label as its name. */
 async function expectShortHeaders(page: Page): Promise<void> {
   const table = page.locator('section#standings table');
   await expect(table.locator('thead [aria-hidden="true"]')).toHaveText([

@@ -9,7 +9,6 @@ import { randomBytes } from 'node:crypto';
 
 const field = (page: Page, id: string) => page.locator(`#${id}`);
 const createButton = (page: Page) => page.getByRole('button', { name: /Create organization/ });
-// The home sidebar's group, which a phone keeps in its closed menu.
 const organizations = (page: Page) =>
   page.getByRole('list', { name: 'Your organizations', includeHidden: true });
 const organizationLinks = (page: Page) =>

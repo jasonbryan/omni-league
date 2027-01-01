@@ -63,10 +63,6 @@ describe('injectQuery with args from component inputs (browser, during hydration
     });
   });
 
-  /**
-   * Pre-populates TransferState as the browser app reads it from ng-state. Called synchronously in the test:
-   * injecting in beforeEach would let the app become stable (closing the window) first.
-   */
   const transfer = () =>
     TestBed.inject(TransferState).set(makeStateKey<unknown>(KEY), { v: convexToJson('Sharks') });
 

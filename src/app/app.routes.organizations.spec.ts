@@ -72,7 +72,6 @@ const PAGES: { url: string; path: string; page: unknown; params: Record<string, 
 const organizationsParent = (): Route | undefined =>
   routes.find((route) => route.path === 'organizations');
 
-/** The app's route table with `organizations` resolved and each page swapped for a stub, so no page runs. */
 function stubbedRoutes(): Routes {
   const children = organizationRoutes.map((child) => ({
     ...child,

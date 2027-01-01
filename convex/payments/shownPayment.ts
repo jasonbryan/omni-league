@@ -7,13 +7,10 @@ import type { ParentPrice } from '../lib/priced';
 import { shownChargeFields, type ShownCharge } from '../lib/shownCharge';
 import type { PricePaid } from '../lib/teamConfirmation';
 
-/** Beside `paid`, for a price an organizer marked paid offline, so a page from before the mark still shows it paid. */
 export const paidOfflineField = { paidOffline: v.optional(v.literal(true)) };
 
-/** Refunds and disputes in words, each a line of its own, so a page from before a new word still shows it. */
 export const adjustmentsField = { adjustments: v.optional(v.array(v.string())) };
 
-/** Set on a pending payment whose Stripe account is disconnected, so Stripe can't say whether it was paid. */
 export const unconfirmedField = { unconfirmed: v.optional(v.literal(true)) };
 
 export const shownPaymentFields = {
@@ -36,10 +33,8 @@ export type ShownPayment = ObjectType<
   { state: typeof paymentStateValidator } & typeof shownPaymentFields
 >;
 
-/** The newest payment of one price in a status. */
 export type NewestPayment = (status: PaymentStatus) => Promise<Doc<'payments'> | null>;
 
-/** What the payer of one price sees of it. */
 export async function shownPayment(
   ctx: Pick<QueryCtx, 'db'>,
   pricePaid: PricePaid | null,
@@ -48,7 +43,6 @@ export async function shownPayment(
   chargeNow: () => ShownCharge | Promise<ShownCharge>,
 ): Promise<ShownPayment> {
   if (pricePaid === 'offline') {
-    // The organizer took the price itself, so no fee is shown even where a Checkout shows one.
     const charge = { paymentId: null, priceCents, amountCents: priceCents };
     return { state: 'paid', paidOffline: true, ...charge };
   }
@@ -73,7 +67,6 @@ export async function shownPayment(
   };
 }
 
-/** Its Checkout can no longer change, so the payer pays what was stored, whoever joins since. */
 function isFixed(pending: Doc<'payments'>): boolean {
   return pending.checkoutSessionId !== undefined;
 }

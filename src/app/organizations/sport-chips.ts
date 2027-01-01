@@ -7,10 +7,6 @@ export function hasSportChoice(sports: readonly PublicSport[]): boolean {
   return sports.length > 1;
 }
 
-/**
- * Links, not buttons: the page filters before hydration, a filtered page has a URL to share, and Back returns to the previous filter.
- * An organization with fewer than two sports has nothing to choose between, so it shows none.
- */
 @Component({
   selector: 'app-sport-chips',
   imports: [RouterLink],

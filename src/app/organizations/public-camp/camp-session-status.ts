@@ -4,13 +4,11 @@ import { BADGE_TEXT } from '../season-status';
 
 export interface CampSessionStatus {
   places: string;
-  /** Null for a full session that is open to registration, which its places line already says. */
   badge: string | null;
   badgeVariant: HlmBadgeVariant | null;
   full: boolean;
 }
 
-/** Follows the seasons' phases, so a deadline passes at the same moment for a season, a tournament, and a camp session. */
 export function campSessionStatus(
   session: { startDate: string; endDate: string; registrationDeadline: string; placesLeft: number },
   nowMs: number,

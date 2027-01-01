@@ -29,7 +29,6 @@ describe('AdminStaff: the invite panel of a pending invite', () => {
     vi.setSystemTime(NOW);
   });
   afterEach(() => {
-    // Restored first: a spy made on a faked timer would otherwise put the fake back.
     vi.restoreAllMocks();
     vi.useRealTimers();
     clearOverlays();

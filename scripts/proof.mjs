@@ -1,5 +1,3 @@
-// Runs the branch's changed tests twice: on the branch, where they must pass, and on the merge base
-// with only the test files taken from the branch, where at least one must fail.
 import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -21,12 +19,6 @@ const NODE_REPORTER = join(ROOT, 'scripts', 'proof-node-reporter.mjs');
 const ERROR_LENGTH = 160;
 const ANSI = new RegExp(String.raw`\u001b\[[0-9;]*m`, 'g');
 
-/** @typedef {'convex' | 'browser' | 'angular' | 'scripts' | 'e2e'} Suite */
-/** @typedef {{ suite: Suite, file: string, title: string, passed: boolean, error: string }} Result */
-/** @typedef {{ suite: Suite, file: string, title: string, before: string, ran: boolean }} ProofRow */
-/** `broken` holds the load error of each test file that could not start. @typedef {{ results: Result[], broken: Map<string, string> }} Outcome */
-
-/** @type {[Suite, RegExp][]} */
 const SUITES = [
   ['e2e', /^e2e\/.*\.spec\.ts$/],
   ['convex', /^convex\/.*\.test\.ts$/],
@@ -39,30 +31,22 @@ const TEST_SUPPORT = /^(?:e2e|scripts\/fixtures)\/|^src\/(?:.*\/)?testing\/|^con
 const E2E_HARNESS =
   /^(?:playwright\.config\.ts|scripts\/(?:e2e[\w-]*|convex-cli-proxy|host-suspend|serve-ssr)\.mjs)$/;
 
-/** @param {string} path @returns {Suite | undefined} */
 export function suiteOf(path) {
   return SUITES.find(([, pattern]) => pattern.test(path))?.[0];
 }
 
-/** @param {string} path */
 export const isTestSide = (path) => suiteOf(path) !== undefined || TEST_SUPPORT.test(path);
 
-/** @param {string} path */
 export const changesBehaviour = (path) =>
   !isTestSide(path) &&
   !/^(?:docs|design|\.claude)\/|\.md$/.test(path) &&
   !/^convex\/_generated\//.test(path);
 
-/** @param {string} body @returns {string | undefined} */
 export function noProofReason(body) {
   const visible = body.replace(/<!--[\s\S]*?-->/g, '');
   return /^Proof: none, *(\S.*)$/im.exec(visible)?.[1].trim();
 }
 
-/**
- * @param {string} diff `git diff --unified=0` of one file
- * @returns {number[]} changed line numbers on the branch side
- */
 export function changedLines(diff) {
   const lines = [];
   for (const [, start, count = '1'] of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)) {
@@ -71,11 +55,6 @@ export function changedLines(diff) {
   return lines;
 }
 
-/**
- * @param {number[]} testLines first line of each test in the file
- * @param {number[]} changed
- * @returns {number[]} the tests whose text holds a changed line; every test when a line is above them
- */
 export function touchedTests(testLines, changed) {
   const sorted = [...new Set(testLines)].sort((a, b) => a - b);
   const touched = new Set();
@@ -96,13 +75,6 @@ const firstLine = (text) =>
     .find(Boolean)
     ?.slice(0, ERROR_LENGTH) ?? 'failed';
 
-/**
- * A test counts only when it failed on the base or its file could not load there. A test the base
- * run says nothing about proves nothing: the run itself may have failed.
- * @param {Outcome} head
- * @param {Outcome} base
- * @returns {{ failures: Result[], rows: ProofRow[] }}
- */
 export function compare(head, base) {
   const before = new Map(base.results.map((result) => [keyOf(result), result]));
   const failures = head.results.filter((result) => !result.passed);
@@ -118,10 +90,6 @@ export function compare(head, base) {
   return { failures, rows };
 }
 
-/**
- * @param {{ changed: string[], failures: Result[], rows: ProofRow[], reason: string | undefined }} input
- * @returns {{ ok: boolean, headline: string }}
- */
 export function verdict({ changed, failures, rows, reason }) {
   if (failures.length > 0) {
     return { ok: false, headline: `Proof: FAIL, ${failures.length} changed test(s) fail` };
@@ -146,7 +114,6 @@ export function verdict({ changed, failures, rows, reason }) {
 
 const cell = (text) => text.replaceAll('|', '\\|').replaceAll('\n', ' ');
 
-/** @param {{ headline: string, rows: ProofRow[], failures: Result[], note?: string }} input */
 export function markdown({ headline, rows, failures, note = '' }) {
   const lines = [headline, ...(note ? ['', note] : [])];
   if (failures.length > 0) {
@@ -177,7 +144,6 @@ function git(cwd, args) {
   return result.stdout;
 }
 
-/** @returns {string} everything the command printed */
 function run(command, args, { cwd, env = {} }) {
   const result = spawnSync(command, args, {
     cwd,
@@ -193,7 +159,6 @@ function run(command, args, { cwd, env = {} }) {
 
 const readJson = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined);
 
-/** @param {any} report @param {Suite} suite @param {string} cwd @returns {Outcome} */
 export function vitestOutcome(report, suite, cwd) {
   const broken = new Map();
   const results = report.testResults.flatMap(({ name, status, message, assertionResults }) => {
@@ -212,24 +177,20 @@ export function vitestOutcome(report, suite, cwd) {
   return { results, broken };
 }
 
-/** @param {string} output @returns {string | undefined} the first error of a failed Angular build */
 export function buildError(output) {
   return /\[ERROR\] (.+)/.exec(output.replace(ANSI, ''))?.[1];
 }
 
-/** @param {Outcome[]} outcomes @returns {Outcome} */
 const merge = (outcomes) => ({
   results: outcomes.flatMap(({ results }) => results),
   broken: new Map(outcomes.flatMap(({ broken }) => [...broken])),
 });
 
-/** @param {string} text @returns {string | undefined} what a timed-out Playwright step waited for */
 function timeoutReason(text) {
   const waited = /waiting for (.+)/.exec(text.replace(ANSI, ''))?.[1];
   return waited && /timeout/i.test(text) ? `timed out waiting for ${waited}` : undefined;
 }
 
-/** @param {any} report @returns {(Result & { line: number, skipped: boolean })[]} */
 export function playwrightResults(report) {
   const results = [];
   const visit = (suite, titles) => {
@@ -259,7 +220,6 @@ const ANGULAR_COMMANDS = {
   browser: ['ng', 'run', 'omni-league:test-browser'],
 };
 
-/** @param {'angular' | 'browser'} suite @param {string} cwd @param {string[]} files @param {string} out @returns {Outcome} */
 function runAngular(suite, cwd, files, out) {
   const report = join(out, `${suite}.json`);
   rmSync(report, { force: true });
@@ -270,12 +230,10 @@ function runAngular(suite, cwd, files, out) {
   if (json !== undefined) return vitestOutcome(json, suite, cwd);
   const error = buildError(output);
   if (error === undefined) throw new Error('proof: the Angular tests ended without a report');
-  // All specs share one build, so one that cannot compile hides the others.
   if (files.length > 1) return merge(files.map((file) => runAngular(suite, cwd, [file], out)));
   return { results: [], broken: new Map([[files[0], error]]) };
 }
 
-/** @type {Record<Exclude<Suite, 'e2e'>, (cwd: string, files: string[], out: string) => Outcome>} */
 const RUNNERS = {
   angular: (cwd, files, out) => runAngular('angular', cwd, files, out),
   browser: (cwd, files, out) => runAngular('browser', cwd, files, out),
@@ -299,14 +257,12 @@ const RUNNERS = {
   },
 };
 
-/** @param {string} jsonLines @param {string} cwd @returns {Outcome} */
 export function nodeOutcome(jsonLines, cwd) {
   const results = [];
   const broken = new Map();
   for (const line of jsonLines.split('\n').filter(Boolean)) {
     const { file: path, title, passed, error } = JSON.parse(line);
     const file = relative(cwd, path);
-    // Node reports a file that cannot load as one failed test named after the file.
     if (resolve(cwd, title) === path) {
       if (!passed) broken.set(file, error);
     } else {
@@ -316,20 +272,17 @@ export function nodeOutcome(jsonLines, cwd) {
   return { results, broken };
 }
 
-/** @param {string} cwd @param {string[]} filters @param {string} name @returns {Outcome | undefined} */
 function runE2e(cwd, filters, name) {
   const report = join(cwd, 'test-results', name, 'results.json');
   rmSync(report, { force: true });
   run('npm', ['run', 'e2e', '--', ...filters, '--retries=0', '--trace=off'], {
     cwd,
-    // Playwright's recorder is missing from cloud sessions, so only CI records.
     env: { E2E_RUN_NAME: name, E2E_VIDEO: process.env['GITHUB_ACTIONS'] === 'true' ? '1' : '0' },
   });
   const results = playwrightResults(readJson(report)).filter(({ skipped }) => !skipped);
   return results.length === 0 ? undefined : { results, broken: new Map() };
 }
 
-/** @param {string[]} files @param {(file: string) => string} diffOf @returns {string[]} */
 function changedE2eTests(files, diffOf) {
   const listed = spawnSync('npx', ['playwright', 'test', '--list', '--reporter=json', ...files], {
     cwd: ROOT,
@@ -344,7 +297,6 @@ function changedE2eTests(files, diffOf) {
   });
 }
 
-/** @param {string} dir @param {string} base @param {(path: string) => boolean} take */
 function overlay(dir, base, take) {
   for (const path of git(ROOT, ['diff', '--no-renames', '--name-only', base, 'HEAD'])
     .split('\n')
@@ -358,7 +310,6 @@ function overlay(dir, base, take) {
   }
 }
 
-/** @param {boolean} ok @param {string} text */
 function publish(ok, text) {
   console.log(text);
   if (process.env['GITHUB_STEP_SUMMARY']) appendFileSync(process.env['GITHUB_STEP_SUMMARY'], text);
@@ -390,7 +341,7 @@ export function main({ env = process.env } = {}) {
     return dir;
   };
   try {
-    const suites = /** @type {const} */ (['convex', 'angular', 'scripts', 'browser']).filter(
+    const suites = ['convex', 'angular', 'scripts', 'browser'].filter(
       (suite) => inSuite(suite).length > 0,
     );
     const e2eFiles = inSuite('e2e');
@@ -421,7 +372,6 @@ export function main({ env = process.env } = {}) {
       symlinkSync(join(ROOT, 'node_modules'), join(baseTree, 'node_modules'), 'dir');
       overlay(baseTree, base, isTestSide);
       for (const suite of suites) {
-        // The test-browser target is test setup, like the e2e harness below.
         if (suite === 'browser') overlay(baseTree, base, (path) => path === 'angular.json');
         before.push(RUNNERS[suite](baseTree, inSuite(suite), outOf('before')));
         if (suite === 'browser') git(baseTree, ['checkout', base, '--', 'angular.json']);

@@ -63,7 +63,6 @@ interface InviteSummary {
   expiresAt?: number;
 }
 
-/** The slugs are optional so an answer from a backend one release behind still shows the page (the link then goes to `/app`). */
 interface AcceptedInvite extends InviteSummary {
   organizationSlug?: string;
   leagues?: { name: string; slug: string }[];
@@ -120,7 +119,6 @@ interface Place {
   link: string[];
 }
 
-/** Every page the invite opened, once each: a person can both manage and coach a camp. */
 function placesOf(invite: AcceptedInvite, organization: string[]): Place[] {
   const { leagues, tournaments, camps, trainings, coaches } = invite;
   const place = (section: string) => (one: { name: string; slug: string }) => ({
@@ -144,10 +142,6 @@ function refusalCode(failure: unknown): AcceptRefusal | null {
   return code === 'invalid' || code === 'emailMismatch' || code === 'alreadyMember' ? code : null;
 }
 
-/**
- * `captureInviteToken` has already moved the token into `sessionStorage` and taken it out of the URL, so it is in no `returnTo`, address bar, or request URL.
- * The page sends it only as the argument of `invites.getByToken` and `invites.accept`.
- */
 @Component({
   selector: 'app-accept-invite-page',
   imports: [
@@ -465,11 +459,6 @@ export class AcceptInvitePage {
   protected readonly returnToParams = { returnTo: ACCEPT_INVITE_PATH };
   protected readonly path = ACCEPT_INVITE_PATH;
 
-  /**
-   * The stored token: the route guard has already moved it out of the URL. It is read again only
-   * when the guard captures another link while the page is open, and a new token starts the page
-   * over (the signals below follow it).
-   */
   private readonly token = linkedSignal({
     source: this.store.captured,
     computation: () => this.store.read(),
@@ -479,7 +468,6 @@ export class AcceptInvitePage {
     const token = this.token();
     return token ? { token } : skipToken;
   });
-  // Asked only once Convex has accepted the token, so the first answer is the caller's own row.
   private readonly me = injectQuery(api.users.me, () =>
     this.auth.convexAuthenticated() ? {} : skipToken,
   );
@@ -504,10 +492,6 @@ export class AcceptInvitePage {
 
   protected readonly name = computed(() => this.me.value()?.name ?? null);
 
-  /**
-   * The invite being shown. It keeps the last valid answer: accepting makes `getByToken` answer
-   * `invalid` a moment before `accept` returns, and the page must not flash the invalid view.
-   */
   protected readonly summary = linkedSignal<
     ReturnType<typeof this.invite.value>,
     InviteSummary | null
@@ -530,7 +514,6 @@ export class AcceptInvitePage {
     return 'ready';
   });
 
-  // Offline, the offline note already explains the wait, so none runs.
   private readonly waitedOut = injectPageLoadWait(
     () => this.phase() === 'checking' && this.online(),
     () => this.token(),
@@ -607,7 +590,6 @@ export class AcceptInvitePage {
     return coaches ? `${manages} You’re also a ${coaches}` : manages;
   });
 
-  /** The link holds slugs only, never the token. */
   protected readonly destination = computed<{ label: string; link: string[] }>(() => {
     const done = this.accepted();
     const organization = done?.organizationSlug;
@@ -640,8 +622,6 @@ export class AcceptInvitePage {
               : 'Staff invite',
         ]);
       }
-      // An unusable invite is refused for good: nothing more to accept with this token. The link
-      // may be opened again on this page (`captured` changes), which stores the token again.
       this.store.captured();
       if (view === 'invalid' || this.refusal() === 'alreadyMember') this.store.clear();
     });
@@ -661,7 +641,6 @@ export class AcceptInvitePage {
   protected async accept(): Promise<void> {
     const token = this.token();
     if (this.accepting() || !token) return;
-    // Offline, the button looks disabled but stays focusable: a press explains and sends nothing.
     if (!this.online()) {
       this.refusal.set('offline');
       this.focusAfterRender('alert');
@@ -688,7 +667,6 @@ export class AcceptInvitePage {
     }
   }
 
-  /** Signs out, then opens sign-in; the token stays in `sessionStorage`, out of `returnTo`. */
   protected async switchAccount(): Promise<void> {
     if (this.switching()) return;
     this.switching.set(true);

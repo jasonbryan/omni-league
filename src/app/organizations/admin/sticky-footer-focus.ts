@@ -2,18 +2,6 @@ import { DestroyRef, Directive, ElementRef, afterNextRender, inject } from '@ang
 
 export const GAP_ABOVE_FOOTER_PX = 16;
 
-/**
- * The browser's focus scroll can leave the focused control under the footer (WCAG 2.4.11): an error
- * under the field just left pushes it down afterwards, an element without `STICKY_FOOTER_CLEARANCE`'s
- * scroll margin scrolls only to the viewport edge, and one behind the footer counts as in view and
- * stays. WebKit ignores the scroll margin of a text field and reveals only its caret line, and no
- * margin fits every description and error, so what is under a control (its field's descriptions and
- * errors, what its group's `fieldset` names in `aria-describedby`, or what `data-keep-in-view`
- * names) is measured here rather than left to a margin. The fix scrolls the body of a form panel, or
- * else the window, so a footer in another scrolling container would not be covered. WebKit has also
- * left a chip wholly above the viewport after a refused submit, when the errors render as it takes
- * focus, so a control above the top bar's clearance is scrolled back down to it.
- */
 @Directive({
   selector: 'form[appStickyFooterFocus]',
   host: { '(window:focus)': 'noteWindowFocus()' },
@@ -23,15 +11,12 @@ export class StickyFooterFocus {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    // `focus` in the capture phase, not `focusin`: WebKit fires no `focusin` for a date input.
     const onFocus = () => this.checkAfterFocusScroll();
     this.form.addEventListener('focus', onFocus, true);
     destroyRef.onDestroy(() => this.form.removeEventListener('focus', onFocus, true));
     const onPointerDown = (event: PointerEvent) => {
       if (event.button === 0) this.pressHeld = true;
     };
-    // Capture phase, so a child's `stopPropagation` never skips the start or end of a press.
-    // A context menu (ctrl-click on macOS) ends a press with no `pointerup` or `pointercancel`.
     this.form.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('pointerup', this.endPress, true);
     window.addEventListener('pointercancel', this.endPress, true);
@@ -43,7 +28,6 @@ export class StickyFooterFocus {
       window.removeEventListener('contextmenu', this.endPress, true);
     });
     afterNextRender(() => {
-      // Every supported browser has ResizeObserver; jsdom (unit tests) does not.
       if (typeof ResizeObserver === 'undefined') return;
       const observer = new ResizeObserver(() => this.liftOrWaitForRelease('resize'));
       observer.observe(this.form);
@@ -53,13 +37,11 @@ export class StickyFooterFocus {
 
   private windowRegainedFocus = false;
 
-  // A window regaining focus restores focus to its element and fires `focus` there as well.
   protected noteWindowFocus(): void {
     this.windowRegainedFocus = true;
     setTimeout(() => (this.windowRegainedFocus = false));
   }
 
-  // A scroll between press and release moves the release off the pressed control, so no `click` fires.
   private pressHeld = false;
   private focusDuringPress = false;
   private resizeDuringPress = false;
@@ -95,7 +77,6 @@ export class StickyFooterFocus {
     if (!footer || footer.contains(control) || getComputedStyle(footer).position !== 'sticky') {
       return;
     }
-    // A chip's radio is visually hidden inside its label, which is what the user sees.
     const shownBox = (control.closest('label') ?? control).getBoundingClientRect();
     const panel = this.form.closest<HTMLElement>('[data-slot="form-panel-body"]');
     const scroller = panel ?? window;
@@ -104,10 +85,8 @@ export class StickyFooterFocus {
       bottom: window.innerHeight,
     };
     const topClearance = view.top;
-    // Only on focus: on a resize the user may have scrolled past a control that keeps focus.
     const heightAboveClearance = topClearance - shownBox.top;
     if (afterFocus && heightAboveClearance > 0 && shownBox.bottom <= topClearance) {
-      // Rounded up, so a fractional distance never leaves the control a fraction under the clearance.
       scroller.scrollBy({ top: -Math.ceil(heightAboveClearance), behavior: 'instant' });
       this.keepFocusClear();
       return;
@@ -118,11 +97,8 @@ export class StickyFooterFocus {
     );
     const footerBox = footer.getBoundingClientRect();
     if (lowestBottom <= footerBox.top) return;
-    // Near the form's top, the form holds the footer below where it sticks; the scroll lifts it.
     const footerTopAfterScroll = Math.min(footerBox.top, view.bottom - footerBox.height);
     const lift = lowestBottom - footerTopAfterScroll + GAP_ABOVE_FOOTER_PX;
-    // An answer too tall to fit must not push the control the user is typing in under the top bar,
-    // which `html`'s scroll padding keeps clear, or out of the top of the panel.
     const scroll = Math.min(lift, shownBox.top - topClearance);
     if (scroll > 0) scroller.scrollBy({ top: scroll, behavior: 'instant' });
   }
@@ -136,7 +112,6 @@ export class StickyFooterFocus {
       .filter((element): element is HTMLElement => !!element && this.form.contains(element));
     const field = control.closest('[data-slot="field"]');
     const fieldErrors = field?.querySelectorAll<HTMLElement>('[data-slot="field-error"]') ?? [];
-    // The web address description is too long to lift, so a control that names its answers skips it.
     const fieldDescriptions =
       ids.length > 0
         ? []

@@ -21,8 +21,6 @@ function checkArgs(key: string, window: number, max: number): void {
   }
 }
 
-// Decided and written in one transaction: Convex runs the mutations one after another, so parallel
-// requests cannot all pass one stale count.
 export const consume = internalMutation({
   args: { key: v.string(), window: v.number(), max: v.number() },
   returns: consumeResult,
@@ -52,7 +50,6 @@ export const consume = internalMutation({
       });
       return allowed;
     }
-    // A refusal writes nothing, so asking again cannot stretch the wait past one window.
     if (row.count >= max) {
       return {
         allowed: false,

@@ -17,10 +17,6 @@ function isEntry(value: unknown): value is Entry {
   );
 }
 
-/**
- * Who last turned notifications on or off in this browser. It outlives sign-out, so that the same user gets them back at the next sign-in,
- * and it is read from storage each time, because another tab may have changed it.
- */
 @Injectable({ providedIn: 'root' })
 export class PushUsers {
   private readonly window = inject(DOCUMENT).defaultView;
@@ -38,7 +34,6 @@ export class PushUsers {
     this.write([...others, [userId, on]]);
   }
 
-  /** For a device found on: a user who has since pressed Turn off in another tab keeps that choice. */
   recordOnIfUnknown(userId: UserId): void {
     if (!this.read().some(([user]) => user === userId)) this.record(userId, true);
   }
@@ -58,8 +53,6 @@ export class PushUsers {
         PUSH_USERS_KEY,
         JSON.stringify(entries.slice(-MAX_PUSH_USERS)),
       );
-    } catch {
-      // Blocked or full storage: the user turns notifications on again after the next sign-in.
-    }
+    } catch {}
   }
 }

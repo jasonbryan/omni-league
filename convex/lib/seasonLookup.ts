@@ -1,4 +1,3 @@
-// Applies no status or access rule: each caller applies its own.
 import { v } from 'convex/values';
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';

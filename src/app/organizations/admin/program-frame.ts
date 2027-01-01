@@ -44,10 +44,6 @@ import type { PaymentsViewer } from './payments-viewer';
 const STAFF_ONLY = 'Only your staff can see it.';
 const DRAFT_DESCRIPTION = `${STAFF_ONLY} Publish it to put its page online.`;
 
-/**
- * The management page of a program type with places: its heading, publishing, details, and the views it shows when it cannot be
- * managed. The page that uses it gives the sections under Details, and the details that only its type has, as templates.
- */
 @Component({
   selector: 'app-program-frame',
   imports: [
@@ -267,7 +263,6 @@ export class ProgramFrame {
   readonly ages = input.required<string>();
   readonly retryHref = input.required<string>();
   readonly publishClosed = input.required<boolean>();
-  /** True while the program has nothing to register for, so it cannot be published. */
   readonly unready = input.required<boolean>();
   readonly unreadyHint = input.required<string>();
   readonly paymentsViewer = input.required<PaymentsViewer>();
@@ -316,7 +311,6 @@ export class ProgramFrame {
   );
 
   constructor() {
-    // The no-access and not-found views set their own title.
     effect(() => {
       const program = this.program();
       if (program) this.pageTitle.set([program.name, program.organization.name]);
@@ -331,7 +325,6 @@ export class ProgramFrame {
     this.publishDialog()?.open({ name: program.name, publish });
   }
 
-  /** A published program moves focus to the status, because the button that had it is gone; a dialog that was cancelled puts focus back on Publish. */
   protected publishDismissed(outcome: { published: boolean }): void {
     if (outcome.published) {
       this.published.set(true);

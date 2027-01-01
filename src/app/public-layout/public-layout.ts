@@ -25,10 +25,6 @@ const SEARCH_PAGE_PATH = 'programs';
 const FOOTER_LINK_CLASSES =
   'inline-flex items-center rounded-md hover:text-foreground hover:underline pointer-coarse:min-h-11';
 
-/**
- * "Sign in" and the account link come from `TopBarAccount`, which shows the account link only in the browser: the server HTML is cached by the CDN,
- * so nothing here depends on the visitor, and the query string stays out of the HTML (`skipLinkHref`).
- */
 @Component({
   selector: 'app-public-layout',
   imports: [NgIcon, NgTemplateOutlet, OfflineNote, RouterLink, TopBarAccount, TopBarFind],
@@ -42,15 +38,12 @@ const FOOTER_LINK_CLASSES =
       class="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
       >Skip to main content</a
     >
-    <!-- A page skeleton is taller than a short page, so the footer would jump up when the content arrives; it is left out until then. -->
     <div
       class="flex min-h-dvh flex-col bg-card [--top-bar-h:calc(4rem+1px)] [&:has([data-page-loading])>footer]:hidden"
     >
-      <!-- The header is always in view, so focusing one of its controls must not scroll the page. -->
       <header
         class="sticky top-0 z-30 border-b border-border bg-card [&,&_*]:scroll-mt-[calc(-4.5rem-var(--offline-note-h,0px))]"
       >
-        <!-- The field sits in the middle column and the account side in the last, so neither moves when the account link replaces "Sign in". -->
         <div
           class="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 md:grid md:grid-cols-[minmax(max-content,1fr)_minmax(0,24rem)_minmax(0,1fr)] md:gap-6 md:px-8"
         >
@@ -147,13 +140,11 @@ const FOOTER_LINK_CLASSES =
 export class PublicLayout {
   private readonly router = inject(Router);
   private readonly url = injectCurrentUrl();
-  // The server renders the link without the query string (CDN-cached HTML); the browser adds it on hydration.
   private readonly onServer = isPlatformServer(inject(PLATFORM_ID));
   private readonly main = viewChild.required<ElementRef<HTMLElement>>('main');
 
   protected readonly signIn = injectSignInReturnTo();
   protected readonly footerLink = FOOTER_LINK_CLASSES;
-  // The search page has a larger field of its own.
   protected readonly showFind = computed(() => {
     const segments = this.router.parseUrl(this.url()).root.children[PRIMARY_OUTLET]?.segments ?? [];
     return !(segments.length === 1 && segments[0]?.path === SEARCH_PAGE_PATH);

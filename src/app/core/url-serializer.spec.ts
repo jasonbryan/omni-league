@@ -5,8 +5,6 @@ import { TestBed } from '@angular/core/testing';
 import { DefaultUrlSerializer, provideRouter, Router, UrlSerializer } from '@angular/router';
 import { hasUndecodableQuery, QueryTolerantUrlSerializer } from './url-serializer';
 
-// The router cannot decode `?q=%`: it warns NG04018 and navigates to `/`, so a visitor who follows a truncated tracking link lands on the home page after hydration.
-
 describe('hasUndecodableQuery', () => {
   it.each(['?q=%', '?%', '?q=%E0%A4%A', '?q=%zz', '?a=1&b=%'])('is true for %s', (search) => {
     expect(hasUndecodableQuery(search)).toBe(true);
@@ -35,7 +33,6 @@ describe('QueryTolerantUrlSerializer', () => {
     expect(serializer.serialize(serializer.parse(url))).toBe(plain.serialize(plain.parse(bare)));
   });
 
-  // The router decodes the fragment with `decodeURIComponent`, so `/x#%` throws `URIError` and the router would navigate to `/`.
   it.each([
     ['/x#%', '/x'],
     ['/x#%E0%A4%A', '/x'],

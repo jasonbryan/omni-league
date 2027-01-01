@@ -61,7 +61,6 @@ export const PUBLISHED_CAMP = { ...CAMP, status: 'published' };
 
 export const AS_ORGANIZER = { ...CAMP, role: 'manager' };
 
-/** As the query answers a coach, without the price limits. */
 export const AS_COACH = { ...CAMP, role: 'coach', priceLimits: undefined };
 
 export function session(change: Record<string, unknown> = {}) {

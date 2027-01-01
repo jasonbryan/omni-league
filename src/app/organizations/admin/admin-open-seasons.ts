@@ -13,7 +13,6 @@ import { adminPath } from './admin-path';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 
-/** The query reads no clock, so `registrationIsOpen` runs here at the viewer's time. */
 @Component({
   selector: 'app-admin-open-seasons',
   imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, RouterLink],

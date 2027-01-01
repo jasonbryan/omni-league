@@ -30,7 +30,6 @@ import { PROGRAM_NOUNS } from './program-nouns';
 const AUTOMATICALLY = 'It was archived automatically a week after it finished.';
 const ARCHIVED = 'It’s off your public page, and nobody can register for it or change it.';
 
-/** What a program's page says about archiving: the day it will be archived by itself, that it is archived, with Restore for an owner or admin, and that it is restored. */
 @Component({
   selector: 'app-archived-notice',
   imports: [AdminAlert, AdminOfflineAlert, HlmSpinner, NgIcon],
@@ -122,7 +121,6 @@ export class ArchivedNotice {
     ].join(' '),
   );
 
-  // Every run can change the line: the program has ended by then, or the run has missed it.
   private readonly now = injectNowAtDeadlines(() => [nextAutoArchiveRunAt(Date.now())]);
   protected readonly autoArchiveDay = computed(() => {
     const { autoArchive } = this.program();
@@ -148,7 +146,6 @@ export class ArchivedNotice {
   private readonly focusOnce = signal<'archived' | 'restored' | null>(null);
 
   constructor() {
-    // The program's new state can arrive after the answer that asked for the focus.
     afterRenderEffect(() => {
       const notice = this.notice();
       if (!notice || this.focusOnce() !== (this.archived() ? 'archived' : 'restored')) return;

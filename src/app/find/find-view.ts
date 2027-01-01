@@ -10,10 +10,6 @@ export interface ParsedFindView {
   readonly filters: DivisionFilters;
 }
 
-/**
- * Only values from the standard lists reach the args, the links, or the HTML. The first `type` and the first `sport` are used, so a repeated parameter cannot change
- * the view, and a format or level appears only with a sport, whose lists it belongs to.
- */
 export function parseFindView(params: ParamMap): ParsedFindView {
   const [segment = ''] = params.getAll('sport');
   const [typeValue = ''] = params.getAll('type');

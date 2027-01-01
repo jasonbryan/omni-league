@@ -13,7 +13,6 @@ import { saveScoreReport } from './lib/leagueGameWrites';
 import { reportWaitsFor, setsPerGameOfSeason } from './lib/leagueResults';
 import { scoreValidator } from './lib/sports';
 
-/** The reporting team is the caller's own in the game, never a field of the caller's. */
 export const report = mutation({
   args: { gameId: v.id('leagueGames'), score: scoreValidator },
   returns: v.object({ reportedAt: v.number() }),

@@ -13,7 +13,6 @@ type CampAnswer = NonNullable<FunctionReturnType<typeof api.campRegistrations.ge
 type TrainingAnswer = NonNullable<
   FunctionReturnType<typeof api.trainingRegistrations.getForRegistration>
 >;
-/** What every offer's answer shares, so one test can change any. */
 type Shared = Pick<
   CampAnswer & TrainingAnswer,
   'minimumAge' | 'maximumAge' | 'registered' | 'waitlisted' | 'payment' | 'payments'
@@ -86,21 +85,16 @@ const PRICED_CLASS: TrainingAnswer = {
 
 export interface RegisterOffer {
   kind: string;
-  /** As the button and the facts write it. */
   price: string;
   answer: CampAnswer | TrainingAnswer;
-  /** The answer once the last place went, which offers the waitlist. */
   full: Partial<CampAnswer> | Partial<TrainingAnswer>;
-  /** What the server says to a press for the last place, which went to someone else. */
   fullCode: string;
   feeShown: Partial<Shared>;
-  /** As the button and the note under it write them. */
   amountWithFee: string;
   fee: string;
   get: string;
   register: string;
   join: string;
-  /** What `payments.start` is told. */
   target: object;
   route: string;
   component: Type<unknown>;
@@ -162,11 +156,9 @@ export const savedMinor = (name: string): SavedMinor => ({
   minorId: `minor_${name.toLowerCase().replace(/\W+/g, '_')}` as never,
   name,
 });
-/** As the account's list answers them. */
 export const SAM_SAVED = savedMinor('Sam R.');
 export const SAM = { kind: 'minor', minorId: SAM_SAVED.minorId, minorName: 'Sam R.' } as const;
 
-/** One $20.00 class of the series, paid for the account holder. */
 export const PART_CREDIT: ClassCredit = {
   participant: { kind: 'self' },
   creditCents: 2_000,
@@ -176,7 +168,6 @@ export const PART_CREDIT_WITH_FEE: ClassCredit = {
   ...PART_CREDIT,
   payment: { priceCents: 12_000, amountCents: 10_500, platformFeeCents: 500 },
 };
-/** Classes that cost as much as the series. */
 export const FULL_CREDIT: ClassCredit = { participant: { kind: 'self' }, creditCents: 12_000 };
 
 export const SINGLE: RegisterOffer = {
@@ -193,19 +184,16 @@ export const SINGLE: RegisterOffer = {
 
 export const OFFERS = [CAMP, SERIES, SINGLE];
 
-/** What the page's query answers once the press has registered the account holder, while Checkout opens. */
 const registeredAnswer = (answer: RegisterOffer['answer']) =>
   'singleClass' in answer
     ? { ...answer, singleClass: { ...answer.singleClass, held: 'class' } }
     : { ...answer, registered: true, credits: undefined };
 
-/** `minors` are the saved ones, `null` while the list has not answered. `chosen` is the radio the form opens with. */
 interface Who {
   minors?: readonly SavedMinor[] | null;
   chosen?: string | null;
 }
 
-/** The page with its first answer. `replaced` collects the addresses that take its place. */
 export async function openRegisterProgram(
   offer: RegisterOffer,
   first: object = {},
@@ -231,7 +219,6 @@ export async function openRegisterProgram(
   await o.flush();
   o.acceptToken();
   await o.flush();
-  /** The page's query answers with the priced place, changed as given. */
   const answer = async (changes: object = {}) => {
     o.subscription(offer.get)!.emit({ ...offer.answer, ...changes });
     await o.flush();
@@ -244,7 +231,6 @@ export async function openRegisterProgram(
   const ageBox = () => o.page.querySelector<HTMLButtonElement>('#age-confirmed');
   const callsOf = (name: string) => o.convex.calls.filter((call) => call.name === name);
   const radio = (key: string) => o.page.querySelector<HTMLInputElement>(`#participant-${key}`);
-  /** By the key of the option, such as the id of a saved minor. */
   const choose = async (key: string) => {
     radio(key)!.click();
     await o.flush();
@@ -270,7 +256,6 @@ export async function openRegisterProgram(
     callsOf(name).at(-1)!.reject(error);
     await o.flush();
   };
-  /** The server saves the minor whom the form adds. */
   const savesMinor = async () => {
     const add = callsOf(ADD_MINOR).at(-1)!;
     const minor = savedMinor((add.args as { name: string }).name);
@@ -282,7 +267,6 @@ export async function openRegisterProgram(
     o.subscription(offer.get)?.emit(registeredAnswer({ ...offer.answer, ...first }));
     await o.flush();
   };
-  /** The server registers the person; the page's own answer comes with it. */
   const registered = async () => {
     await answerRegistered();
     callsOf(offer.register).at(-1)!.resolve({ registrationId: REGISTRATION_ID });

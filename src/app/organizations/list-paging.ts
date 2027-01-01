@@ -6,7 +6,6 @@ export interface ListPaging {
   readonly total: number;
 }
 
-/** The query counts the rows that have ended since it ran, so the total drops them, and a page left with none keeps its control for the way back. */
 export function pagingWithoutDropped(
   paging: ListPaging | undefined,
   rowsRead: number,

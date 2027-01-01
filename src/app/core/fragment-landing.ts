@@ -11,7 +11,6 @@ import { onLaterChoiceOrScroll } from './later-choice';
 
 export interface FragmentLandingRule {
   readonly atLoad: (snapshot: ActivatedRouteSnapshot) => boolean;
-  /** Angular keeps the page when only its path changes, so each later arrival is judged again. */
   readonly atArrival: (path: string, fragment: string | null) => boolean;
 }
 
@@ -20,10 +19,6 @@ export function pathOf(url: string): string {
   return end === -1 ? url : url.slice(0, end);
 }
 
-/**
- * A page injects its subclass in its constructor, so it listens from the arrival and sees a later choice
- * or scroll while the page's data is still loading, before the section to land on exists.
- */
 export abstract class FragmentLanding {
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);

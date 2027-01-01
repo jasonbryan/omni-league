@@ -23,9 +23,7 @@ export interface ConvexAuthSource {
   fetchToken: (args: { forceRefreshToken: boolean }) => Promise<string | null | undefined>;
   signedIn: Signal<boolean>;
   onChange?: (isAuthenticated: boolean) => void;
-  /** A change while `signedIn` is true calls `setAuth` again: the Convex client does not ask for a token again after it was given none, or after a refusal. */
   authEpoch?: Signal<number>;
-  /** Called each time the `online` signal turns true, the first time included. */
   onOnline?: () => void;
 }
 
@@ -56,7 +54,6 @@ function createConvexClient(): ConvexClientLike | null {
   const client = inject(CONVEX_CLIENT_FACTORY)(url);
   const auth = inject(CONVEX_AUTH, { optional: true });
   if (auth) applyAuth(client, auth);
-  // A rejected close() at teardown must not surface as an unhandled rejection.
   inject(DestroyRef).onDestroy(() => void client.close().catch(() => undefined));
   return client;
 }
@@ -101,7 +98,6 @@ export function provideConvex(): EnvironmentProviders {
     provideAppInitializer(() => {
       if (isPlatformServer(inject(PLATFORM_ID))) return;
       inject(ConvexHydrationWindow).closeWhenStable();
-      // Created at start, so the `online` signal's 5-second rule counts from the start of the app.
       const connection = inject(ConvexConnection);
       const auth = inject(CONVEX_AUTH, { optional: true });
       if (auth?.onOnline) callOnEachOnline(connection, () => auth.onOnline?.());

@@ -13,7 +13,6 @@ import type { CoachInvitation } from './coach-form-state';
 import { formatDay } from './format-day';
 import { InviteLink } from './invite-link';
 
-/** What a coach's address got, in place of the form: the link of a new invite, or a place on the one they already have. */
 @Component({
   selector: 'app-coach-invited',
   imports: [InviteLink],

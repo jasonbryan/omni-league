@@ -1,4 +1,3 @@
-// Imports only `convex/values` and other `convex/lib` files that do the same, so the app can import it.
 import type { ParticipantName } from './individualRegistration';
 import { trainingClassDate } from './trainingPattern';
 

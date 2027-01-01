@@ -80,7 +80,6 @@ import { HomeRegistrationPayment, type RegistrationReturn } from './home-registr
 })
 export class HomePrograms {
   readonly cards = input.required<readonly HomeProgramCard[]>();
-  /** Whether the notice that payments are simulated is above the cards. */
   readonly simulated = input.required<boolean>();
   readonly returned = input.required<RegistrationReturn>();
 }

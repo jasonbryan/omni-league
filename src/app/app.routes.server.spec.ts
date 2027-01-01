@@ -173,7 +173,6 @@ describe('Route tables', () => {
       .map((route) => [route.path, route] as const),
   )('Client route %s is never kept by a shared cache', (_, route) => {
     const headers = new Headers(route.renderMode === RenderMode.Client ? route.headers : {});
-    // Netlify and other CDNs take their TTL from these headers ahead of Cache-Control.
     expect(headers.get('CDN-Cache-Control')).toBeNull();
     expect(headers.get('Netlify-CDN-Cache-Control')).toBeNull();
     const cache = directives(headers.get('Cache-Control') ?? '');
@@ -343,7 +342,6 @@ describe('Route tables', () => {
     expect(season?.path).toBe('organizations/:orgSlug/leagues/:leagueSlug/seasons/:seasonSlug');
     expect(season?.canActivate).toEqual([requireSignedIn]);
     expect(await season?.loadComponent?.()).toBe(SeasonPage);
-    // Ahead of the admin area, whose `organizations/:slug` is a shorter prefix of the same URL space.
     expect(registerTournament?.path).toBe(
       'organizations/:orgSlug/tournaments/:tournamentSlug/register',
     );
@@ -396,7 +394,6 @@ describe('Route tables', () => {
     expect(account?.title).toBe('Home | Omni League');
     expect(account?.canActivate).toEqual([requireSignedIn]);
     expect(await account?.loadComponent?.()).toBe(AccountPage);
-    // The page itself sends a signed-out visitor to sign in, after it has shown an unknown season as not found.
     expect(register?.path).toBe('register/:orgSlug/:leagueSlug/:seasonSlug/team');
     expect(register?.title).toBe('Register a team | Omni League');
     expect(register?.canActivate).toBeUndefined();

@@ -36,7 +36,6 @@ export class FakeAuthClient {
   nextSignUpError: { status: number; code?: string; message?: string } | null = null;
   signUpThrows: Error | null = null;
   holdSignUp = false;
-  /** Sending on: the server answers a sign-up with `token: null` and sets no session. */
   signUpWithoutSession = false;
   private release: (() => void) | null = null;
   readonly signUps: Record<string, unknown>[] = [];
@@ -47,7 +46,6 @@ export class FakeAuthClient {
     retryAfterSeconds?: number;
   } | null = null;
   signInThrows: Error | null = null;
-  /** Answers for the next sign-ins, in order, before `nextSignInError` applies: `null` is a success. */
   readonly queuedSignIns: ({ status: number; code?: string } | null)[] = [];
   holdSignIn = false;
   private releaseHeldSignIn: (() => void) | null = null;
@@ -80,12 +78,10 @@ export class FakeAuthClient {
     this.set({ ...this.value, isPending: true, isRefetching: true });
   }
 
-  /** As Better Auth's session store does when a check starts: pending only while it has no session yet. */
   emitChecking(): void {
     this.set({ ...this.value, isPending: this.value.data === null, isRefetching: true });
   }
 
-  /** A failed check: Better Auth keeps the last session except on a 401. */
   emitError(error: { status: number; statusText: string } | Error): void {
     const unauthorized = !(error instanceof Error) && error.status === 401;
     this.set({
@@ -149,7 +145,6 @@ export class FakeAuthClient {
   holdSocial = false;
   private releaseHeldSocial: (() => void) | null = null;
 
-  /** One-time tokens the server would accept once; each stores a session when exchanged. */
   readonly oneTimeTokens = new Set<string>();
   readonly verifiedOneTimeTokens: string[] = [];
 

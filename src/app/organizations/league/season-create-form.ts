@@ -421,7 +421,6 @@ export class SeasonCreateForm {
   readonly leagueSlug = input.required<string>();
   readonly division = input.required<OrganizerLeague['division']>();
   readonly detailsHref = input.required<string>();
-  /** An Undo of the league's details runs, which the season would be created from. */
   readonly held = input(false);
   readonly detailsOpened = output<MouseEvent>();
   readonly created = output<CreatedSeason>();
@@ -485,7 +484,6 @@ export class SeasonCreateForm {
   }
 
   protected nameTyped(event: Event): void {
-    // Read from the event, so the order of this handler and the form field's does not matter.
     this.form.nameTyped((event.target as HTMLInputElement).value);
   }
 
@@ -500,7 +498,6 @@ export class SeasonCreateForm {
     if (this.destroyRef.destroyed) return;
     if (outcome.sent && seasonId !== undefined) {
       const { name, slug, registrationDeadline } = outcome.values;
-      // Or the closing panel would show the new season's address as taken.
       this.form.clear();
       this.created.emit({ seasonId, name, slug, registrationDeadline });
     } else if ('focus' in outcome) {

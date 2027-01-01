@@ -153,7 +153,6 @@ function division(
   return { gender, playersPerSide, level, ageGroup: 'adult', ...rest };
 }
 
-// Insert-only: never rename or remove an entry, or the seed inserts it again next to the old one.
 export const DEMO: readonly Tenant[] = [
   {
     organization: {
@@ -558,7 +557,6 @@ export const DEMO: readonly Tenant[] = [
   },
 ];
 
-// Never rename or remove an entry: a renamed one is inserted again next to the old.
 const DEMO_CUSTOM_LEVELS: readonly {
   organizationSlug: string;
   sport: Sport;
@@ -589,9 +587,6 @@ interface RunSeason {
   playerPriceCents?: number;
 }
 
-// Dated from the run, so each new deployment shows four seasons with registration open, one in
-// progress, one past its deadline and one past season, two drafts after the open ones, and one that its
-// organization's past-due bill keeps a draft.
 export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -739,7 +734,6 @@ interface DemoTournament {
   status: 'draft' | 'published';
 }
 
-// Dated from the run. The last one ended the day before, so it shows as ended for a week.
 export const DEMO_TOURNAMENTS: readonly DemoTournament[] = [
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -985,7 +979,6 @@ interface DemoTraining {
   classPriceCents?: number;
   published: boolean;
   classes: {
-    /** Absent for the weekday that `firstDaysFromRun` falls on. */
     weekday?: number;
     firstDaysFromRun: number;
     deadlineDaysFromRun: number;
@@ -1106,7 +1099,6 @@ async function ensureTraining(ctx: MutationCtx, demo: DemoTraining): Promise<boo
   return true;
 }
 
-/** Schedules classes only for a program that has none, so a second run changes nothing. */
 async function ensureTrainingClasses(
   ctx: MutationCtx,
   demo: DemoTraining,
@@ -1150,7 +1142,6 @@ async function ensureCamp(ctx: MutationCtx, demo: DemoCamp): Promise<boolean> {
   return true;
 }
 
-/** Adds the sessions the camp lacks by name, so a second run adds none. */
 async function ensureCampSessions(
   ctx: MutationCtx,
   demo: DemoCamp,
@@ -1201,7 +1192,6 @@ async function ensureTrainingPublished(ctx: MutationCtx, demo: DemoTraining): Pr
   await publishTraining(ctx, found.training, feesOf(TEST_FEE_SETTINGS));
 }
 
-/** Archived through the same writer as an owner's press. Restored on a kept deployment, it stays restored. */
 export const DEMO_ARCHIVED_TOURNAMENT: DemoTournament = {
   organizationSlug: 'gulf-coast-sport-social',
   name: 'Spring Break Doubles',
@@ -1278,7 +1268,6 @@ const resultValidator = v.object({
   platformBills: v.number(),
 });
 
-// Refuses to write on production, even when run from the dashboard or the CLI.
 function assertPreviewDeployment(): void {
   if (env.PREVIEW_ORIGIN_PATTERN !== PREVIEW_ORIGIN_PATTERN) {
     throw new Error(
@@ -1357,7 +1346,6 @@ async function insertDemoConnectedAccounts(ctx: MutationCtx): Promise<number> {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** With no hosted link, because it would lead nowhere. */
 const DEMO_PLATFORM_BILLS = [
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -1372,7 +1360,6 @@ const DEMO_PLATFORM_BILLS = [
 ] as const;
 const DEMO_PLATFORM_BILL_CENTS = 1_200;
 
-/** Bills each organization for the month before, once. An unpaid bill was due yesterday. */
 async function insertDemoPlatformBills(ctx: MutationCtx): Promise<number> {
   const now = Date.now();
   let inserted = 0;
@@ -1465,7 +1452,6 @@ export const insertDemoData = internalMutation({
 
     const today = dateAtUtcMinus12(Date.now());
     for (const demo of DEMO_RUN_SEASONS) {
-      // A league is missing when a slug collision gave it another slug.
       const found = await findLeagueBySlugs(ctx, {
         orgSlug: demo.organizationSlug,
         leagueSlug: demo.leagueSlug,
@@ -1495,7 +1481,6 @@ export const insertDemoData = internalMutation({
   },
 });
 
-/** The reserved, non-routable domain (RFC 2606) of every demo account address. */
 export const DEMO_ACCOUNT_DOMAIN = 'demo.omni-league.test';
 
 const accountKeyValidator = v.union(
@@ -1510,13 +1495,10 @@ const accountKeyValidator = v.union(
 
 type AccountKey = Infer<typeof accountKeyValidator>;
 
-/** The organizations that `owner@` owns and `admin@` administers, each with a state worth seeing. */
 const STAFFED_ORGANIZATIONS = [
   'gulf-coast-sport-social',
   'port-aransas-beach-volleyball-club',
-  // The organization where the custom division level "D" (Rec) shows.
   'saguaro-valley-softball',
-  // The organization with exactly one location, which the create-league form preselects.
   'rockport-sand-volleyball',
 ] as const;
 
@@ -1528,15 +1510,9 @@ interface DemoMembership {
   role: Role;
   leagueSlugs: readonly string[];
   tournamentSlugs?: readonly string[];
-  /** Camps and training programs the account coaches, whether or not it manages them. */
   coaches?: readonly { type: 'camp' | 'training'; slug: string }[];
 }
 
-/**
- * One per role, all with the password in `DEMO_ACCOUNT_PASSWORD`. An address is the account's
- * identity, so it is never renamed: a second run on kept data would make a second account. A plain
- * value, not a Convex function, so it adds nothing to the API.
- */
 export const DEMO_ACCOUNTS: Readonly<
   Record<AccountKey, { email: string; name: string; memberships: readonly DemoMembership[] }>
 > = {
@@ -1604,51 +1580,36 @@ export const DEMO_TOURNAMENT = {
   tournamentSlug: 'gulf-coast-beach-open',
 } as const;
 
-/**
- * Fictional captains, signed up with a random password that is discarded, so nobody can sign in as
- * them. An address is the captain's identity, so an entry is never renamed or removed.
- */
 export const DEMO_CAPTAINS = [
   { email: `maya.chen@${DEMO_ACCOUNT_DOMAIN}`, name: 'Maya Chen' },
   { email: `jordan.reyes@${DEMO_ACCOUNT_DOMAIN}`, name: 'Jordan Reyes' },
   { email: `priya.patel@${DEMO_ACCOUNT_DOMAIN}`, name: 'Priya Patel' },
 ] as const;
 
-/**
- * Fictional free agents, waiting in `DEMO_TEAM_SEASON` and signed up as the captains are. An address is
- * the person's identity, so an entry is never renamed or removed.
- */
 export const DEMO_FREE_AGENT_PEOPLE = [
   { email: `sam.okoye@${DEMO_ACCOUNT_DOMAIN}`, name: 'Sam Okoye' },
   { email: `lena.ortiz@${DEMO_ACCOUNT_DOMAIN}`, name: 'Lena Ortiz' },
   { email: `theo.grant@${DEMO_ACCOUNT_DOMAIN}`, name: 'Theo Grant' },
 ] as const;
 
-/**
- * A fictional free agent already placed on a demo team, signed up as the captains are. It is inserted
- * placed, with its roster entry, so the seed never patches a waiting free agent.
- */
 const DEMO_PLACED_FREE_AGENT = {
   email: `nia.brooks@${DEMO_ACCOUNT_DOMAIN}`,
   name: 'Nia Brooks',
   teamName: 'Dig Dynasty',
 } as const;
 
-/** Charges a player price and no team price. */
 const DEMO_PLAYER_PRICED_SEASON = {
   orgSlug: 'gulf-coast-sport-social',
   leagueSlug: 'coed-7v7-rec',
   seasonSlug: 'upcoming-season',
 } as const;
 
-/** Fictional free agents who have paid their season's player price, signed up as the captains are. */
 const DEMO_PAID_FREE_AGENTS = [
   {
     email: `elle.marsh@${DEMO_ACCOUNT_DOMAIN}`,
     name: 'Elle Marsh',
     sessionId: 'cs_demo_elle_marsh',
     paymentIntentId: 'pi_demo_elle_marsh',
-    // player@ owes the price there, so admin@ can place one of the two.
     season: DEMO_PLAYER_PRICED_SEASON,
   },
   {
@@ -1656,22 +1617,16 @@ const DEMO_PAID_FREE_AGENTS = [
     name: 'Owen Blake',
     sessionId: 'cs_demo_owen_blake',
     paymentIntentId: 'pi_demo_owen_blake',
-    // Registration has closed there, so admin@ sees a refund owed.
     season: { ...DEMO_PLAYER_PRICED_SEASON, seasonSlug: 'next-season' },
   },
 ] as const;
 
-/**
- * A fictional player removed from a demo team by its captain, signed up as the captains are. The entry
- * is kept with status `removed`, so it shows in the data and not on the roster.
- */
 const DEMO_REMOVED_PLAYER = {
   email: `rio.santos@${DEMO_ACCOUNT_DOMAIN}`,
   name: 'Rio Santos',
   teamName: 'Net Results',
 } as const;
 
-/** The second player of each `DEMO_BRACKET_TEAMS` team beyond the two already in the demo data, signed up as the captains are. */
 const DEMO_BRACKET_PARTNERS = [
   { email: `kai.mendoza@${DEMO_ACCOUNT_DOMAIN}`, name: 'Kai Mendoza' },
   { email: `zoe.hartley@${DEMO_ACCOUNT_DOMAIN}`, name: 'Zoe Hartley' },
@@ -1679,7 +1634,6 @@ const DEMO_BRACKET_PARTNERS = [
   { email: `ines.costa@${DEMO_ACCOUNT_DOMAIN}`, name: 'Ines Costa' },
 ] as const;
 
-/** The second player of the last four `DEMO_POOL_TEAMS`, beside `DEMO_BRACKET_PARTNERS` for the first four, signed up as the captains are. */
 const DEMO_POOL_PARTNERS = [
   { email: `abby.lund@${DEMO_ACCOUNT_DOMAIN}`, name: 'Abby Lund' },
   { email: `marcus.webb@${DEMO_ACCOUNT_DOMAIN}`, name: 'Marcus Webb' },
@@ -1687,20 +1641,17 @@ const DEMO_POOL_PARTNERS = [
   { email: `dev.kapoor@${DEMO_ACCOUNT_DOMAIN}`, name: 'Dev Kapoor' },
 ] as const;
 
-/** The captain of `DEMO_PAID_TEAM`, signed up as the captains are. */
 const DEMO_PAID_TEAM_CAPTAIN = {
   email: `rosa.delgado@${DEMO_ACCOUNT_DOMAIN}`,
   name: 'Rosa Delgado',
 } as const;
 
-/** The second player of a `DEMO_FULL_SEASON` team, in no other team of the season, signed up as the captains are. Its other team keeps only its captain. */
 const DEMO_FULL_SEASON_PARTNER = {
   email: `ivy.lang@${DEMO_ACCOUNT_DOMAIN}`,
   name: 'Ivy Lang',
   teamName: 'Pair of Aces',
 } as const;
 
-/** The second player of Sunburnt in `DEMO_SCHEDULE`, on no other team, signed up as the captains are. */
 const DEMO_SCHEDULE_PLAYER = {
   email: `remy.castillo@${DEMO_ACCOUNT_DOMAIN}`,
   name: 'Remy Castillo',
@@ -1719,7 +1670,6 @@ const FICTIONAL_PEOPLE: readonly { email: string; name: string }[] = [
   DEMO_SCHEDULE_PLAYER,
 ];
 
-/** player@ waits in another season than its team's, so the one-place rule holds. */
 export const DEMO_FREE_AGENTS: readonly {
   email: string;
   season: { orgSlug: string; leagueSlug: string; seasonSlug: string };
@@ -1737,26 +1687,22 @@ export const DEMO_FREE_AGENTS: readonly {
   },
 ];
 
-/** Its demo teams fill its `maxTeams`, so it shows a full season. */
 export const DEMO_FULL_SEASON = {
   orgSlug: 'gulf-coast-sport-social',
   leagueSlug: 'thursday-night-coed-2s',
   seasonSlug: 'upcoming-season',
 } as const;
 
-/** Each team is inserted by name in `DEMO_FULL_SEASON`, once its captain's account exists. */
 export const DEMO_FULL_SEASON_TEAMS: readonly { name: string; captainEmail: string }[] = [
   { name: 'Pair of Aces', captainEmail: DEMO_CAPTAINS[0].email },
   { name: 'Two Tall', captainEmail: DEMO_CAPTAINS[1].email },
 ];
 
-/** Joins `DEMO_FULL_SEASON`'s waitlist once the season is full, inserted by team name once its captain's account exists. */
 export const DEMO_WAITLIST_ENTRY = {
   teamName: 'Late Lobsters',
   captainEmail: DEMO_CAPTAINS[2].email,
 } as const;
 
-/** Each team is inserted by name in `DEMO_TOURNAMENT`, once its captain's account exists. player@ captains Sand Crabs, so the player account has a tournament team under Your teams. */
 export const DEMO_TOURNAMENT_TEAMS: readonly { name: string; captainEmail: string }[] = [
   { name: 'Sand Crabs', captainEmail: `player@${DEMO_ACCOUNT_DOMAIN}` },
   { name: 'Beach Bombers', captainEmail: DEMO_CAPTAINS[0].email },
@@ -1764,13 +1710,11 @@ export const DEMO_TOURNAMENT_TEAMS: readonly { name: string; captainEmail: strin
   { name: 'Spike Squad', captainEmail: DEMO_CAPTAINS[2].email },
 ];
 
-/** Its demo teams fill its `maximumTeams`, so it shows a full tournament. */
 export const DEMO_FULL_TOURNAMENT = {
   orgSlug: 'gulf-coast-sport-social',
   tournamentSlug: 'gulf-coast-king-of-the-beach',
 } as const;
 
-/** Each team is inserted by name in `DEMO_FULL_TOURNAMENT`, once its captain's account exists. */
 export const DEMO_FULL_TOURNAMENT_TEAMS: readonly { name: string; captainEmail: string }[] = [
   { name: 'Salt & Spike', captainEmail: DEMO_CAPTAINS[0].email },
   { name: 'Dune Divers', captainEmail: DEMO_CAPTAINS[1].email },
@@ -1778,25 +1722,21 @@ export const DEMO_FULL_TOURNAMENT_TEAMS: readonly { name: string; captainEmail: 
   { name: 'Tide Turners', captainEmail: DEMO_FREE_AGENT_PEOPLE[0].email },
 ];
 
-/** Joins `DEMO_FULL_TOURNAMENT`'s waitlist once the tournament is full, inserted by team name once its captain's account exists. */
 export const DEMO_TOURNAMENT_WAITLIST_ENTRY = {
   teamName: 'Sunrise Setters',
   captainEmail: DEMO_FREE_AGENT_PEOPLE[1].email,
 } as const;
 
-/** Registration is closed, so its teams are confirmed with two players each and its bracket exists. */
 export const DEMO_BRACKET_TOURNAMENT = {
   orgSlug: 'gulf-coast-sport-social',
   tournamentSlug: 'labor-day-sand-slam',
 } as const;
 
-/** The two games the first round plays, so the semifinals are filled: seed 4 beats 5, and seed 6 beats 3. */
 const DEMO_BRACKET_RESULTS: readonly { slot: number; score: Score }[] = [
   { slot: 2, score: { kind: 'sets', sets: [{ a: 21, b: 15 }] } },
   { slot: 4, score: { kind: 'sets', sets: [{ a: 18, b: 21 }] } },
 ];
 
-/** Half of each pool's games are played: its first round and the first game of its second, scored from the game's first team. */
 const DEMO_POOL_RESULTS: readonly { pool: 'A' | 'B'; round: number; slot: number; score: Score }[] =
   [
     { pool: 'A', round: 1, slot: 1, score: { kind: 'sets', sets: [{ a: 21, b: 15 }] } },
@@ -1807,10 +1747,6 @@ const DEMO_POOL_RESULTS: readonly { pool: 'A' | 'B'; round: number; slot: number
     { pool: 'B', round: 2, slot: 1, score: { kind: 'sets', sets: [{ a: 21, b: 17 }] } },
   ];
 
-/**
- * Shoreline Smash's captain has reported the score of the second semifinal, Shoreline Smash v Wave Riders, so it reads Reported
- * on the organizer's page. The first semifinal, which player@'s Sand Crabs plays, has no report.
- */
 const DEMO_BRACKET_REPORT = {
   round: 2,
   slot: 2,
@@ -1819,16 +1755,11 @@ const DEMO_BRACKET_REPORT = {
   score: { kind: 'sets', sets: [{ a: 21, b: 17 }] } satisfies Score,
 } as const;
 
-/**
- * Registration is closed, so its teams are confirmed with two players each and its double-elimination bracket exists.
- * Winners round 1 plays as in the Labor Day Sand Slam (`DEMO_BRACKET_RESULTS`), so both losers meet in losers round 1.
- */
 export const DEMO_DOUBLE_TOURNAMENT = {
   orgSlug: 'gulf-coast-sport-social',
   tournamentSlug: 'double-trouble-doubles',
 } as const;
 
-/** Every pool game of the Harvest Pools Classic has a confirmed result, scored for the winner and the loser by name. */
 const DEMO_HARVEST_RESULTS: readonly { winner: string; loser: string; points: [number, number] }[] =
   [
     { winner: 'Pelican Point', loser: 'Low Tide', points: [21, 12] },
@@ -1839,10 +1770,6 @@ const DEMO_HARVEST_RESULTS: readonly { winner: string; loser: string; points: [n
     { winner: 'Sunset Sets', loser: 'Boardwalk Bumps', points: [21, 19] },
   ];
 
-/**
- * Reef Breakers' captain has reported the score of the last game of Pool A, Reef Breakers v Shell Shock, so it reads Reported
- * on the organizer's page and the standings do not count it. player@'s Sandbar Six does not play it.
- */
 const DEMO_POOL_REPORT = {
   pool: 'A',
   round: 3,
@@ -1852,7 +1779,6 @@ const DEMO_POOL_REPORT = {
   score: { kind: 'sets', sets: [{ a: 21, b: 17 }] } satisfies Score,
 } as const;
 
-/** Each team is inserted by name in `DEMO_BRACKET_TOURNAMENT`, in seed order, once both players' accounts exist. */
 export const DEMO_BRACKET_TEAMS: readonly {
   name: string;
   captainEmail: string;
@@ -1890,7 +1816,6 @@ export const DEMO_BRACKET_TEAMS: readonly {
   },
 ];
 
-/** Registration is closed, so its teams are confirmed with two players each, split into 2 pools of 4 with their games. */
 export const DEMO_POOL_TOURNAMENT = {
   orgSlug: 'gulf-coast-sport-social',
   tournamentSlug: 'fall-pool-play-open',
@@ -1898,10 +1823,6 @@ export const DEMO_POOL_TOURNAMENT = {
 
 const DEMO_POOL_COUNT = 2;
 
-/**
- * Each team is inserted by name in `DEMO_POOL_TOURNAMENT`, in seed order, once both players' accounts exist.
- * player@ captains Sandbar Six, which has two pool games to report: round 2 against Shell Shock and round 3 against Tidal Wave.
- */
 export const DEMO_POOL_TEAMS: readonly {
   name: string;
   captainEmail: string;
@@ -1949,7 +1870,6 @@ export const DEMO_POOL_TEAMS: readonly {
   },
 ];
 
-/** Registration is closed and every pool game has a confirmed result, so its bracket is created from the pools. */
 export const DEMO_HARVEST_TOURNAMENT = {
   orgSlug: 'gulf-coast-sport-social',
   tournamentSlug: 'harvest-pools-classic',
@@ -1957,10 +1877,6 @@ export const DEMO_HARVEST_TOURNAMENT = {
 
 const DEMO_HARVEST_ADVANCE = 2;
 
-/**
- * Each team is inserted by name in `DEMO_HARVEST_TOURNAMENT`, in seed order, once both players' accounts exist.
- * The people are those of `DEMO_POOL_TEAMS` beyond player@, so player@'s team page lists the Fall Pool Play Open games only.
- */
 export const DEMO_HARVEST_TEAMS: readonly {
   name: string;
   captainEmail: string;
@@ -1998,10 +1914,6 @@ export const DEMO_HARVEST_TEAMS: readonly {
   },
 ];
 
-/**
- * Each team is inserted by name in `DEMO_DOUBLE_TOURNAMENT`, in seed order, once both players' accounts exist.
- * The people are those of `DEMO_HARVEST_TEAMS`, who play another tournament, so no demo account has a second place in this one.
- */
 export const DEMO_DOUBLE_TEAMS: readonly {
   name: string;
   captainEmail: string;
@@ -2019,7 +1931,6 @@ export const DEMO_DOUBLE_TEAMS: readonly {
   partnerEmail: DEMO_HARVEST_TEAMS[index].partnerEmail,
 }));
 
-/** Each team is inserted by name in `DEMO_TEAM_SEASON`, once its captain's account exists. */
 export const DEMO_TEAMS: readonly { name: string; captainEmail: string }[] = [
   { name: 'Net Results', captainEmail: DEMO_CAPTAINS[0].email },
   { name: 'Block Party', captainEmail: DEMO_CAPTAINS[1].email },
@@ -2027,11 +1938,6 @@ export const DEMO_TEAMS: readonly { name: string; captainEmail: string }[] = [
   { name: 'Sand Sharks', captainEmail: `captain@${DEMO_ACCOUNT_DOMAIN}` },
 ];
 
-/**
- * The pending invites on the captain@ account's team. Each `tokenHash` is a marker that no SHA-256
- * hex digest can equal, so no token opens it; no token is made in a mutation, whose randomness is
- * seeded.
- */
 const DEMO_TEAM_INVITES = {
   teamName: 'Sand Sharks',
   invites: [
@@ -2040,10 +1946,6 @@ const DEMO_TEAM_INVITES = {
   ],
 } as const;
 
-/**
- * Sand Crabs, which player@ captains in `DEMO_TOURNAMENT`: one pending invite, and one fictional
- * player who accepted. The markers work as in `DEMO_TEAM_INVITES`, and each invite is inserted once.
- */
 const DEMO_TOURNAMENT_INVITES = {
   teamName: 'Sand Crabs',
   pending: { email: `ari.silva@${DEMO_ACCOUNT_DOMAIN}`, tokenHash: 'demo-invite-tournament-1' },
@@ -2053,27 +1955,18 @@ const DEMO_TOURNAMENT_INVITES = {
   },
 } as const;
 
-/**
- * player@ joins the captain@ account's team by accepting an invite, so the team shows 2 of 4. The
- * marker inserts it once: a removed entry is not put back.
- */
 const DEMO_TEAM_PLAYER = {
   teamName: 'Sand Sharks',
   email: `player@${DEMO_ACCOUNT_DOMAIN}`,
   tokenHash: 'demo-invite-player',
 } as const;
 
-/**
- * guardian@'s minor on a team the captain@ and player@ accounts play against, so they see the
- * shortened name. Inserted once: any entry of guardian@ in the season, removed included, means it was.
- */
 const DEMO_MINOR = {
   teamName: 'Block Party',
   guardianEmail: `guardian@${DEMO_ACCOUNT_DOMAIN}`,
   minorName: 'Ava Lane',
 } as const;
 
-/** Paid once the captain and the demo minor are on the team, so 2 entries and 2 empty places are paid for. */
 const DEMO_TEAM_PAYMENT = {
   teamName: DEMO_MINOR.teamName,
   rosterCount: 2,
@@ -2081,7 +1974,6 @@ const DEMO_TEAM_PAYMENT = {
   paymentIntentId: 'pi_demo_block_party',
 } as const;
 
-/** The confirmed team of `DEMO_TOURNAMENT`. The captain pays while alone on the roster, and the partner then takes the paid place, with no fee. */
 const DEMO_TOURNAMENT_PAYMENT = {
   teamName: 'Beach Bombers',
   partnerEmail: DEMO_PLACED_FREE_AGENT.email,
@@ -2090,11 +1982,6 @@ const DEMO_TOURNAMENT_PAYMENT = {
   paymentIntentId: 'pi_demo_beach_bombers',
 } as const;
 
-/**
- * The confirmed team of `DEMO_TEAM_SEASON`. The captain pays while alone on the roster, the players then
- * fill the 3 paid places, as players who accept an invite after the payment do, and the last one is a
- * late addition, billed to the organization. The payment is then disputed, which leaves the team confirmed.
- */
 const DEMO_PAID_TEAM = {
   name: 'Dune Patrol',
   captainEmail: DEMO_PAID_TEAM_CAPTAIN.email,
@@ -2108,10 +1995,6 @@ const DEMO_PAID_TEAM = {
   disputeId: 'du_demo_dune_patrol',
 } as const;
 
-/**
- * A free season under way, whose schedule is part played. Its four full teams are confirmed, since a free
- * season's players are billed as they join. Sunburnt has too few players, so its game stays a draft.
- */
 const DEMO_SCHEDULE = {
   season: {
     orgSlug: 'gulf-coast-sport-social',
@@ -2149,7 +2032,6 @@ const DEMO_SCHEDULE = {
       playerEmails: [DEMO_SCHEDULE_PLAYER.email],
     },
   ],
-  /** Rounds 7 days before and 7 days after the run follow the first, on the start date. */
   published: [
     { daysFromStart: 0, startTime: '18:00', teams: ['Shore Thing', 'Sandstorm'] },
     { daysFromStart: 0, startTime: '19:00', teams: ['Tide Pool', 'Driftline'] },
@@ -2159,10 +2041,6 @@ const DEMO_SCHEDULE = {
     { daysFromStart: 21, startTime: '19:00', teams: ['Sandstorm', 'Tide Pool'] },
   ],
   draft: { daysFromStart: 28, startTime: '18:00', teams: ['Shore Thing', 'Sunburnt'] },
-  /**
-   * Reported by the captain of `reporter`, team A's points first. admin@ confirmed the first round's; the last waits for organizer@.
-   * `statLines` are each team's aces, kills, blocks, and digs, one row a player, entered by the team's captain.
-   */
   reports: [
     {
       teams: ['Shore Thing', 'Sandstorm'],
@@ -2190,14 +2068,12 @@ const DEMO_SCHEDULE = {
   ],
 } as const;
 
-/** organizer@ marks its team price paid offline once the captain and the placed free agent are on the team. */
 const DEMO_OFFLINE_PAYMENT = {
   teamName: 'Dig Dynasty',
   rosterCount: 2,
   organizerEmail: `organizer@${DEMO_ACCOUNT_DOMAIN}`,
 } as const;
 
-/** Each mark owes $50.00, so the two take the organization, which has paid no platform bill, to the billed fee cap, and the third team can't be marked. */
 const DEMO_FEE_LIMIT = {
   season: {
     orgSlug: 'saguaro-valley-softball',
@@ -2215,7 +2091,6 @@ const DEMO_FEE_LIMIT = {
 
 const DEMO_DISPUTE_RESPONSE_MS = 14 * DAY_MS;
 
-/** The player-priced team: captain@ has paid their player price and got part of it back, and the other two players owe theirs. */
 const DEMO_PLAYER_PRICED_TEAM = {
   season: DEMO_PLAYER_PRICED_SEASON,
   name: 'Net Six',
@@ -2228,11 +2103,6 @@ const DEMO_PLAYER_PRICED_TEAM = {
   refundedAmount: 2_000,
 } as const;
 
-/**
- * Each account holds a place in one session, so the camp page reads "You're registered" for player@ and "Maya R. is registered" for
- * guardian@. maya.chen@ takes the only place of Beach Defense Camp, so its organization page row reads Full. Inserted once: any
- * registration of the account in the session means it was.
- */
 const DEMO_CAMP_REGISTRATIONS = {
   player: {
     organizationSlug: 'gulf-coast-sport-social',
@@ -2257,17 +2127,12 @@ const DEMO_CAMP_REGISTRATIONS = {
   },
 } as const;
 
-/** player@ has paid for Week 1, and owes the series price of `DEMO_TRAINING_REGISTRATION`. */
 const DEMO_REGISTRATION_PAYMENT = {
   account: 'player',
   sessionId: 'cs_demo_beach_skills',
   paymentIntentId: 'pi_demo_beach_skills',
 } as const;
 
-/**
- * guardian@'s minor "Maya R." has paid for the first class of the Tuesday Serving Clinic, so the series would cost them what is left of its
- * price. Inserted once: any registration of the account in the program means it was.
- */
 const DEMO_PAID_CLASS = {
   organizationSlug: 'gulf-coast-sport-social',
   trainingSlug: 'tuesday-serving-clinic',
@@ -2279,10 +2144,6 @@ const DEMO_PAID_CLASS = {
 
 const CAMP_REGISTRATION_ACCOUNTS = ['player', 'guardian', 'mayaChen'] as const;
 
-/**
- * Week 4 of the Junior Beach Volleyball Camp has one place, held by guardian@'s minor "Sam R.", so the session reads Full and
- * "Maya R." (guardian@) waits at position 1. Inserted once: any registration or entry of the account in the session means it was.
- */
 const DEMO_CAMP_WAITLIST = {
   organizationSlug: 'gulf-coast-sport-social',
   campSlug: 'junior-beach-volleyball-camp',
@@ -2291,7 +2152,6 @@ const DEMO_CAMP_WAITLIST = {
   waiting: { kind: 'minor', minorName: 'Maya R.' },
 } as const;
 
-/** Every minor of guardian@ that the demo data places on a team, in a camp, in training, or on a waitlist. */
 const DEMO_SAVED_MINORS = [
   DEMO_MINOR.minorName,
   DEMO_PLAYER_PRICED_TEAM.minorName,
@@ -2305,7 +2165,6 @@ const demoCampRegistrationValidator = v.union(
   v.literal('mayaChen'),
 );
 
-/** player@ holds a place in every class of the Tuesday Serving Clinic series. Inserted once: any registration of the account in the series means it was. */
 const DEMO_TRAINING_REGISTRATION = {
   organizationSlug: 'gulf-coast-sport-social',
   trainingSlug: 'tuesday-serving-clinic',
@@ -2313,10 +2172,6 @@ const DEMO_TRAINING_REGISTRATION = {
   participant: SELF_PARTICIPANT,
 } as const;
 
-/**
- * player@ holds the one place in every class of the Thursday Drop-in Clinic series, so each class reads Full, and guardian@'s minor
- * "Maya R." waits for the series at position 1. Inserted once: any registration of player@ in the series, or any entry of guardian@, means it was.
- */
 const DEMO_TRAINING_WAITLIST = {
   organizationSlug: 'gulf-coast-sport-social',
   trainingSlug: 'thursday-drop-in-clinic',
@@ -2326,10 +2181,6 @@ const DEMO_TRAINING_WAITLIST = {
   waiting: { kind: 'minor', minorName: 'Maya R.' },
 } as const;
 
-/**
- * guardian@'s minor "Sam R." waits for the third class of the Thursday Drop-in Clinic, which player@'s series registration fills.
- * Inserted once: any class entry of guardian@ in the program means it was.
- */
 const DEMO_TRAINING_CLASS_WAITLIST = {
   organizationSlug: 'gulf-coast-sport-social',
   trainingSlug: 'thursday-drop-in-clinic',
@@ -2338,7 +2189,6 @@ const DEMO_TRAINING_CLASS_WAITLIST = {
   classIndex: 2,
 } as const;
 
-/** The pending staff invite on the demo staff list. Its token is discarded, so it cannot be accepted. */
 const DEMO_INVITE = {
   organizationSlug: 'gulf-coast-sport-social',
   email: `invited@${DEMO_ACCOUNT_DOMAIN}`,
@@ -2346,7 +2196,6 @@ const DEMO_INVITE = {
   leagueSlugs: ['coed-7v7-rec'],
 } as const;
 
-/** Priya Nair is invited to coach the camp, and Dana Ruiz stays a name only. The token is discarded, as for `DEMO_INVITE`. */
 const DEMO_COACH_INVITE = {
   organizationSlug: 'gulf-coast-sport-social',
   email: `invited-coach@${DEMO_ACCOUNT_DOMAIN}`,
@@ -2354,10 +2203,6 @@ const DEMO_COACH_INVITE = {
   coachName: 'Priya Nair',
 } as const;
 
-/**
- * What `seed:demo` reports for one demo account. Codes only: never the password, a hash, or an
- * error message.
- */
 const accountCodeValidator = v.union(
   v.literal('created'),
   v.literal('exists'),
@@ -2441,7 +2286,6 @@ async function programsBySlugs(
   return found;
 }
 
-/** So a run stores each file only once. */
 export const demoLogosNeeded = internalQuery({
   args: {},
   returns: v.array(v.string()),
@@ -2456,7 +2300,6 @@ export const demoLogosNeeded = internalQuery({
   },
 });
 
-/** The organization may have gained a logo since `demoLogosNeeded` answered. */
 export const setDemoLogo = internalMutation({
   args: { slug: v.string(), storageId: v.id('_storage') },
   returns: v.number(),
@@ -2483,11 +2326,6 @@ async function ensureDemoLogos(ctx: ActionCtx): Promise<number> {
   return stored;
 }
 
-/**
- * Skips the insert when the address already has a pending invite (an expired one counts, as in
- * `invites.insertPending`). The token is made in the action and discarded, because a mutation's
- * randomness is seeded; only its hash arrives here, so nothing can accept the invite.
- */
 export const insertDemoInvite = internalMutation({
   args: { tokenHash: v.string() },
   returns: v.number(),
@@ -2519,7 +2357,6 @@ export const insertDemoInvite = internalMutation({
   },
 });
 
-/** Inserted once: a coach who has been given access or an invite since is left alone. */
 export const insertDemoCoachInvite = internalMutation({
   args: { tokenHash: v.string() },
   returns: v.number(),
@@ -2546,12 +2383,6 @@ export const insertDemoCoachInvite = internalMutation({
   },
 });
 
-/**
- * Gives the demo account `account` (the auth user `authUserId`) the memberships it is listed with,
- * each only when the user has none in that organization, so a run never changes an existing role
- * and a deleted membership comes back. Takes the auth user id and a name, never the password.
- * Returns the rows inserted.
- */
 export const grantDemoMemberships = internalMutation({
   args: { authUserId: v.string(), account: accountKeyValidator },
   returns: v.number(),
@@ -2595,10 +2426,6 @@ export const grantDemoMemberships = internalMutation({
   },
 });
 
-/**
- * Takes a demo account key, not an address, so it can read only the demo accounts' hashes. Its
- * result goes to `verifyPassword` and nowhere else.
- */
 export const findDemoCredential = internalQuery({
   args: { account: accountKeyValidator },
   returns: v.union(
@@ -2610,7 +2437,6 @@ export const findDemoCredential = internalQuery({
     assertPreviewDeployment();
     const authUserId = await authUserIdByEmail(ctx, DEMO_ACCOUNTS[account].email);
     if (!authUserId) return { status: 'absent' as const };
-    // The component's generated return types are `any`.
     const credential = (await ctx.runQuery(components.betterAuth.adapter.findOne, {
       model: 'account',
       where: [
@@ -2635,10 +2461,6 @@ export const findFictionalDemoUser = internalQuery({
   },
 });
 
-/**
- * Inserts each demo team whose captain is in `captains` (auth user ids by address) and is on no team
- * in its season yet, through the roster writer. Returns the teams inserted.
- */
 export const insertDemoTeams = internalMutation({
   args: { captains: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
   returns: v.number(),
@@ -2738,7 +2560,6 @@ async function demoTournament(
 
 const demoBracketTournament = (ctx: MutationCtx) => demoTournament(ctx, DEMO_BRACKET_TOURNAMENT);
 
-/** A team below the minimum roster size gets its partner; a roster at the minimum is not refilled. */
 async function insertDemoPartners(
   ctx: MutationCtx,
   slugs: { orgSlug: string; tournamentSlug: string },
@@ -2771,7 +2592,6 @@ async function insertDemoPartners(
   }
 }
 
-/** Once, and only with every demo team confirmed, so the bracket is never made from some of them and left out of date. */
 async function insertDemoBracket(
   ctx: MutationCtx,
   slugs: { orgSlug: string; tournamentSlug: string },
@@ -2784,7 +2604,6 @@ async function insertDemoBracket(
   await replaceBracket(ctx, tournament, seeds, []);
 }
 
-/** Once, and only with every demo team confirmed, so the pools are never made from some of them and left out of date. */
 async function insertDemoPools(
   ctx: MutationCtx,
   slugs: { orgSlug: string; tournamentSlug: string },
@@ -2798,7 +2617,6 @@ async function insertDemoPools(
   await replacePoolGames(ctx, tournament._id, (await poolSetup(ctx, tournament)).pools, []);
 }
 
-/** Entered by the demo admin, and only on pools with no result, so a second run changes nothing. */
 async function insertDemoPoolResults(
   ctx: MutationCtx,
   people: readonly { email: string; authUserId: string }[],
@@ -2823,7 +2641,6 @@ async function insertDemoPoolResults(
   }
 }
 
-/** Entered by the demo admin, and only on pools with no result, so a second run changes nothing. */
 async function insertDemoHarvestResults(
   ctx: MutationCtx,
   people: readonly { email: string; authUserId: string }[],
@@ -2866,7 +2683,6 @@ async function insertDemoHarvestResults(
   }
 }
 
-/** Once, and only when every pool game has a confirmed result, so the bracket is never made from standings that can still change. */
 async function insertDemoHarvestBracket(ctx: MutationCtx): Promise<void> {
   const tournament = await demoTournament(ctx, DEMO_HARVEST_TOURNAMENT);
   if (!tournament || (await bracketExists(ctx, tournament._id))) return;
@@ -2877,7 +2693,6 @@ async function insertDemoHarvestBracket(ctx: MutationCtx): Promise<void> {
   await replaceBracketFromPools(ctx, tournament, results, DEMO_HARVEST_ADVANCE, []);
 }
 
-/** Entered by the demo admin, and only on a bracket with no result, so a second run changes nothing. */
 async function insertDemoBracketResults(
   ctx: MutationCtx,
   people: readonly { email: string; authUserId: string }[],
@@ -2904,7 +2719,6 @@ async function insertDemoBracketResults(
   }
 }
 
-/** Only on a game with no result and no report from the team, so a second run changes nothing. */
 async function insertDemoBracketReport(
   ctx: MutationCtx,
   people: readonly { email: string; authUserId: string }[],
@@ -2988,7 +2802,6 @@ async function insertDemoWaitlistEntry(
     .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
     .unique();
   const season = await ctx.db.get('seasons', seasonId);
-  // Only a full season puts the team on the waitlist; any other would register it.
   if (!user || !season || !seasonIsFull(season)) return;
   await registerTeamOrJoinWaitlist(ctx, season, { name: teamName, captainUserId: user._id });
 }
@@ -3018,7 +2831,6 @@ async function insertDemoTournamentWaitlistEntry(
     .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
     .unique();
   const tournament = await ctx.db.get('tournaments', tournamentId);
-  // Only a full tournament puts the team on the waitlist; any other would register it.
   if (!user || !tournament || !tournamentIsFull(tournament)) return;
   await registerTournamentTeamOrJoinWaitlist(ctx, tournament, {
     name: teamName,
@@ -3061,7 +2873,6 @@ async function insertDemoRemovedPlayer(
   if (entry) await removeRosterEntry(ctx, entry, entry.addedByUserId);
 }
 
-/** Once: any entry of the person in the season, removed included, means it was seeded already. */
 async function addDemoPlayerOnce(
   ctx: MutationCtx,
   seasonId: Id<'seasons'>,
@@ -3092,7 +2903,6 @@ async function addDemoPlayerOnce(
   return ctx.db.get('rosterEntries', entryId);
 }
 
-/** Each demo invite is inserted once, by its marker, even after it is revoked. */
 export const insertDemoTeamInvites = internalMutation({
   args: {},
   returns: v.number(),
@@ -3123,7 +2933,6 @@ export const insertDemoTeamInvites = internalMutation({
   },
 });
 
-/** Each invite is inserted once, by its marker, so a revoked or removed one is not put back. */
 export const insertDemoTournamentInvites = internalMutation({
   args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
   returns: v.number(),
@@ -3214,7 +3023,6 @@ export const insertDemoTeamPlayer = internalMutation({
   },
 });
 
-/** Inserted once: any saved minor of the account means they were. */
 export const insertDemoSavedMinors = internalMutation({
   args: { authUserId: v.string() },
   returns: v.null(),
@@ -3262,13 +3070,11 @@ export const insertDemoMinor = internalMutation({
 
 interface DemoTeamPayment {
   teamName: string;
-  /** The payment is made once the roster has this many entries. */
   rosterCount: number;
   sessionId: string;
   paymentIntentId: string;
 }
 
-/** Answers the paid team, or `null` when it has paid already or is not ready to. */
 async function payForDemoTeam(
   ctx: MutationCtx,
   team: Doc<'teams'> | null,
@@ -3346,7 +3152,6 @@ async function settleDemoPayment(
   return paid;
 }
 
-/** What Stripe would report about the charge of a demo payment, now. */
 function demoChargeReport({
   organizationId,
   stripeAccountId,
@@ -3367,7 +3172,6 @@ export const insertDemoTeamPayment = internalMutation({
   },
 });
 
-/** The partner comes in the run that pays, so a removed one is not put back. */
 export const insertDemoTournamentPayment = internalMutation({
   args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
   returns: v.boolean(),
@@ -3423,7 +3227,6 @@ export const insertDemoOfflinePayment = internalMutation({
   },
 });
 
-/** Answers the teams inserted. */
 export const insertDemoFeeLimit = internalMutation({
   args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
   returns: v.number(),
@@ -3451,7 +3254,6 @@ export const insertDemoFeeLimit = internalMutation({
   },
 });
 
-/** The players join in the run that pays, so a removed one is not put back. Answers the teams inserted. */
 export const insertDemoPaidTeam = internalMutation({
   args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
   returns: v.number(),
@@ -3512,7 +3314,6 @@ async function insertDemoStatLines(
   });
 }
 
-/** Only while no game of the season has a report or a result, so a second run changes nothing. */
 async function insertDemoLeagueScores(
   ctx: MutationCtx,
   people: readonly { email: string; authUserId: string }[],
@@ -3560,7 +3361,6 @@ async function insertDemoLeagueScores(
   }
 }
 
-/** Players join in the run that inserts their team, and games come only while the season has none, so nothing removed is put back. Answers the teams inserted. */
 export const insertDemoSchedule = internalMutation({
   args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
   returns: v.number(),
@@ -3617,7 +3417,6 @@ export const insertDemoSchedule = internalMutation({
   },
 });
 
-/** The players and the payment come in the run that inserts the team, so nothing removed is put back. */
 export const insertDemoPlayerPricedTeam = internalMutation({
   args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
   returns: v.number(),
@@ -3902,11 +3701,6 @@ export const insertDemoCampWaitlist = internalMutation({
   },
 });
 
-/**
- * Inserts each demo free agent whose account is in `people` (auth user ids by address) and who has no
- * free-agent row and no roster entry in its season yet, through the roster writer. Returns the free
- * agents inserted.
- */
 export const insertDemoFreeAgents = internalMutation({
   args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
   returns: v.number(),
@@ -3966,8 +3760,6 @@ interface AccountOutcome {
   authUserId?: string;
 }
 
-// With verification on, Better Auth answers a sign-up for an existing address with a made-up user,
-// so the answered id is only compared with the id a lookup by email finds.
 type SignUpOutcome =
   | { kind: 'answered'; answeredId: string }
   | { kind: 'rejected'; code: AccountCode }
@@ -3985,14 +3777,6 @@ function authErrorOf(error: unknown): { code?: string; status?: unknown } | null
   return { code, status: status ?? statusCode };
 }
 
-/**
- * Signs the account up through Better Auth, with the 18+ confirmation, and maps a failure by its
- * error code or status, never by message text (`better-auth` 1.7.18, `sign-up.mjs` and the
- * `haveIBeenPwned` plugin): the length and breach codes are `rejected`, a breach check that could
- * not run (status 500, no code) is `check_unavailable`, an address that already exists, or that a
- * concurrent run took during the create, is `present`, and anything else throws a message that
- * holds neither the password nor Better Auth's text.
- */
 async function signUp(
   auth: ReturnType<typeof createAuth>,
   { email, name }: { email: string; name: string },
@@ -4000,7 +3784,6 @@ async function signUp(
   label: string,
 ): Promise<SignUpOutcome> {
   try {
-    // The 18+ field is this app's (convex/auth.ts), so Better Auth's body type does not list it.
     const body = { name, email, password, [ADULT_CONFIRMATION_FIELD]: true };
     const { user } = await auth.api.signUpEmail({ body });
     return { kind: 'answered', answeredId: user.id };
@@ -4019,12 +3802,11 @@ async function signUp(
       return { kind: 'present' };
     }
     const named = code !== undefined && /^[A-Z_]{1,60}$/.test(code) ? ` (${code})` : '';
-    // eslint-disable-next-line preserve-caught-error -- the cause is dropped on purpose: only its constant code is named, so no message from Better Auth reaches the build log.
+    // eslint-disable-next-line preserve-caught-error
     throw new Error(`seed:demo could not create the ${label} demo account${named}`);
   }
 }
 
-/** Demo accounts sign in on a backend with sending on too, such as a tester's local backend. */
 async function markEmailVerified(ctx: ActionCtx, email: string): Promise<void> {
   await ctx.runMutation(components.betterAuth.adapter.updateOne, {
     input: {
@@ -4044,11 +3826,6 @@ async function verifyExistingAccount(
   return verified ? { code: 'exists', authUserId: found.authUserId } : { code: 'conflict' };
 }
 
-/**
- * An existing account is verified against its stored hash, never by a sign-in, because a failed
- * sign-in counts toward the per-address throttle. It is never rewritten: a mismatch is `conflict`
- * and gets no role.
- */
 async function ensureAccount(
   ctx: ActionCtx,
   auth: ReturnType<typeof createAuth>,
@@ -4074,7 +3851,6 @@ async function ensureAccount(
     await markEmailVerified(ctx, email);
     return { code: 'created', authUserId: again.authUserId };
   }
-  // Another run took the address between the lookup and the create.
   return verifiedIfExists(ctx, email, again, password);
 }
 
@@ -4089,7 +3865,6 @@ async function verifiedIfExists(
   return outcome;
 }
 
-/** Answers the person's auth user id, or `null` when sign-up refused it this run (a later run tries again). */
 async function ensureFictionalUser(
   ctx: ActionCtx,
   auth: ReturnType<typeof createAuth>,
@@ -4097,7 +3872,6 @@ async function ensureFictionalUser(
 ): Promise<string | null> {
   const existing = await ctx.runQuery(internal.seed.findFictionalDemoUser, { email: person.email });
   if (existing !== null) return existing;
-  // Made here and discarded, so the account has no usable password.
   const signedUp = await signUp(auth, person, generateInviteToken(), 'fictional user');
   if (signedUp.kind === 'rejected') return null;
   const authUserId = await ctx.runQuery(internal.seed.findFictionalDemoUser, {
@@ -4109,12 +3883,6 @@ async function ensureFictionalUser(
   return authUserId;
 }
 
-/**
- * An action because Better Auth's sign-up needs one. A missing, too short, too long, or breached
- * password, or an unreachable breach check, creates no account and does not fail the build; the
- * data is still seeded. The password is read once, here, and goes only to Better Auth and
- * `verifyPassword`: never to another Convex function, a result, an error, or a log.
- */
 export const demo = internalAction({
   args: {},
   returns: demoResultValidator,
@@ -4162,7 +3930,6 @@ export const demo = internalAction({
           });
         }
       }
-      // The demo teams are data for the demo accounts to see, so none is seeded while no account exists.
       if (people.length > 0) {
         for (const person of FICTIONAL_PEOPLE) {
           const authUserId = await ensureFictionalUser(ctx, auth, person);

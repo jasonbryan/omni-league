@@ -290,7 +290,6 @@ const seasonOf = async (ctx: MutationCtx, w: ArchiveWorld) =>
 const trainingOf = async (ctx: MutationCtx, w: ArchiveWorld) =>
   (await ctx.db.get('trainings', w.trainingId))!;
 
-/** Everyone who can be in a program or wait for it, each on their own. */
 const PEOPLE: Record<ProgramType, Record<string, Arrange>> = {
   league: {
     'a season team': async (ctx, w) =>
@@ -653,7 +652,6 @@ describe('what the people of an archived program keep', () => {
     on(AFTER_THE_LAST_DAY);
     await w.archive(w.programs.published.league);
     expect(await seenBy(w.player)).toEqual(playerBefore);
-    // A captain is left with what a player sees.
     expect(await seenBy(w.captain)).toEqual(playerBefore);
     const { teams } = await w.as(w.admin).query(api.statLines.forGame, { gameId });
     expect(teams.every((team) => team.editor === undefined)).toBe(true);
@@ -704,7 +702,6 @@ describe('what the people of an archived program keep', () => {
       const stored = async () => (await world.payments()).find(({ _id }) => _id === payment._id)!;
       const read = async () => {
         if ('classIds' in world) {
-          // Home lists only registrations to come, which an archived program has none of.
           const organizer = world.as(world.admin);
           const [row] =
             subject === 'camp'

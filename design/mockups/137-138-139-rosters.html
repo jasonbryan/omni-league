@@ -7,9 +7,6 @@
       Mockup: removing players, rosters in a season, and minors (#137, #138, #139, #144)
     </title>
     <style id="outside-kit">
-      /* Styles the app gets from outside the kit, copied here so the mockup matches it: ng-icon's
-   own component style (@ng-icons/core), which the kit cannot see. The tokens and the base
-   layer come from the kit itself (src/styles/tokens.css and base.css, #61). */
       ng-icon {
         display: inline-block;
         width: var(--ng-icon__size, 1em);
@@ -871,7 +868,6 @@
       </section>
     </div>
 
-    <!-- ===================== States (rendered alone with ?state=<id>) ===================== -->
     <template id="state-remove-confirm" data-title="Sand Sharks | Omni League"
       ><div inert class="relative h-dvh overflow-hidden">
         <a
@@ -10567,8 +10563,6 @@
     ></template>
 
     <script>
-      // Mockup viewer only, not app code. With ?state=<id> the page renders that state alone, as the app would; the frames above load
-      // the page that way. Each framed page reports its height so the frame shows it in full.
       (() => {
         const params = new URLSearchParams(location.search);
         const state = params.get('state');

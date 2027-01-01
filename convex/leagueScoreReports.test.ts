@@ -34,7 +34,6 @@ afterEach(() => {
 const rows = ({ t }: Pick<ScheduleWorld, 't'>) =>
   t.run((ctx) => ctx.db.query('leagueScoreReports').collect());
 
-/** Shore Thing v Tide Pool, published and dated today. */
 async function playedToday() {
   const world = await scheduleWorld();
   const gameId = await world.addPublished('Shore Thing', 'Tide Pool', '2027-02-20');
@@ -205,7 +204,6 @@ describe('a team that is not confirmed', () => {
     expect(await rows(world)).toHaveLength(1);
   });
 
-  /** Sand Sharks, whose paid team payment carried 4 entries, dated to play Tide Pool the day a fifth player joins. */
   async function lateAddition() {
     vi.setSystemTime(NOW);
     stubPaymentEnv();
@@ -248,7 +246,6 @@ describe('a team that is not confirmed', () => {
     return { world, report };
   }
 
-  /** Every player's own $60.00, which the team payment does not cover. */
   const payPlayerPrices = async (world: PaymentWorld) => {
     const players = await world.t.run(async (ctx) => {
       const entries = await ctx.db.query('rosterEntries').collect();

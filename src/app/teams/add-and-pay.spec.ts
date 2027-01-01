@@ -69,7 +69,6 @@ describe('adding a minor in a season with a player price', () => {
     submitButton()!.click();
     await o.flush();
   };
-  /** The payments answer with the new entry before the mutation returns. */
   const adds = async (
     entry = { ...minors(DUE), rosterEntryId: NEW_MINOR, minorName: 'Maya Ray' },
   ) => {

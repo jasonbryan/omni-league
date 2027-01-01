@@ -35,7 +35,6 @@ function emailRefusalOf(failure: unknown): string | null {
   return field === 'email' && typeof message === 'string' ? message : null;
 }
 
-/** The address rules are `checkTeamInviteEmail`'s, so the form and `teamInvites.create` agree. */
 export class TeamInviteForm {
   readonly model: WritableSignal<{ email: string }> = signal({ email: '' });
   readonly fields: FieldTree<{ email: string }>;

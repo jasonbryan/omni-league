@@ -14,7 +14,6 @@ export type TieDeciding = 'headToHead' | 'seedOrder' | 'organizer';
 
 const names = new Intl.ListFormat('en-US', { style: 'long', type: 'conjunction' });
 
-/** One line for a pool whose tie sits on the advance line, saying what decided who advances. */
 export function tieNote(
   pool: Pool,
   tieNames: readonly string[],

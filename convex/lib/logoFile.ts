@@ -1,8 +1,5 @@
-// Imports nothing, so the app can import it.
-
 export const LOGO_MAX_BYTES = 256 * 1024;
 
-/** An upload URL lives one hour, so an older file in storage is not an upload in progress. */
 export const LOGO_UPLOAD_MAX_AGE_MS = 60 * 60 * 1000;
 
 export const LOGO_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
@@ -13,7 +10,6 @@ export function isLogoMimeType(type: string | undefined): type is LogoMimeType {
   return (LOGO_MIME_TYPES as readonly (string | undefined)[]).includes(type);
 }
 
-/** The longest signature is a WebP's: `RIFF`, four size bytes, `WEBP`. */
 export const LOGO_HEAD_BYTES = 12;
 
 export const LOGO_HINT = 'Square images work best. PNG, JPEG, or WebP, up to 256 KB.';
@@ -53,7 +49,6 @@ export function logoError(code: LogoInputCode, size = 0): LogoInputError {
   return { field: 'logo', code, message };
 }
 
-/** The server checks the size, the stored type, and the bytes again. */
 export function checkLogoPick(file: { type: string; size: number }): LogoInputError | null {
   if (!isLogoMimeType(file.type) || file.size === 0) {
     return logoError('logoType');

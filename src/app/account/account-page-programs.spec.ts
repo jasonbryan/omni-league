@@ -239,7 +239,6 @@ describe('AccountPage camps and training', () => {
   });
 
   describe('with the home left open as the days pass', () => {
-    // A date changes at 12:00 UTC, so each of these lands just after one.
     const JUN_2 = Date.UTC(2027, 5, 2, 12, 0, 1);
     const JUN_8 = Date.UTC(2027, 5, 8, 12, 0, 1);
     const JUN_9 = Date.UTC(2027, 5, 9, 12, 0, 1);

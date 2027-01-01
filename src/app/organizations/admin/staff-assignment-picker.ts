@@ -28,17 +28,13 @@ export interface AssignmentLists {
   training: readonly InviteProgramChoice[];
 }
 
-/** What the organization has for a manager to run. */
 export interface StaffPrograms {
-  /** `undefined` until every list has answered. */
   lists: AssignmentLists | undefined;
-  /** Why they cannot be shown, when a list failed. */
   failure: string | null;
 }
 
 const NO_LISTS: AssignmentLists = { leagues: [], tournaments: [], camps: [], training: [] };
 
-/** An archived program is offered only to someone who runs it already, so it can be kept or taken away. */
 export function listsFor(
   { leagues, tournaments, camps, training } = NO_LISTS,
   { leagueIds, programIds }: ChosenIds = { leagueIds: [], programIds: [] },
@@ -76,7 +72,6 @@ function phrasesOf(lists: AssignmentLists): string[] {
   ].filter((phrase) => phrase !== null);
 }
 
-/** The kinds there are to choose from, such as "leagues and camps". */
 export function assignmentPhrase(lists = NO_LISTS): string {
   return AND.format(phrasesOf(lists)) || 'leagues';
 }

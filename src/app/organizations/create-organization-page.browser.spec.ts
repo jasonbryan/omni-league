@@ -13,7 +13,6 @@ import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testi
 import { screenNamed } from '../testing/screens/screen-list';
 import { LONGEST_NAME, overLimit, pastDueOf, pastDueOfCreator } from './testing/limit-refusals';
 
-/** The back link, the three fields, and the button. */
 const FORM_STOPS = 5;
 
 const REFUSALS = [

@@ -9,8 +9,6 @@ const beginResult = v.union(
   v.object({ status: v.literal('locked') }),
 );
 
-// Counted as a failure before the password is checked, so parallel guesses cannot all pass a check
-// made before any is recorded: Convex runs the mutations one after another.
 export const begin = internalMutation({
   args: { key: v.string() },
   returns: beginResult,
@@ -59,7 +57,6 @@ export const clear = internalMutation({
   },
 });
 
-// Each row carries one pending expiry at most, so no job has to scan the table.
 export const expire = internalMutation({
   args: { id: v.id('signInFailures') },
   returns: v.null(),

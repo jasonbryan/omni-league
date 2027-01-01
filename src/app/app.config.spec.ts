@@ -15,8 +15,6 @@ import { QueryTolerantUrlSerializer } from './core/url-serializer';
 import { HlmSheet, HlmSheetContent, HlmSheetPortal } from './ui/sheet';
 import { overlayPanes, removePopoverApi, stubPopoverApi } from './ui/testing/overlay-panes';
 
-// TestBed has no server response, so provideClientHydration() warns NG0505. That warning is a test
-// artifact (the real browser receives server-rendered HTML); every other console call fails the test.
 const isTestOnlyHydrationWarning = (args: unknown[]) =>
   typeof args[0] === 'string' && args[0].startsWith('NG0505:');
 

@@ -77,7 +77,6 @@ async function settle(harness: RouterTestingHarness): Promise<void> {
 const host = (harness: RouterTestingHarness) => harness.fixture.nativeElement as HTMLElement;
 const text = (el: Element | null | undefined) =>
   (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
-// The template drops the whitespace between elements, so `textContent` runs a label into its value.
 const spaced = (el: Element | null | undefined) =>
   (el?.innerHTML ?? '')
     .replace(/<[^>]*>/g, ' ')
@@ -97,11 +96,9 @@ function details(harness: RouterTestingHarness): [string, string[]][] {
 
 const card = (harness: RouterTestingHarness) => host(harness).querySelector('#registration');
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 const at = (date: string) => Date.parse(`${date}T18:00:00Z`);
 const HOUR = 60 * 60 * 1000;
 
-// Each live result is saved to localStorage; a saved copy from one test must not seed the next one, nor a later spec file (spec files share one global).
 beforeEach(() => {
   localStorage.clear();
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
@@ -860,7 +857,6 @@ describe('PublicSeasonPage registration card', () => {
     expect(spaced(card(harness))).toContain('Registration open');
     expect(host(harness).querySelector('section[aria-labelledby="how-heading"]')).not.toBeNull();
 
-    // From 06:00 on the deadline at UTC-12 to the next change of date, 12:00 UTC the next day.
     vi.advanceTimersByTime(18 * HOUR);
     await settle(harness);
 
@@ -1018,7 +1014,6 @@ describe('PublicSeasonPage schedule', () => {
   let scrolled: ReturnType<typeof vi.fn<() => void>>;
 
   beforeEach(() => {
-    // jsdom has no scrollIntoView.
     scrolled = vi.fn<() => void>();
     Element.prototype.scrollIntoView = scrolled;
   });

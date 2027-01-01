@@ -61,14 +61,12 @@ async function registered(options: RegistrationWorldOptions = {}) {
   return { world, registration: await world.register() };
 }
 
-/** The guardian's child holds a place, and its Checkout is open. */
 async function withCheckout(options: RegistrationWorldOptions = {}) {
   const { world, registration } = await registered(options);
   await world.start(registration);
   return { world, registration, payment: (await world.payments()).at(-1)! };
 }
 
-/** What a payment writes nothing to when it has no team. */
 const teamRecords = ({ t }: RegistrationWorld) =>
   t.run(async (ctx) => ({
     assessments: await ctx.db.query('feeAssessments').collect(),
@@ -155,7 +153,6 @@ describe.each(REGISTRATIONS)('the payment of a %s registration', (kind) => {
   test('sends Stripe no name of the child', async () => {
     const { world, registration } = await registered({ kind });
     vi.stubEnv('IS_TEST', undefined);
-    // Clearly fake and too short for Stripe's key format, so secret scanning never flags it.
     vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_fixture');
     const fetchSpy = vi.fn<typeof fetch>(() =>
       Promise.resolve(

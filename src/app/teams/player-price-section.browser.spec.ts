@@ -79,9 +79,7 @@ const answered =
     openPlayerPrice(answerOf(own, more), options);
 const managed = { team: MANAGED_TEAM };
 
-/** A player's page has no invite button; a manager's has one beside Add a minor. */
 const PLAYER_STOPS = { phone: 5, desktop: 5 };
-/** The header's Add a minor button. */
 const ADD_MINOR_STOPS = 1;
 const MANAGER_STOPS = { phone: 6, desktop: 6 };
 

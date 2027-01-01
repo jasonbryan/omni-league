@@ -37,7 +37,6 @@ afterEach(() => {
 
 type CheckoutWorld = Awaited<ReturnType<typeof checkoutWorld>>['world'];
 
-/** What the payer of the one payment sees of it. */
 async function shown(world: CheckoutWorld) {
   if ('homeRows' in world) return world.homePayment();
   const payment = await world.onlyPayment();
@@ -49,7 +48,6 @@ const logged = (): unknown[] => vi.mocked(console.error).mock.calls.flat();
 const settle = ({ t }: PaymentRecords, { _id }: Doc<'payments'>, paid: boolean) =>
   t.mutation(internal.payments.settleUnconfirmed, { paymentId: _id, paid });
 
-/** A disconnected account's sessions can't be read. */
 const makeUnreadable = (world: PaymentRecords, { _id }: Doc<'payments'>) =>
   world.patchPayment(_id, { checkoutSessionId: 'cs_fake_unknown' });
 

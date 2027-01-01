@@ -1,4 +1,3 @@
-/** The options of the open list, which sits in the overlay container and not under the trigger. */
 export function selectOptions(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('[role="option"]')];
 }

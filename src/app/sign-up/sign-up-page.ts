@@ -44,11 +44,9 @@ import { HlmFieldImports } from '../ui/field';
 import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
 
-// Counted as the server counts (`String.length`), so the page and Better Auth agree on the limits.
 export const MIN_PASSWORD = 15;
 export const MAX_PASSWORD = 128;
 
-/** An email address as Better Auth's server checks it (zod 4 `z.email()`), so the page refuses exactly what the server would. */
 const EMAIL =
   /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
 
@@ -61,7 +59,6 @@ export const MESSAGES = {
   passwordShort: (n: number) => `Use at least ${MIN_PASSWORD} characters. This password has ${n}.`,
   passwordLong: (n: number) => `Use ${MAX_PASSWORD} characters or fewer. This password has ${n}.`,
   adult: 'Confirm that you are 18 or older to create an account.',
-  // The link does not wrap (whitespace-nowrap, which the mockup lacks): a link split over two lines has its centre between them, where a pointer or a focus check lands on the text around it.
   exists: 'An account with this email already exists. Sign in instead.',
   breached:
     'This password has appeared in a data breach, so it is not safe to use. Choose a different one.',
@@ -90,7 +87,6 @@ interface SignUpModel {
 type FormAlert =
   'check-unavailable' | 'rate-limited' | 'google-rate-limited' | 'unexpected' | 'offline';
 
-/** Kept in history state, not the URL, so a reload shows the same screen and no address reaches a log. */
 export const CHECK_EMAIL_STATE_KEY = 'omniCheckEmail';
 
 interface CheckEmailState {
@@ -105,9 +101,6 @@ function checkEmailStateOf(state: unknown): CheckEmailState | null {
   const { email, sentAt } = value as { email?: unknown; sentAt?: unknown };
   return typeof email === 'string' && typeof sentAt === 'number' ? { email, sentAt } : null;
 }
-
-// Class strings are the approved mockup's, written as static attributes so Angular sets them before the element is inserted: a `[class]` binding could land after the first style pass, and `transition-all` would then animate it.
-// The buttons carry `buttonVariants` output unmerged, as the mockup draws it, so `border-transparent` stays beside `border-border` and the outline button shows no edge.
 
 @Component({
   selector: 'app-sign-up-page',
@@ -292,12 +285,10 @@ function checkEmailStateOf(state: unknown): CheckEmailState | null {
                   [attr.data-invalid]="errors.password() ? 'true' : null"
                 >
                   <label hlmFieldLabel for="password">Password</label>
-                  <!-- Password and Show are one group: the check waits until focus leaves both, so tabbing or clicking to Show does not talk over its status. -->
                   <div
                     class="flex items-center gap-2"
                     (focusout)="focusLeftGroup($event) && left('password')"
                   >
-                    <!-- No maxlength: a long paste is never cut silently (WCAG 3.3.8). -->
                     <input
                       hlmInput
                       #password
@@ -313,7 +304,6 @@ function checkEmailStateOf(state: unknown): CheckEmailState | null {
                       [attr.data-matches-spartan-invalid]="errors.password() ? 'true' : null"
                       class="flex-1"
                     />
-                    <!-- The space after the sr-only span (&ngsp;) is kept on purpose: Chrome lays it out as a flex item, so the button gets the approved mockup's width. -->
                     <button
                       type="button"
                       appMousePressKeepsFocus
@@ -563,7 +553,6 @@ export class SignUpPage {
       return;
     }
     if (result.ok) {
-      // A sign-up that goes on to a registration page leaves an account that is no longer new when it opens the home.
       if (returnToOrApp(this.returnTo) === AFTER_AUTH_DEFAULT) this.homeShape.record('new');
       await this.continueToReturnTo.go();
       return;
@@ -571,7 +560,6 @@ export class SignUpPage {
     this.showFailure(result.error, password.length);
   }
 
-  /** Google needs no name, email, or password from the form, only the 18+ confirmation. */
   protected async continueWithGoogle(): Promise<void> {
     if (this.submitting() || this.googlePending()) return;
     this.formAlert.set(null);
@@ -612,7 +600,6 @@ export class SignUpPage {
     });
   }
 
-  /** Another tab may have verified and signed in since; otherwise sign-in opens with the address filled. */
   protected async signInAfterVerifying(email: string): Promise<void> {
     if (await this.auth.adoptStoredSession()) {
       await this.continueToReturnTo.go();

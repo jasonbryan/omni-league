@@ -1,6 +1,3 @@
-// The Convex adapter barrel re-exports every adapter module, so startup code that imports a value
-// from it puts the adapter code of every lazy page in the initial bundle.
-
 import assert from 'node:assert/strict';
 import { dirname, join, relative } from 'node:path';
 import { describe, it } from 'node:test';

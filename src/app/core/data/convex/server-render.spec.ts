@@ -17,9 +17,8 @@ import { snapshotDomGlobals } from './testing/dom-globals';
 
 const JSDOM_EVENT = Event;
 const JSDOM_NODE = Node;
-const JSDOM_NODE_FILTER = NodeFilter; // a function in jsdom; domino's is a plain object
+const JSDOM_NODE_FILTER = NodeFilter;
 
-// renderApplication swaps jsdom's DOM classes for domino's on the global; put them back after each test.
 let restoreDomGlobals: () => void;
 beforeEach(() => {
   restoreDomGlobals = snapshotDomGlobals();
@@ -183,8 +182,6 @@ describe('server render with renderApplication', () => {
   });
 });
 
-// Runs last in this file, after every render above. Angular's unit-test builder runs spec files
-// with `isolate: false`, so whatever this file leaves on the global is what the next file sees.
 describe('after the server renders in this file', () => {
   it("leaves jsdom's DOM classes on the global, so later spec files can dispatch events", () => {
     expect(Event).toBe(JSDOM_EVENT);

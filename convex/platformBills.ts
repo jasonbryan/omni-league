@@ -1,4 +1,3 @@
-// The monthly platform bill. Closing one is a transaction with no Stripe call; sending it can stop at any call and start again.
 import { type Infer, v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
@@ -32,7 +31,6 @@ export const BILL_PAGE_SIZE = 100;
 const cursorArg = { cursor: v.optional(v.union(v.string(), v.null())) };
 const billArgs = { platformBillId: v.id('platformBills') };
 
-/** Every page gets the period of the first one, so a run that passes midnight closes one month. */
 export const closeBills = internalMutation({
   args: { ...cursorArg, period: v.optional(v.string()) },
   returns: v.null(),
@@ -89,7 +87,6 @@ const unsentBillValidator = v.object({
 
 type UnsentBill = Infer<typeof unsentBillValidator>;
 
-/** `null` once Stripe has finalized the bill's invoice. */
 export const unsentBill = internalQuery({
   args: billArgs,
   returns: v.union(v.null(), unsentBillValidator),
@@ -139,10 +136,6 @@ export const storeFinalized = internalMutation({
     (await applyInvoice(ctx, platformBillId, invoice)) === 'applied',
 });
 
-/**
- * Every id is stored before the next call, and every key and parameter comes from what the close
- * stored, so a run that stopped anywhere, or that overlaps another, asks Stripe for the same objects.
- */
 export const sendBill = internalAction({
   args: billArgs,
   returns: v.null(),
@@ -161,7 +154,6 @@ export const sendBill = internalAction({
   },
 });
 
-/** Answers the invoice's id when it is not the bill's own: another account, currency, or total. */
 async function sendInvoice(
   ctx: ActionCtx,
   platformBillId: Id<'platformBills'>,
@@ -210,7 +202,6 @@ async function sendInvoice(
   return applied ? null : stripeInvoiceId;
 }
 
-/** Starts again each bill that a failed call left as a draft. */
 export const sendDraftBills = internalMutation({
   args: cursorArg,
   returns: v.null(),
@@ -238,10 +229,8 @@ const unpaidStatusValidator = v.union(
   v.literal('open'),
 );
 
-/** A bill moves from the last to the first, so a run that marks one does not meet it again. */
 const UNPAID_STATUSES = unpaidStatusValidator.members.map(({ value }) => value);
 
-/** Checks with Stripe each bill that is unpaid after its due date, and renews its link, which expires. */
 export const checkUnpaidBills = internalMutation({
   args: { ...cursorArg, status: v.optional(unpaidStatusValidator) },
   returns: v.null(),
@@ -268,7 +257,6 @@ export const checkUnpaidBills = internalMutation({
   },
 });
 
-/** The Stripe invoice of a bill that waits for its payment, else `null`, also for a bill the owner has cleared. */
 export const unpaidInvoice = internalQuery({
   args: billArgs,
   returns: v.union(v.null(), v.string()),
@@ -289,7 +277,6 @@ export const storeChecked = internalMutation({
     (await applyCheckedInvoice(ctx, platformBillId, invoice)) === 'applied',
 });
 
-/** Stripe is asked first, so a paid bill whose event was lost is never past due, and no answer changes nothing. */
 export const checkUnpaidBill = internalAction({
   args: billArgs,
   returns: v.null(),

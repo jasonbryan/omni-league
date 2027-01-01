@@ -159,7 +159,6 @@ describe('TeamPage: removing a player', () => {
       const FROM_FIRST_GAME =
         'Their place is paid for, but a game was scheduled for Feb 20, 2027, so it doesn’t pass to another player.';
 
-      // The answer keeps Feb 20 after the game moves later, so these hold for a moved game too.
       it.each(['2027-02-15T12:00:00Z', '2027-02-19T12:00:00Z', '2027-02-20T11:59:59Z'])(
         'passes on before the first date a game was scheduled for: %s',
         async (at) => {

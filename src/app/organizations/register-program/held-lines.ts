@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 const keyOf = (lines: readonly string[]): string => lines.join('\n');
 
-/** One of several texts, with the height of the tallest, so a change from one to another moves nothing below it. */
 @Component({
   selector: 'app-held-lines',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -23,9 +22,7 @@ const keyOf = (lines: readonly string[]): string => lines.join('\n');
 })
 export class HeldLines {
   readonly lines = input.required<readonly string[]>();
-  /** Every text it can show, `lines` among them. */
   readonly all = input.required<readonly (readonly string[])[]>();
-  /** The id of the text that shows, for `aria-describedby`. */
   readonly linesId = input<string | null>(null);
 
   protected readonly options = computed(() => {

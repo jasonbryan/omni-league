@@ -26,7 +26,6 @@ import {
   tournamentProgramFields,
 } from './test.setup';
 
-// The first moment of the UTC-12 day 2027-02-02.
 const NOW = Date.parse('2027-02-02T12:00:00Z');
 
 beforeEach(() => {
@@ -50,7 +49,6 @@ async function setup() {
 
 type Harness = Awaited<ReturnType<typeof setup>>['t'];
 
-// As the writers leave a program until the cron runs: `current`, with its last day set.
 function insertCurrent(
   t: Harness,
   organizationId: Id<'organizations'>,

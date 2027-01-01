@@ -122,5 +122,4 @@ export function tournamentQueryResults(
   return { 'tournaments:getPublicPage': tournament };
 }
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 export const at = (date: string): number => Date.parse(`${date}T18:00:00Z`);

@@ -46,7 +46,6 @@ import { SupportContact } from '../verify-email/support-contact';
 
 export const FORGOT_PASSWORD_PATH = '/forgot-password';
 
-/** The server sends one address at most one auth email a minute, so the button waits as long. */
 export const RESEND_WAIT_MS = 60_000;
 
 export const FORGOT_MESSAGES = {
@@ -78,14 +77,12 @@ type Failure = 'rate-limited' | 'failed' | 'offline';
 
 type View = 'checking' | 'loadFailed' | 'unavailable' | 'form' | 'sent';
 
-/** The address the sign-in page passes in navigation state, so it never reaches a URL. */
 function emailFromState(state: unknown): string {
   if (typeof state !== 'object' || state === null) return '';
   const email: unknown = (state as Record<string, unknown>)['email'];
   return typeof email === 'string' ? email : '';
 }
 
-/** Every address gets the same answer, so the page reveals nothing about which accounts exist. */
 @Component({
   selector: 'app-forgot-password-page',
   imports: [
@@ -452,7 +449,6 @@ export class ForgotPasswordPage {
     if (status === undefined) return 'checking';
     return status.enabled ? 'form' : 'unavailable';
   });
-  // Offline, the offline note already explains the wait, so none runs.
   private readonly waitedOut = injectPageLoadWait(
     () => this.phase() === 'checking' && this.online(),
     () => null,

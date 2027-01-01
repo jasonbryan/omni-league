@@ -6,7 +6,6 @@
 - **Date:** 2026-10-07 (revised 2026-10-07 after the owner's answer on public pages; revised again for dev-only hydration checks, the `@types/node` pin, and the indexing assumption; revised a third time to record the owner's indexing answer and the #11 / #24 adapter split)
 - **Amended:** 2026-10-08, wording only: hydration seed timing (first read of the args, not creation). See "Amendment: seed timing (2026-10-08)" at the end.
 - **Amended:** 2026-10-09, `provideConvexAuth` also accepts an injectable class (#62, PR #102). See "Amendment: injectable auth source (2026-10-09)" at the end.
-- **Amended:** 2026-10-13, by #269: `ngSkipHydration` takes a one-line why comment, with no issue link. See "Amendment: code comments (#269)" at the end. Where the sections above say the comment links an issue, the amendment applies.
 - **Amended:** 2026-10-31, by #419: app code takes `api` and `getFunctionName` from the adapter, and imports `convex/server` and `convex/_generated/api` by type only. See "Amendment: Convex server code out of the browser bundle (#419, 2026-10-31)" at the end.
 - **Amended:** 2026-11-09, by #599: `ConvexAuthSource` gains two optional members, `authEpoch` and `onOnline`. See "Amendment: authEpoch and onOnline (#599, 2026-11-09)" at the end. Where "Auth extension point" says `setAuth` runs again only when `signedIn` goes from false to true, the amendment applies.
 - **Amended:** 2026-11-23, by #699: `authEpoch` also advances when a check confirms another user's session. See the `authEpoch` row of "Amendment: authEpoch and onOnline (#599, 2026-11-09)" at the end. It adds one case and changes nothing else in the amendment.
@@ -209,7 +208,7 @@ Adopt `@angular/ssr` with `outputMode: "server"` and this route policy:
 - **Anonymous only.** Server renders never read cookies, the `Authorization` header, or any per-user state, and the server never calls `setAuth`. Public Convex queries used on these pages must not depend on the caller's identity. Personalised content (for example "you are registered") loads after hydration in a `@defer` block or a Client route.
 - **Cacheable.** Because responses are anonymous, Server routes for public pages set `headers: { 'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=300' }`. The browser always revalidates; a shared CDN may serve the page for up to 60 s and refresh in the background. The live subscription corrects counts within a second of hydration, and capacity is enforced by the registration mutation, never by the rendered number. #9 may tune the values.
 - **Query args derive only from the route and URL** (params, query string), so server and browser compute the same args and the same `TransferState` keys.
-- **SSR-safe code.** No `window`, `document`, `localStorage`, or `navigator` outside `afterNextRender`/`afterEveryRender`; no `isPlatformBrowser` branches in templates; no direct DOM manipulation. Browser-only widgets get `ngSkipHydration` on their host only with a code comment and an issue link.
+- **SSR-safe code.** No `window`, `document`, `localStorage`, or `navigator` outside `afterNextRender`/`afterEveryRender`; no `isPlatformBrowser` branches in templates; no direct DOM manipulation. Only browser-only widgets get `ngSkipHydration`, on their host.
 - **Meta tags** **(owner answer, #5)** are set with `Title` and `Meta` (`og:title`, `og:description`, `og:url`, `og:type`, `og:image` when one exists, `<link rel="canonical">`) from the same query results, during the server render.
 - **Status codes:** a public page whose primary query returns `null` (unknown slug) sets `RESPONSE_INIT` status 404 and renders the not-found view.
 
@@ -536,16 +535,6 @@ A wording clarification that matches the shipped adapter (#24, PR #38). The deci
 ## Amendment: injectable auth source (2026-10-09)
 
 `provideConvexAuth` accepts an injectable class as well as an instance. The signature in "Adapter specification" declares an instance only (`source: ConvexAuthSource`). The signature is now `source: ConvexAuthSource | Type<ConvexAuthSource>`: a class is registered with `useExisting`, so its root instance is the source. #62 (PR #102) calls `provideConvexAuth(AuthService)`. Behaviour, `setAuth`, and `clearAuth` timing are unchanged.
-
-## Amendment: code comments (#269, 2026-10-13)
-
-The owner set one rule for code comments: [AGENTS.md, Code comments](../../AGENTS.md#code-comments).
-
-| Rule in this ADR                                                | Was                                          | Now                                                                                                                              |
-| --------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Browser-only widgets and `ngSkipHydration` (SSR-safe code rule) | "only with a code comment and an issue link" | Only with a one-line code comment giving the why. The tracking issue stays open, and the PR that adds `ngSkipHydration` links it |
-
-**Why.** The comment says why the widget cannot hydrate, which the code cannot express. The PR carries the issue link.
 
 ## Amendment: Convex server code out of the browser bundle (#419, 2026-10-31)
 

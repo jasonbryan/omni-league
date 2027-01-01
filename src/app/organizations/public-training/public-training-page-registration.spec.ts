@@ -32,13 +32,11 @@ interface MineClass {
   minorNames: string[];
 }
 
-/** The sample program with a place in every class, so nothing keeps the series from opening. */
 const OPEN_SERIES: PublicTrainingData = {
   ...TUESDAY_CLINIC,
   classes: TUESDAY_CLINIC.classes.map((row) => ({ ...row, placesLeft: 5 })),
 };
 const CLASS_IDS = ['class_0', 'class_1', 'class_2'] as Id<'trainingClasses'>[];
-/** The sample program that takes a single class, each class named by its id. */
 const SINGLE_CLASS: PublicTrainingData = {
   ...OPEN_SERIES,
   allowSingleRegistration: true,
@@ -88,7 +86,6 @@ async function settle(): Promise<void> {
   }
 }
 
-/** The caller's registrations apply with their waitlist spots, so an answer to the first also answers the others with none, unless `alone`. */
 async function emit(name: string, value: unknown, { alone = false } = {}): Promise<void> {
   if (name === MINE && !alone) {
     for (const waitlist of [WAITING, WAITING_CLASSES]) {

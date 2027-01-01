@@ -52,11 +52,9 @@ async function classEntryWaits(
   return first !== null;
 }
 
-/** A waiting class entry holds the next place of its class, so that class counts as full to a new registration. */
 export async function classesWithWaitingEntries(
   ctx: Pick<QueryCtx, 'db'>,
   classes: readonly Doc<'trainingClasses'>[],
-  /** The participant's own entries do not hold a class up for the series they are about to take. */
   except?: { userId: Id<'users'>; participant: Participant },
 ): Promise<Set<Id<'trainingClasses'>>> {
   const held = new Set<Id<'trainingClasses'>>();
@@ -89,7 +87,6 @@ export async function waitlistHoldsClass(
   );
 }
 
-/** A waiting series entry holds the next place in every class, so each class counts as full to a new registration. */
 export async function seriesEntryWaits(
   ctx: Pick<QueryCtx, 'db'>,
   trainingId: Id<'trainings'>,
@@ -122,7 +119,6 @@ export async function waitingSeriesEntryOf(
   return entry?.status === 'waiting' ? entry : null;
 }
 
-/** Leaves out a promoted entry: it is already a registration, which the guardian's minors count includes. */
 export async function waitingMinorEntriesOf(
   ctx: Pick<QueryCtx, 'db'>,
   trainingId: Id<'trainings'>,
@@ -141,7 +137,6 @@ export async function waitingMinorEntriesOf(
   return entries.filter((entry) => entry.status === 'waiting');
 }
 
-// Each of the account holder and 20 minors waits for at most one entry of each class.
 const CLASS_ENTRIES_LIMIT = (MAX_MINORS_PER_SESSION + 1) * MAX_TRAINING_WEEKS;
 
 export async function waitingClassEntriesOfUser(

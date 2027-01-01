@@ -26,7 +26,6 @@ const setSession = (world: PaymentRecords, payment: Doc<'payments'>, state: Sess
 const retrieves = async (world: PaymentRecords) =>
   (await world.calls()).filter(({ operation }) => operation === 'checkout.sessions.retrieve');
 
-/** Runs the check as its schedule would, at the time the first one is due. */
 async function runCheck(world: PaymentRecords, payment: Doc<'payments'>): Promise<number> {
   const at = Math.max(Date.now(), payment.checkoutExpiresAt + 15 * MINUTE);
   vi.setSystemTime(at);

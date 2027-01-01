@@ -7,7 +7,6 @@ import schema from '../schema';
 import { modules } from '../test.setup';
 import { stripeGateway, type StripeGatewayCtx } from './gateway';
 
-// Clearly fake and too short for Stripe's key format, so secret scanning never flags it.
 const TEST_KEY = 'sk_test_fixture';
 const PRODUCTION_ORIGIN = 'https://charming-longma-28c00d.netlify.app';
 const ORGANIZATION = 'k17organizationa';
@@ -34,8 +33,6 @@ async function setup() {
     ctx.db.insert('users', { authUserId: 'auth-a', name: 'A', adultConfirmedAt: 0 }),
   );
   const user = t.withIdentity({ subject: 'auth-a', issuer: 'http://127.0.0.1:3211' });
-  // convex-test types each argument list through a conditional type that ActionCtx's generics do
-  // not satisfy, though the calls are the same.
   const ctx = { runQuery: t.query, runMutation: t.mutation } as StripeGatewayCtx;
   return {
     gateway: stripeGateway(ctx),

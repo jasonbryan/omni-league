@@ -146,11 +146,9 @@ export class FindPage {
   private readonly parsedView = computed(() => parseFindView(this.queryParams()));
   protected readonly type = computed(() => this.parsedView().type);
   protected readonly sport = computed(() => this.parsedView().sport);
-  // A view that lists organizations offers no filter, so one in the URL is ignored there, not kept out of sight in the links.
   protected readonly filters = computed(() =>
     this.mode() === 'organizations' ? NO_DIVISION_FILTERS : this.parsedView().filters,
   );
-  // A camp or a training program has no division, so on their types a filter in the URL narrows nothing; the links keep it for the types it does narrow.
   protected readonly formFilters = computed(() => {
     const type = this.type();
     return type !== undefined && DIVISIONLESS_PROGRAM_TYPES.includes(type)
@@ -187,7 +185,6 @@ export class FindPage {
     };
   });
 
-  // Read from every value of `page`, so a repeated or malformed one is page 1; only a search ignores it.
   private readonly requestedPage = toSignal(
     this.route.queryParamMap.pipe(map((params) => parseListPage(params.getAll('page')))),
     { requireSync: true },
@@ -210,7 +207,6 @@ export class FindPage {
     this.mode() === 'organizations' ? { page: this.requestedPage() } : skipToken,
   );
 
-  // Online, the previous page stays while the next one loads, and a chip's type or sport shows the skeleton; offline, a page with no saved copy shows the not-saved view instead.
   private readonly shownBrowseResults = linkedSignal<
     {
       value: FindBrowseResults | undefined;
@@ -249,7 +245,6 @@ export class FindPage {
     return value && { page: value.page, pageCount: value.pageCount, total: value.total };
   });
 
-  // The start view has no counts, so it offers each type a search lists; a search or a browse offers those with a match. The counts do not depend on the chosen type, so the last answer's types stay while the next loads and no chip moves.
   protected readonly offeredTypes = linkedSignal<
     readonly ProgramType[] | undefined,
     readonly ProgramType[] | undefined
@@ -261,12 +256,10 @@ export class FindPage {
     computation: (types, previous) => types ?? previous?.value,
   });
 
-  // A copy saved before the facets existed has none, so it still shows, with nothing to offer.
   protected readonly facets = computed(() => {
     const value = this.shownResults();
     return value && (value.facets ?? []);
   });
-  // The division filters never narrow a camp or a training program, which add no facet, so they are added to each count the form shows.
   private readonly divisionlessCount = computed(() => {
     const type = this.type();
     return (this.shownResults()?.typeCounts ?? [])
@@ -286,7 +279,6 @@ export class FindPage {
     return facets && filterGroups(facets, this.formFilters(), this.sport(), YOUTH_FIRST_AGE_ORDER);
   });
 
-  // While a filter change loads, the held page is the previous filters' result, so its count is not shown.
   protected readonly matchingCount = computed(() => {
     const facets = this.facets();
     if (facets === undefined || this.browseBusy() || !hasDivisionFilters(this.formFilters())) {
@@ -307,7 +299,6 @@ export class FindPage {
     return (filters: DivisionFilters) => findQuery(q, { type, sport, filters });
   });
 
-  /** The type, the search, and the sport, which the filter form keeps when it submits before hydration. */
   protected readonly carried = computed(() => {
     const [type, sport] = [this.type(), this.sport()];
     return [
@@ -317,7 +308,6 @@ export class FindPage {
     ];
   });
 
-  // Online, the previous page stays while the next one loads; offline, a page with no saved copy shows the not-saved view instead.
   protected readonly shownOrganizations = linkedSignal<
     { value: FindOrganizations | undefined; online: boolean },
     FindOrganizations | undefined
@@ -350,7 +340,6 @@ export class FindPage {
   private readonly searching = computed(
     () => this.mode() !== 'organizations' && !this.failed() && this.shownResults() === undefined,
   );
-  // Offline, the not-saved view replaces the skeleton, so no timer runs.
   private readonly waitedOut = injectPageLoadWait(
     () => this.searching() && this.online(),
     () => this.retryHref(),
@@ -363,7 +352,6 @@ export class FindPage {
     return this.waitedOut() ? 'error' : 'searching';
   });
 
-  // The server renders the whole page as the error view so its status is 503; the browser keeps the form and shows an alert in place of the results.
   protected readonly view = computed(() => {
     const failed = this.status() === 'error' || this.organizationsState() === 'error';
     if (failed && this.onServer) return 'server-error';
@@ -397,7 +385,6 @@ export class FindPage {
             ? 'Find beach volleyball, soccer, and softball leagues, tournaments, camps, and training programs on Omni League.'
             : `Find ${this.noun()}s on Omni League.`,
         ogType: 'website',
-        // The page of the query result, never the request's, so the canonical holds only an integer.
         path: this.canonicalPath(browseOnly),
         noindex: query !== '' || hasDivisionFilters(this.filters()),
       };

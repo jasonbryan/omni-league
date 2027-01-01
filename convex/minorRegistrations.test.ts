@@ -16,7 +16,6 @@ import {
 import { asked, participantFields } from './savedMinors.setup';
 import { OPEN_NOW } from './tournamentWorld.setup';
 
-/** A rename reads pages of 100. */
 const MORE_THAN_TWO_PAGES = 230;
 
 const GONE = {
@@ -71,7 +70,6 @@ const participantsIn = async (world: RegistrationWorld) => {
   return [...registrations, ...entries].map(({ participant }) => participant);
 };
 
-/** As the page sends it. */
 const send = (
   world: RegistrationWorld,
   how: 'register' | 'join',
@@ -95,7 +93,6 @@ const send = (
     : caller.mutation(api.trainingWaitlist.join, args);
 };
 
-/** The names an organizer reads on the lists of registered and waiting people. */
 async function namesListed(world: RegistrationWorld): Promise<string[]> {
   const admin = world.as(world.admin);
   const rows =
@@ -180,7 +177,6 @@ describe.each(REGISTRATIONS)('a saved minor in a %s', (kind) => {
     await world.promote(entry);
     expect(await homeNames(world)).toEqual(['Sam Rivera']);
 
-    // The promoted entry keeps a copy too.
     await rename(world, minorId, 'Sam R. Rivera');
     const copies = (await participantsIn(world)).filter((copy) => copy.kind === 'minor');
     expect(copies).toEqual(Array(2).fill({ kind: 'minor', minorId, minorName: 'Sam R. Rivera' }));

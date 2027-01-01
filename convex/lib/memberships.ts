@@ -4,8 +4,6 @@ import { authUserIdByEmail } from './authUsers';
 import type { Role } from './roles';
 import { BACKFILL_SCAN_LIMIT } from './tenantWrites';
 
-// Every writer of `memberships` rows goes through here, so `organizations.staffCount` stays equal to their count; a new writer does too.
-
 const USER_MEMBERSHIPS_BATCH = 100;
 
 export interface Assignments {
@@ -26,7 +24,6 @@ export async function recountMemberships(
   return rows.length;
 }
 
-/** The membership of the account with this address, which must be normalised first. */
 export async function membershipByEmail(
   ctx: Pick<QueryCtx, 'db' | 'runQuery'>,
   organizationId: Id<'organizations'>,
@@ -55,7 +52,6 @@ async function changeStaffCount(
   change: 1 | -1,
 ): Promise<void> {
   const organization = await ctx.db.get('organizations', organizationId);
-  // A gone organization has no counter, and a throw would roll back the account deletion that reached here.
   if (!organization) return;
   await ctx.db.patch('organizations', organizationId, {
     staffCount: Math.max(0, organization.staffCount + change),
@@ -80,7 +76,6 @@ export async function insertMembership(
   return membershipId;
 }
 
-/** For whoever creates the organization. */
 export async function insertOwnerMembership(
   ctx: MutationCtx,
   userId: Id<'users'>,
@@ -89,7 +84,6 @@ export async function insertOwnerMembership(
   return insertMembership(ctx, userId, organizationId, 'owner');
 }
 
-// An empty `programIds` is left out, as `insertMembership` leaves it, so a changed membership matches an invited one.
 export async function updateMembershipRole(
   ctx: Pick<MutationCtx, 'db'>,
   membership: Doc<'memberships'>,
@@ -125,7 +119,6 @@ async function firstMembershipWithRole(
     .first();
 }
 
-/** Never throws, because a throw would roll back the account deletion that reached here. A manager is not promoted, because that would show them payments. */
 async function replaceLastOwner(
   ctx: Pick<MutationCtx, 'db'>,
   organizationId: Id<'organizations'>,

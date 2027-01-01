@@ -30,7 +30,6 @@ describe('SeasonPrices in a browser', () => {
   afterEach(() => vi.restoreAllMocks());
 
   const panel = () => document.querySelector<HTMLElement>('#prices-form');
-  /** The panel's controls while it is open, and the card's otherwise. */
   const front = () => panel() ?? card;
   const button = (label: string) =>
     [...front().querySelectorAll('button')].find((each) => text(each)?.startsWith(label))!;
@@ -112,7 +111,6 @@ describe('SeasonPrices in a browser', () => {
         await edit('450');
         setBrowserOnline(false);
         await o.flush();
-        // Playwright waits for an `aria-disabled` button to be enabled before it clicks.
         button('Save').click();
         await o.flush();
         expect(alert().textContent).toContain("You're offline.");
@@ -155,7 +153,6 @@ describe('SeasonPrices in a browser', () => {
       await userEvent.fill(field(id), '1');
       field(id).blur();
       await vi.waitFor(() => expect(part(`${id}-error`)).not.toBeNull());
-      // Leaves only the top of the field on screen, under the footer.
       panel()!
         .querySelector('[data-slot="form-panel-body"]')!
         .scrollBy(0, field(id).getBoundingClientRect().top - (innerHeight - 20));

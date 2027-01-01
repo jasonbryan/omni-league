@@ -1,10 +1,6 @@
 const holders = new Set<object>();
 let held: Element[] = [];
 
-/**
- * Makes the page behind an open panel `inert`, until every panel that holds it has released it.
- * A late reply on the page focuses its status, which would interrupt typing in the panel.
- */
 export function holdPage(holder: object): void {
   const alreadyHeld = holders.size > 0;
   holders.add(holder);

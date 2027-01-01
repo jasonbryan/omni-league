@@ -9,7 +9,6 @@ const names = [
   ['seed', /^npx convex run seed:demo --preview-name staging$/],
 ];
 
-/** @param {Record<string, { code: number, output?: string }[]>} failures results by step, in order */
 async function steps(failures = {}) {
   const ran = [];
   const error = await deployStaging(async (command) => {

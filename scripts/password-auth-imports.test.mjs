@@ -1,6 +1,3 @@
-// The password requests and refusal mapping leave the initial bundle only while no eager file
-// imports `password-auth.ts` at runtime and the pages import it statically.
-
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, dirname } from 'node:path';
@@ -27,7 +24,6 @@ function sourceFiles(dir) {
 
 const namesTarget = (file, specifier) => resolve(dirname(file), specifier) === TARGET.slice(0, -3);
 
-/** Every import of the module outside specs: how it is imported, by file. */
 function importsOfTarget() {
   const found = [];
   for (const file of sourceFiles(APP)) {

@@ -85,7 +85,6 @@ describe('SessionPriceEditor in a camp session row', () => {
     await emit({ ...PRICED, priceCents: 15000 });
   }
 
-  /** Typed places hold the panel open after the price is saved. */
   async function typePlaces(value: string) {
     const element = panel()!.querySelector<HTMLInputElement>('app-places-editor input')!;
     element.value = value;

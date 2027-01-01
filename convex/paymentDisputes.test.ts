@@ -30,7 +30,6 @@ import { registrationWorld, type RegistrationKind } from './registrationWorld.se
 type AnyWorld = Pick<PaymentWorld, 't' | 'a' | 'as' | 'admin' | 'payments' | 'patchPayment'>;
 
 const SECONDS = NOW / 1000;
-/** As the account holder is named in the app. */
 const nameOf = ({ name }: { name: string }) => `Name ${name}`;
 const inDays = (days: number) => SECONDS + (days * DAY) / 1000;
 
@@ -42,7 +41,6 @@ const shown = async (world: AnyWorld) =>
 const attention = async ({ as, a, admin }: AnyWorld) =>
   (await as(admin).query(api.organizations.getAttention, { organizationId: a })).disputedPayments;
 
-/** Pays the newest pending payment. */
 async function pay(world: AnyWorld, start: () => Promise<unknown>): Promise<Doc<'payments'>> {
   await start();
   const pending = (await world.payments()).at(-1)!;
@@ -82,7 +80,6 @@ async function paidPlayer(options: Parameters<typeof paymentWorld>[0] = {}) {
 
 type SystemFields = Pick<Doc<'payments'>, '_id' | '_creationTime'>;
 
-/** Rows of `payment` with an open dispute, on the same account unless `fields` say otherwise. */
 const addDisputes = (
   { t }: AnyWorld,
   payment: Doc<'payments'>,

@@ -7,17 +7,13 @@ import { freePrepaidSlots, isEntryActive, isPaidAssessment } from './teamConfirm
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
-/** `null` with no player price. */
 export function pricedPlayers(ctx: Ctx, team: Doc<'teams'>): Promise<Priced | null> {
   return pricedAt(ctx, team, 'playerPriceCents');
 }
 
 export interface PlayerCharge {
-  /** The team's pending payment pays for the entry's place, or may, so a player payment now could pay for it twice. */
   heldByTeamPayment: boolean;
-  /** Already, before this payment. */
   active: boolean;
-  /** 1 when this payment is the first to pay for the entry's place. */
   count: 0 | 1;
   fee: CheckoutFee;
 }
@@ -47,7 +43,6 @@ export async function playerCharge(
 
 export interface NewEntryPlace {
   freeSlots: number;
-  /** As `PlayerCharge.heldByTeamPayment`, for an entry not yet on the roster. */
   heldByTeamPayment: boolean;
 }
 
@@ -59,12 +54,10 @@ export async function newEntryPlace(ctx: Ctx, price: Priced): Promise<NewEntryPl
   };
 }
 
-/** The fee `playerCharge` gives an entry once it is rostered, where it takes a free slot first. */
 export function newEntryFee(price: ParentPrice, freeSlots: number): CheckoutFee {
   return checkoutFee(price, freeSlots > 0 ? 0 : 1);
 }
 
-/** The place of a player who left while places still pass on is free once the payment is paid, so it counts as empty already. */
 async function teamPaymentHoldsSlot(ctx: Ctx, { team, parent }: Priced): Promise<boolean> {
   const reserved = await ctx.db
     .query('feeAssessments')

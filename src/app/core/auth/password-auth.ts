@@ -12,7 +12,6 @@ export type SignUpFailure =
   | 'rate-limited'
   | 'unexpected';
 
-/** `signedIn: false` when the account waits for its email to be verified: the answer carries no session. */
 export type SignUpResult = { ok: true; signedIn: boolean } | { ok: false; error: SignUpFailure };
 
 export interface SignUpInput {
@@ -22,7 +21,6 @@ export interface SignUpInput {
   callbackURL?: string | undefined;
 }
 
-/** `incorrect` covers a wrong password and an email with no account alike, so the answer does not reveal which emails have accounts. */
 export type SignInFailure =
   | 'incorrect'
   | 'unverified'
@@ -48,7 +46,6 @@ interface AuthError {
   status: number;
   code?: string;
   message?: string;
-  /** Sent with convex/auth.ts's TOO_MANY_ATTEMPTS: the seconds until the next attempt may go. */
   retryAfterSeconds?: unknown;
 }
 
@@ -70,7 +67,6 @@ export async function requestSignUp(
   let error: AuthError | null;
   let data: { token?: string | null } | null;
   try {
-    // `adultConfirmed` is this app's field, which Better Auth's types do not know.
     const body = {
       name,
       email: email.trim(),
@@ -100,17 +96,12 @@ export async function requestSignIn(
   return { ok: true };
 }
 
-/**
- * Better Auth's body validation (`VALIDATION_ERROR`, 400) joins one `[body.<field>] <message>` per issue with `; `. Only a refusal
- * whose every issue is on `email` is the Email field's error; any other field is unexpected here.
- */
 function isEmailValidationError(message: string | undefined): boolean {
   if (!message) return false;
   return message.split(/; (?=\[)/).every((issue) => issue.startsWith('[body.email] '));
 }
 
 function signInFailureOf(error: AuthError): SignInResult {
-  // Sign-up refuses a password over 128 characters, so no account has one: it is a wrong password.
   if (error.status === 401 || error.code === 'PASSWORD_TOO_LONG') {
     return { ok: false, error: 'incorrect' };
   }
@@ -130,7 +121,6 @@ function signInFailureOf(error: AuthError): SignInResult {
           : DEFAULT_RETRY_AFTER_SECONDS,
     };
   }
-  // The per-IP limit answers before any route runs, so its 429 has no code.
   if (error.status === 429) return { ok: false, error: 'rate-limited' };
   if (
     error.code === 'INVALID_EMAIL' ||
@@ -148,7 +138,6 @@ function failureOf(error: AuthError): SignUpFailure {
   if (error.code === 'VALIDATION_ERROR' && isEmailValidationError(error.message)) {
     return 'invalid-email';
   }
-  // The breached-password check fails closed with a 500 whose message starts this way.
   if (error.status === 500 && error.message?.startsWith('Failed to check password')) {
     return 'check-unavailable';
   }

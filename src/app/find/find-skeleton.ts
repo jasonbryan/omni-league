@@ -4,7 +4,6 @@ import { HlmSkeleton } from '../ui/skeleton';
 
 const BAR = 'block rounded-md';
 
-// A phone wraps a row's text by an amount a skeleton cannot know, so its rows take the height of the shortest wrapped row.
 @Component({
   selector: 'app-find-skeleton',
   imports: [HlmCard, HlmSkeleton],

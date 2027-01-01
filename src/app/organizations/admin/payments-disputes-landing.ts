@@ -6,7 +6,6 @@ import { adminPath } from './admin-path';
 export const DISPUTES_FRAGMENT = 'disputes';
 const PAYMENTS = 'payments';
 
-/** Provided by the admin area, as `CreateFormLanding` is and for the same reason. */
 @Injectable()
 export class PaymentsDisputesLanding extends FragmentLanding {
   constructor() {

@@ -27,7 +27,6 @@ describe('PublicSeasonPage landing at #standings', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    // jsdom has no scrollIntoView.
     scrolled = vi.fn<() => void>();
     Element.prototype.scrollIntoView = scrolled;
   });

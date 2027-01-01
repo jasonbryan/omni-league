@@ -9,7 +9,6 @@ export function poolHasResult({ games }: Pick<PublicPool, 'games'>): boolean {
   return games.some((game) => game.score !== undefined || game.forfeit !== undefined);
 }
 
-/** The first team's score comes first, as the game lists its teams. */
 export function poolGameResultText(game: Game): string | null {
   const forfeited = game.forfeit === undefined ? null : `${game.teams[game.forfeit]} forfeited.`;
   const outcome = game.winner === undefined ? null : `${game.teams[game.winner]} won.`;

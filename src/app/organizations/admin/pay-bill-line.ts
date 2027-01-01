@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 import type { AlertText } from './alert-text';
 
-/** What the viewer can do on the Payments page, after the text that names a platform bill or a Stripe account. Empty for a text with nothing to do there. */
 @Component({
   selector: 'app-pay-bill-line',
   imports: [RouterLink],

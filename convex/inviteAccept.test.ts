@@ -411,8 +411,6 @@ describe('invites.accept', () => {
 
   test('a caller who is already a member is refused, keeps one membership, and the invite stays pending', async () => {
     const s = await setup();
-    // Fran already organizes in A, so an admin invite for her address cannot be created: the invite
-    // is written first and she joins afterwards.
     const { token, inviteId } = await invite(s, 'newcomer@example.test');
     await s.t.run((ctx) => ctx.db.patch('invites', inviteId, { email: 'fran@example.test' }));
     expect(await refusalCode(s.asFran.mutation(api.invites.accept, { token }))).toBe(

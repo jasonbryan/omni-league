@@ -25,13 +25,10 @@ export const appConfig: ApplicationConfig = {
     { provide: TitleStrategy, useClass: PageTitleStrategy },
     provideLoadedAddressOnFailedFirstNavigation(),
     provideFocusMainAfterNavigation(),
-    // A query string the router cannot decode (`?ref=%`) is dropped, as the server handler drops it, so hydration keeps the page instead of navigating to `/`.
     { provide: UrlSerializer, useClass: QueryTolerantUrlSerializer },
     provideClientHydration(),
     provideConvex(),
-    // The browser Convex client authenticates with Better Auth's JWT. The server ignores it: AUTH_CLIENT is null there, so server renders stay anonymous.
     provideConvexAuth(AuthService),
-    // Registers a worker only in production builds with angular.json's `serviceWorker` option, so development and kill-switch builds register none.
     provideServiceWorker(
       'ngsw-worker.js',
       serviceWorkerRegistration(SERVICE_WORKER_BUILD, isDevMode()),

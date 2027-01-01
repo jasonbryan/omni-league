@@ -6,7 +6,6 @@ interface RefusedSocket {
   refuse: boolean;
 }
 
-/** Playwright has no unroute for WebSocket routes, so the handler switches to passing sockets through. */
 export async function refuseSocket(page: Page): Promise<RefusedSocket> {
   const socket: RefusedSocket = { refuse: true };
   await page.routeWebSocket(CONVEX_SOCKET, (ws) => {

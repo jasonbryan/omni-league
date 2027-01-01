@@ -1,5 +1,3 @@
-// Stripe's smallest USD charge. Stripe also requires the application fee to stay below the charge,
-// so a Checkout leaves at least this much to the organization.
 export const STRIPE_MINIMUM_CHARGE_CENTS = 50;
 export const MAX_FEE_BPS = 9999;
 const BPS_PER_WHOLE = 10_000;
@@ -25,7 +23,6 @@ export interface ApplicationFee {
   shortfall: Cents;
 }
 
-/** A Checkout always has an amount. */
 export type CheckoutFee = ApplicationFee & { amount: Cents };
 
 export function applicationFee(input: ApplicationFeeInput & { checkout: true }): CheckoutFee;

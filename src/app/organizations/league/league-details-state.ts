@@ -26,7 +26,6 @@ export type DetailsField = Extract<
   'name' | 'format' | 'minimumRosterSize' | 'level' | 'ageGroup'
 >;
 
-// The order of the page, which is the order focus follows to the first invalid field.
 export const DETAILS_FIELDS: readonly DetailsField[] = [
   'name',
   'format',
@@ -54,7 +53,6 @@ export type ExpectedDetails = NonNullable<FunctionArgs<typeof api.leagues.update
 
 export type NoteField = 'name' | DivisionDetail;
 
-// The order of the page, which is the order the notes are announced in.
 const NOTE_FIELDS: readonly NoteField[] = [
   'name',
   'gender',
@@ -99,7 +97,6 @@ function expectedOf(name: string, division: SavedDivision): ExpectedDetails {
   };
 }
 
-// The refusal's data is the server's own, so only its outline is checked.
 function currentLeagueOf(failure: unknown): CurrentLeague | null {
   if (!(failure instanceof ConvexError)) return null;
   const current = (failure.data as Record<string, unknown>)['current'] as
@@ -138,7 +135,6 @@ export class LeagueDetails {
   readonly announcement: Signal<readonly string[]>;
 
   private readonly baselineName = signal('');
-  // Held here because the division's own baseline is undefined in the create-a-league form.
   private baselineDivision: SavedDivision | null = null;
   private readonly nameNote = linkedSignal<string, FieldNote | null>({
     source: () => this.model().name,
@@ -176,7 +172,6 @@ export class LeagueDetails {
     };
     const changed: Record<DetailsField, () => boolean> = {
       name: () => this.fields.name().dirty(),
-      // A chosen chip or option is always valid, so leaving it cannot show an error.
       format: () => false,
       minimumRosterSize: changedSince(this.division.minimumText),
       level: () => false,
@@ -242,7 +237,6 @@ export class LeagueDetails {
     const baselineDivision = this.baselineDivision;
     if (!baselineDivision) throw new Error('LeagueDetails.submit before load');
     this.alert.set(null);
-    // Enter in Name submits before Name is left.
     this.fillDivisionFromName();
     let firstInvalid: DetailsField | null = null;
     for (const field of DETAILS_FIELDS) {
@@ -274,7 +268,6 @@ export class LeagueDetails {
     }
   }
 
-  // Only a rename can state a division, so a form saved without touching the name keeps its choices.
   private fillDivisionFromName(): void {
     const name = this.model().name;
     if (name.trim() === this.baselineName().trim()) return;

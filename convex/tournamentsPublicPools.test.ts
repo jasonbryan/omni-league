@@ -16,17 +16,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The day after the Gulf Coast Beach Open's registration deadline, 2030-05-20. */
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
 const GAME_INDEX = 'by_tournamentId_and_stage_and_round_and_slot';
 
 let registeredAt = 1_000;
 
-/**
- * Six teams in 2 pools of 3: Pool A holds Team 01, Team 04, and Team 05, Pool B Team 02, Team 03, and Team 06.
- * Eight teams make 2 pools of 4: Pool A holds Team 01, Team 04, Team 05, and Team 08.
- */
 async function worldWithPools(sport: Sport = 'beachVolleyball', createGames = true, teamCount = 6) {
   vi.useFakeTimers({ now: AFTER_DEADLINE });
   const s = await tournamentWorld();
@@ -84,7 +79,6 @@ async function gameBetween(
   return games.find((game) => wanted.every((teamId) => game.teamIds.includes(teamId)))!;
 }
 
-/** Enters a result, with `winnerPoints` for the team numbered `winner` and `loserPoints` for the other. */
 async function play(
   s: TournamentWorld,
   teamIds: readonly Id<'teams'>[],
@@ -248,7 +242,6 @@ describe('tournaments.getPublicPage: pools', () => {
 
 describe('tournaments.getPublicPage: pool order follows the bracket', () => {
   test('lists teams level on everything but what they scored against each other by that score, at one shared place', async () => {
-    // Each of Team 01, 04, and 05 beats one of the others by 6, so they score 45, 40, and 49 against each other.
     const { s, teamIds } = await worldWithPools();
     await play(s, teamIds, [1, 4], [21, 15]);
     await play(s, teamIds, [4, 5], [25, 19]);
@@ -262,7 +255,6 @@ describe('tournaments.getPublicPage: pool order follows the bracket', () => {
   });
 
   test('keeps a team that has not played the level teams in the given order with them, in the soccer pool of 4', async () => {
-    // Team 05 beat Team 04, and Team 01 played neither; Teams 01, 04, and 05 are level on points, goal difference, and goals scored.
     const { s, teamIds } = await worldWithPools('soccer', true, 8);
     await play(s, teamIds, [5, 4], [2, 0], 'soccer');
     await play(s, teamIds, [8, 5], [2, 1], 'soccer');
@@ -297,7 +289,6 @@ describe('tournaments.getPublicPage: pool order follows the bracket', () => {
   });
 });
 
-/** A repeatable stream of numbers in [0, 1), so a failing case can be played again. */
 function randoms(seed: number): () => number {
   let state = seed;
   return () => {
@@ -307,7 +298,6 @@ function randoms(seed: number): () => number {
 }
 
 describe('tournaments.getPublicPage: the rows are the order the bracket takes', () => {
-  // Narrow ranges make level teams common, and a fixed margin makes a circle of wins level on everything but the points scored.
   const pick = (random: () => number, values: readonly number[]) =>
     values[Math.floor(random() * values.length)];
   const SCORES: Record<Sport, (random: () => number) => Score> = {

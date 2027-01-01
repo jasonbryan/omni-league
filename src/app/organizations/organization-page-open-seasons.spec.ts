@@ -23,7 +23,6 @@ const OPEN_SEASONS = 'seasons:listOpenForOrganization';
 const ORG = '/organizations/gulf-coast-sport-social';
 const HOUR = 60 * 60 * 1000;
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 const at = (date: string) => Date.parse(`${date}T18:00:00Z`);
 
 let client: FakeConvexClient;
@@ -115,7 +114,6 @@ const SUMMER_4S = {
 const FREE = { teamPriceCents: 0, playerPriceCents: 0, feeShownToPayer: false };
 const TEAM_PRICED = { ...FREE, teamPriceCents: 40000 };
 
-// The query returns the latest deadline first; the page reorders them.
 const OPEN: PublicOpenSeasonRows = [
   { ...SUMMER_4S, minimumRosterSize: 4, ...FREE, league: SUNDAY_4S },
   { ...SUMMER_7V7, minimumRosterSize: 7, ...TEAM_PRICED, league: COED_7V7 },
@@ -640,7 +638,6 @@ describe('the Registration open section', () => {
       ).toEqual(['Coed 7v7 Rec', 'Sunday Reverse Coed 4s']);
       expect(rowStatus(harness, 1)[0]).toBe('Registration open');
 
-      // From 06:00 on the date at UTC-12 to the next change of date, 12:00 UTC the next day.
       vi.advanceTimersByTime(18 * HOUR);
       await settle(harness);
 
@@ -800,7 +797,6 @@ describe('the Registration open section', () => {
       url: string,
       open: PublicOpenSeasonRows | undefined,
     ): Promise<void> {
-      // The copy saved when the view was shown would fill the section at once.
       for (const key of Object.keys(localStorage)) {
         if (key.startsWith('cvx-saved:seasons:listOpenForOrganization')) {
           localStorage.removeItem(key);
@@ -878,7 +874,6 @@ describe('the Registration open section', () => {
       await emit(harness, queryResults(withSeasons(ALL_SPORTS)));
       await visit(harness, `${ORG}/sports/soccer`, SOCCER);
       await visit(harness, `${ORG}/sports/softball`, NO_SOFTBALL);
-      // With several sports a format means nothing on All sports, so the page drops it.
       await visit(harness, `${ORG}?format=4v4`, undefined);
       expect(skeletonCards(harness)).toBe(4);
     });
@@ -887,7 +882,6 @@ describe('the Registration open section', () => {
       const harness = await open();
       await emit(harness, queryResults(withSeasons(ALL_SPORTS)));
       await visit(harness, `${ORG}/sports/softball`, undefined);
-      // Only rule 3 answers this view, so a Softball view recorded as empty would give 0.
       await visit(harness, `${ORG}/sports/soccer?gender=coed`, undefined);
       expect(skeletonCards(harness)).toBe(ALL_SPORTS.length);
     });

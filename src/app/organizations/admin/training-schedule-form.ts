@@ -57,7 +57,6 @@ const TIMES: readonly Entry[] = [
   { field: 'endTime', id: 'end-time', label: 'End time', description: 'After the start time.' },
 ];
 
-// Monday first, as the week reads in a schedule.
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 
 const FOCUS_SELECTOR: Record<Exclude<TrainingPatternField, 'weekday'>, string> = {

@@ -8,7 +8,6 @@ import { seedTournament } from './support/tournament';
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
 const PUBLIC_PAGE_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
-/** Netlify removes the spaces after the commas. */
 const noSpaces = (value: string | undefined) => value?.replace(/\s+/g, '');
 
 const SUNDAY = 'Sunday Reverse Coed 4s';
@@ -28,11 +27,9 @@ const OPEN_SEASON = {
 
 interface Seeded {
   tenant: Tenant;
-  /** The unique word in the organization's name, which finds only this tenant's leagues. */
   id: string;
 }
 
-/** Local runs only. Each test seeds its own organization, whose name holds a word no other organization has. */
 async function seed(): Promise<Seeded> {
   const tenant = await seedTenant({
     name: 'Gulf Coast Sport & Social',
@@ -135,14 +132,12 @@ test.describe('find a program: raw server HTML', () => {
 const FIELD = 'Larkspur Turf Center';
 const FIELD_ADDRESS = '455 Larkspur Mesa Dr, Lakewood, CO 80228';
 
-/** Names that sort before any other tenant's, so a sport view lists them among its first rows. */
 const GIRLS_ROOKIES = '00 Girls Rookies';
 const GIRLS_SELECT = '00 Girls Select';
 const BOYS_ROOKIES = '00 Boys Rookies';
 const WOMEN_ELEVEN = '00 Women Eleven';
 const GIRLS_SANDS = '00 Girls Sands';
 
-/** A test that reads live rows takes an age group no other test seeds (u10 is shared by the raw-HTML tests and `seedDivisions`), so another test's leagues never crowd or re-sort its list. */
 async function seedYouth(
   ageGroup: 'u10' | 'over30' | 'over35' | 'over40' | 'over50' = 'u10',
 ): Promise<Tenant> {
@@ -210,7 +205,6 @@ test.describe('find a program: sport chips and division filters, raw server HTML
     for (const other of [BOYS_ROOKIES, WOMEN_ELEVEN, GIRLS_SANDS]) {
       expect(names).not.toContain(other);
     }
-    // A camp has no division, so the filters leave it listed.
     for (const row of resultsSection(html)
       .split('</li>')
       .filter((part) => part.includes('<h3') && !/>\s*Camp\s*</.test(part))) {
@@ -290,8 +284,3 @@ test.describe('find a program: leagues and tournaments', () => {
     ]);
   });
 });
-
-// WebKit records no layout-shift entries, so the layout tests that watch them run in Chromium only.
-
-// The start view offers Camps and Training, which leave the row when nothing of theirs matches, after the chips before them.
-// The count bar is a 224px placeholder and the loaded line is a block, so only their width differs.

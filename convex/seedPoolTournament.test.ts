@@ -204,7 +204,6 @@ describe('seed:demo: the Fall Pool Play Open has results for half of its pool ga
 describe('seed:demo: the Fall Pool Play Open has a pool game for player@ to report and a report for admin@ to confirm', () => {
   const PLAYER = { email: DEMO_ACCOUNTS.player.email, authUserId: 'auth-player' };
 
-  /** The people of the pool teams, with player@ in the place of Sandbar Six's earlier captain. */
   const people = () => [...PEOPLE.filter((person) => person.email !== PLAYER.email), PLAYER, ADMIN];
 
   async function reportsOf(t: T) {

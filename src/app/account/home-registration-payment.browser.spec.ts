@@ -25,7 +25,6 @@ import {
 type Opened = Awaited<ReturnType<typeof openHomePayments>>;
 type Payment = Parameters<typeof campWith>[0];
 
-/** The camp in the state, beside a training series that is due. */
 const shown =
   (payment: Payment, query = '', simulated = false, series = SERIES_ROW) =>
   () =>
@@ -47,7 +46,6 @@ async function refused(): Promise<Opened> {
   return o;
 }
 
-/** Both cards' links, the Pay of the series, and the page's own: the camp's Pay adds one. */
 const REST = 5;
 
 const STATES = [

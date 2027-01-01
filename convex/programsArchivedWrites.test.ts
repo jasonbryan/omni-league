@@ -41,10 +41,8 @@ const SEASON_TOKEN = 'season-invite-token';
 const TOURNAMENT_TOKEN = 'tournament-invite-token';
 const SCORE: Score = { kind: 'sets', sets: [{ a: 21, b: 10 }] };
 
-/** Only camps and training programs have coaches. */
 const COACHED = ['camp', 'training'] as const;
 
-/** A program of each type with a row for every write to name. */
 async function fullWorld() {
   const w = await archiveWorld();
   const { a, season, gulf, captain, rival, player, guardian, stranger, traveller, admin } = w;
@@ -227,7 +225,6 @@ const coachWrites = (type: (typeof COACHED)[number]): Record<string, Write> => {
   };
 };
 
-/** Every write to a program, by who may make it while the program is current. */
 const REFUSED: Record<ProgramType, Record<string, Write>> = {
   league: {
     'freeAgents.place': (w) =>
@@ -490,7 +487,6 @@ const REFUSED: Record<ProgramType, Record<string, Write>> = {
   },
 };
 
-/** Refused with the answer of a program that is not published, to anyone from the public side. */
 const REFUSED_TO_JOIN: Record<ProgramType, Record<string, Write>> = {
   league: {
     'teams.register': (w) =>
@@ -537,7 +533,6 @@ const REFUSED_TO_JOIN: Record<ProgramType, Record<string, Write>> = {
   },
 };
 
-/** Payments, a guardian's own minors, and taking access away go on. */
 const KEPT: Record<string, { type: ProgramType; write: Write }[]> = {
   'payments.start': [
     {
@@ -614,7 +609,6 @@ const KEPT: Record<string, { type: ProgramType; write: Write }[]> = {
   ],
 };
 
-/** Writes to an organization, an account, or a new program, which no archived program is part of. */
 const NOT_ABOUT_ONE_PROGRAM = [
   'camps.create',
   'customLevels.create',

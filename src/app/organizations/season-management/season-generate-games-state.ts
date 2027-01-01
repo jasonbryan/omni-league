@@ -41,7 +41,6 @@ export interface RoundRobinSource {
   games: readonly ScheduleGame[];
 }
 
-/** What the form holds. The teams are kept as those left out, so one that joins while it is open is included. */
 export interface RoundRobinDraft {
   weekdays: number[];
   startTimes: string[];
@@ -131,7 +130,6 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 const timeOf = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
-/** The last time plus the gap between the last two, or an hour after a single time; empty past midnight. */
 export function nextStartTime(startTimes: readonly string[]): string {
   const [before, last] = [startTimes.at(-2), startTimes.at(-1)];
   if (!last) return '';
@@ -150,13 +148,11 @@ const fieldOf = (failure: unknown): RoundRobinField | null => {
   return ROUND_ROBIN_FIELDS.find((field) => field === name) ?? null;
 };
 
-/** The rules are `convex/lib/roundRobinInput.ts` and the plan is `convex/lib/roundRobin.ts`, which the server runs again. */
 export class RoundRobinFormState {
   readonly model: WritableSignal<RoundRobinDraft> = signal(EMPTY);
   readonly fields: FieldTree<RoundRobinDraft>;
   readonly submitting = signal(false);
   readonly alert = signal<GenerateAlertKind | null>(null);
-  /** Whether the closed "Dates and teams" holds a field the user has to see. */
   readonly detailsOpen: WritableSignal<boolean>;
 
   readonly teamIds = computed(() => {
@@ -246,7 +242,6 @@ export class RoundRobinFormState {
     return this.shownTimes[index].shown() ? (this.clientErrors().startTimes[index] ?? null) : null;
   }
 
-  /** A refusal of the server's about the times, which names none of them. */
   readonly timesRefusal = computed(() => this.refusedMessage('startTimes'));
 
   toggleWeekday(day: number): void {
@@ -283,7 +278,6 @@ export class RoundRobinFormState {
     this.shown[field].left();
   }
 
-  /** An untouched empty field is checked only when focus stays in the form. */
   textLeft(field: 'gamesAtOnce' | 'firstDate' | 'lastDate', stayedInForm: boolean): void {
     const value = this.model()[field];
     if (stayedInForm || value !== '' || this.fields[field]().dirty()) this.shown[field].left();
@@ -294,7 +288,6 @@ export class RoundRobinFormState {
     const { startTimes } = this.model();
     const dirty = this.fields.startTimes[index]?.().dirty() ?? false;
     if (stayedInForm || startTimes[index] !== '' || dirty) this.shownTimes[index].left();
-    // A time is repeated by what another field holds.
     for (const [at, time] of startTimes.entries()) if (time !== '') this.shownTimes[at].left();
   }
 

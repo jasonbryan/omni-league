@@ -120,8 +120,6 @@ test.describe('League management: publishing a season', () => {
     await expect(dialog(page)).toHaveAttribute('aria-modal', 'true');
     await expect(page.locator('app-league-management')).toHaveAttribute('inert', '');
     await screenshot(page, testInfo, '126-publish-confirm');
-    // The modal holds focus, so the page-wide Tab walk (which expects to leave the page) does not
-    // apply: axe, and a Tab that cycles inside the dialog.
     expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
     await page.keyboard.press(tabKey(page));
     await expect(dialog(page).getByRole('button', { name: 'Publish season' })).toBeFocused();

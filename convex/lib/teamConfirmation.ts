@@ -1,4 +1,3 @@
-// The only writer of `teams.confirmedAt` and `teams.unpaidEntryCount`, and the one place that says which players are active.
 import { v, type Infer } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
@@ -13,10 +12,8 @@ import { newestPlayerPayment, newestTeamPayment, playerPaymentsOfTeam } from './
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type PricedParent = Pick<ParentDoc, 'minimumRosterSize' | 'teamPriceCents' | 'playerPriceCents'>;
 
-/** An organizer may mark a `due` price paid offline. */
 export type PriceState = 'due' | 'processing' | 'paid' | 'paid_offline';
 
-/** `none` for a season or tournament with no team price. */
 export type TeamPriceState = 'none' | PriceState;
 
 export interface TeamRows {
@@ -24,7 +21,6 @@ export interface TeamRows {
   teamPrice: TeamPriceState;
   rosteredEntryIds: readonly Id<'rosterEntries'>[];
   assessments: readonly Pick<Doc<'feeAssessments'>, 'rosterEntryId' | 'status'>[];
-  /** The entries whose player price is paid, online or offline. */
   paidPlayerPrices: readonly Pick<Doc<'payments'>, 'rosterEntryId'>[];
 }
 
@@ -60,12 +56,10 @@ export function rosteredEntriesOf(
     .collect();
 }
 
-/** The places already paid for that nobody has taken; every roster change gives them out first. */
 export async function freePrepaidSlots(ctx: ReadCtx, teamId: Id<'teams'>): Promise<number> {
   return (await assessmentsOf(ctx, teamId)).filter(isFreeSlot).length;
 }
 
-/** Only an active player may appear in a score report or a stat line. */
 export function isEntryActive(
   { status }: Pick<Doc<'rosterEntries'>, 'status'>,
   assessment: Pick<Doc<'feeAssessments'>, 'status'> | null | undefined,
@@ -95,7 +89,6 @@ export function evaluateTeam({
 }: TeamRows): TeamEvaluation {
   const feePaid = new Set(assessments.filter(isPaidAssessment).map((row) => row.rosterEntryId));
   const pricePaid = new Set(paidPlayerPrices.map((row) => row.rosterEntryId));
-  // An assessment covers the platform's fee, which a team payment can pay, never the player price.
   const isPaid = (entryId: Id<'rosterEntries'>) =>
     feePaid.has(entryId) && (!parent.playerPriceCents || pricePaid.has(entryId));
   const unpaidEntryCount = rosteredEntryIds.filter((entryId) => !isPaid(entryId)).length;
@@ -116,7 +109,6 @@ const reasonValidator = v.object({
     v.literal('team_price_processing'),
     v.literal('fees'),
   ),
-  /** What the page shows, so a page from before a new kind still shows its reason. */
   text: v.string(),
 });
 
@@ -124,7 +116,6 @@ export type ConfirmationReason = Infer<typeof reasonValidator>;
 
 export const confirmationFields = {
   confirmed: v.boolean(),
-  /** Why the team is not confirmed, the next thing to do first; empty for a confirmed team. */
   reasons: v.array(reasonValidator),
 };
 
@@ -165,13 +156,11 @@ export function teamConfirmationReasons(
 
 export type PricePaid = 'checkout' | 'offline';
 
-/** The one answer to whether a team price is paid, and how; `null` while it is not. */
 export async function teamPricePaid(ctx: ReadCtx, teamId: Id<'teams'>): Promise<PricePaid | null> {
   if ((await newestTeamPayment(ctx, teamId, 'paid')) !== null) return 'checkout';
   return (await offlineTeamPayment(ctx, teamId)) === null ? null : 'offline';
 }
 
-/** As `teamPricePaid`, for the player price of one entry. */
 export async function playerPricePaid(
   ctx: ReadCtx,
   rosterEntryId: Id<'rosterEntries'>,
@@ -180,7 +169,6 @@ export async function playerPricePaid(
   return (await offlinePlayerPayment(ctx, rosterEntryId)) === null ? null : 'offline';
 }
 
-/** The one rule for the state of a price, from how it was paid and its open payment. */
 export function priceState(
   paid: PricePaid | null,
   pending: Pick<Doc<'payments'>, 'checkoutCompletedAt'> | null,
@@ -189,7 +177,6 @@ export function priceState(
   return pending?.checkoutCompletedAt === undefined ? 'due' : 'processing';
 }
 
-/** The `priceState` of the player price of any entry of the team, from one read of the team's payments. */
 export async function playerPriceStates(
   ctx: ReadCtx,
   teamId: Id<'teams'>,
@@ -208,7 +195,6 @@ export async function playerPriceStates(
     priceState(paidAs.get(rosterEntryId) ?? null, pendingOf.get(rosterEntryId) ?? null);
 }
 
-/** With no player price to pay, a player added past the places the team has paid for is billed to the organization. */
 export async function billsLateAdditions(
   ctx: ReadCtx,
   teamId: Id<'teams'>,
@@ -229,7 +215,6 @@ export async function teamPriceState(
   );
 }
 
-/** Reads the stored state, so a page never works out for itself whether a team is confirmed. */
 export async function teamConfirmation(
   ctx: ReadCtx,
   team: Doc<'teams'>,
@@ -245,7 +230,6 @@ export interface TeamAndParent {
   parent: ParentDoc;
 }
 
-/** `null` for a gone team, season, or tournament. */
 export async function teamAndParent(
   ctx: ReadCtx,
   teamId: Id<'teams'>,

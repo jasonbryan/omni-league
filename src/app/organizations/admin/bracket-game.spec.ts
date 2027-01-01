@@ -98,7 +98,6 @@ const stored = (score: object = ONE_SET, forfeitTeamId: string | null = null, at
   resultEnteredAt: at,
 });
 
-/** Semifinals: Alpha has a bye and Bravo plays Charlie; then the Final. */
 function setupOf(
   games: { semi?: GameFixture; bye?: GameFixture; final?: GameFixture } = {},
   winner = null as object | null,

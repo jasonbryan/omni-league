@@ -14,7 +14,7 @@ class FakeResizeObserver {
     FakeResizeObserver.last = this;
   }
   observe(): void {
-    // The test fires the callback itself.
+    return;
   }
   disconnect(): void {
     this.disconnected = true;
@@ -79,7 +79,6 @@ describe('provideUpdatePrompt', () => {
     TestBed.tick();
   }
 
-  /** Unsaved input is what keeps a version from loading by itself, so a card shows. */
   function typeIntoField(): void {
     unsavedField = document.createElement('input');
     document.body.append(unsavedField);

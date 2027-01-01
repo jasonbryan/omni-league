@@ -5,7 +5,6 @@ interface SocketResetCase {
   text: string;
 }
 
-// WebKit (GLib) logs a backend TCP reset of the Convex socket as a console error.
 const SOCKET_RESET =
   /^WebSocket connection to 'wss?:\/\/[^/'\s]+\/api\/[^/'\s]+\/sync' failed: Error receiving data: Connection reset by peer$/;
 

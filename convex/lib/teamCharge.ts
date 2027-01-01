@@ -6,7 +6,6 @@ import { freePrepaidSlots } from './teamConfirmation';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
-/** `null` for a team whose season or tournament has no team price. */
 export function pricedTeam(ctx: Ctx, team: Doc<'teams'>): Promise<Priced | null> {
   return pricedAt(ctx, team, 'teamPriceCents');
 }
@@ -18,7 +17,6 @@ export interface TeamCharge {
   fee: CheckoutFee;
 }
 
-/** The fee counts each place once: the entries nobody has paid for, and the places up to the minimum still empty that nobody has paid for. */
 export async function teamCharge(ctx: Ctx, { team, ...price }: Priced): Promise<TeamCharge> {
   const entryIds: Id<'rosterEntries'>[] = [];
   let rostered = 0;
@@ -34,7 +32,6 @@ export async function teamCharge(ctx: Ctx, { team, ...price }: Priced): Promise<
   return { entryIds, slots, count, fee: checkoutFee(price, count) };
 }
 
-/** The fee `teamCharge` gives a team that has only its captain. */
 export function newTeamFee(price: ParentPrice): CheckoutFee {
   return checkoutFee(price, 1 + emptySlots(price, 1));
 }

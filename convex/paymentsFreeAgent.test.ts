@@ -58,7 +58,6 @@ const SEASON_STARTED = Date.parse('2030-06-05T12:00:00Z');
 
 const refusedAs = (code: PaymentRefusal | typeof FORBIDDEN_CODE) => ({ code });
 
-/** Registers through the public function, as the page does. */
 const register = ({ as }: PaymentWorld, who: Person) =>
   as(who).mutation(api.freeAgents.register, SEASON_SLUGS);
 
@@ -74,7 +73,6 @@ const paymentRow = async (world: PaymentWorld, paymentId: Id<'payments'>) =>
 const teamRow = ({ t, teamId }: PaymentWorld, id = teamId) =>
   t.run(async (ctx) => (await ctx.db.get('teams', id))!);
 
-/** So the captain's own entry takes no place that comes free. */
 async function payAsCaptain(world: PaymentWorld): Promise<void> {
   await world.startPlayer(world.captain, await world.entryOf(world.captain));
   const payment = (await world.payments()).at(-1)!;

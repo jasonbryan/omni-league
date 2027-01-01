@@ -27,10 +27,6 @@ const BODIES: Record<NotSavedBody, string> = {
     "Registration needs a connection, so this page isn't kept on this device. It will appear as soon as you're connected, or you can try again.",
 };
 
-/**
- * The page's live subscription stays open, so the page replaces this view by itself when the connection returns.
- * It renders only in the browser (`online` is always true on the server), so it sets no status.
- */
 @Component({
   selector: 'app-not-saved-view',
   imports: [HlmCard, NgIcon],
@@ -56,7 +52,6 @@ const BODIES: Record<NotSavedBody, string> = {
         This page isn't saved on this device
       </h1>
       <p class="mt-3 text-balance text-muted-foreground">{{ bodyText() }}</p>
-      <!-- A plain link to the same path, as the server-error view's. A full load also restarts a connection stuck in back-off. -->
       <a [href]="retryHref()" data-slot="button" [class]="retryClasses">
         <ng-icon name="lucideRotateCw" data-icon="inline-start" aria-hidden="true" />
         Try again
@@ -65,7 +60,6 @@ const BODIES: Record<NotSavedBody, string> = {
   `,
 })
 export class NotSavedView {
-  /** The page's own path, built from the route (never the current URL, which can carry `?ott=`). */
   readonly retryHref = input.required<string>();
 
   readonly body = input<NotSavedBody>('public');

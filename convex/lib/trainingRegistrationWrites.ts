@@ -40,11 +40,6 @@ async function insertRegistration(
   return (await ctx.db.get('trainingRegistrations', id))!;
 }
 
-/**
- * The caller has checked access, the rules, and that every class has a place less those in `replaced`, the participant's own
- * single-class rows, which the series takes the place of: each class's counter moves with the rows, and what was paid for them
- * comes off the series price. A series with no price is billed, unless a replaced class has paid this person's floor.
- */
 export async function insertTrainingSeriesRegistration(
   ctx: MutationCtx,
   training: Doc<'trainings'>,
@@ -86,7 +81,6 @@ export async function insertTrainingSeriesRegistration(
   return series._id;
 }
 
-/** The caller has checked access, the rules, and that the class has a place. A class with no price is billed. */
 export async function insertTrainingClassRegistration(
   ctx: MutationCtx,
   training: Doc<'trainings'>,
@@ -103,7 +97,6 @@ export async function insertTrainingClassRegistration(
 
 const USER_REGISTRATIONS_BATCH = 100;
 
-/** Never throws on a gone class: it runs inside the account-deletion trigger, where a throw rolls back the deletion. */
 export async function deleteUserTrainingRegistrations(
   ctx: Pick<MutationCtx, 'db'>,
   userId: Id<'users'>,
@@ -113,7 +106,6 @@ export async function deleteUserTrainingRegistrations(
       .query('trainingRegistrations')
       .withIndex('by_userId', (q) => q.eq('userId', userId))
       .take(USER_REGISTRATIONS_BATCH);
-    // One write per class, so a guardian with many minors in a long series stays inside a mutation's write limit.
     const freedByTraining = new Map<Id<'trainings'>, number>();
     const freedByClass = new Map<Id<'trainingClasses'>, number>();
     for (const registration of batch) {

@@ -17,10 +17,6 @@ export const changedAt = internalQuery({
     (await userRecord(ctx, authUserId))?.passwordChangedAt ?? null,
 });
 
-/**
- * The link reached the account's own mailbox, as a verification link does, so the account is
- * verified. Through Better Auth's adapter, so its user hooks and the component's triggers run.
- */
 export const completed = internalMutation({
   args: { authUserId: v.string(), throttleKey: v.string() },
   returns: v.null(),

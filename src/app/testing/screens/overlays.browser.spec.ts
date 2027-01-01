@@ -99,11 +99,9 @@ const EVERY_SIZE = [
 interface Overlay {
   screen: string;
   button: RegExp;
-  /** A query of the screen's whose prices are locked, answered with them open. */
   unlocked?: string;
 }
 
-/** `$screen` in a title would be cut short, and two dialogs would share a title. */
 const titled = (overlays: Overlay[]) =>
   overlays.map((overlay) => [`opens ${overlay.button} on ${overlay.screen}`, overlay] as const);
 
@@ -121,7 +119,6 @@ async function open({ screen, button: name, unlocked }: Overlay): Promise<HTMLEl
       }
     : named.answers;
   const root = await openScreen({ ...named, answers });
-  // A panel also opens from a link that stays a link for a new tab.
   const button = [...root.querySelectorAll<HTMLElement>('button, a[data-slot="button"]')].find(
     (candidate) => candidate.checkVisibility() && name.test(nameOf(candidate)),
   );

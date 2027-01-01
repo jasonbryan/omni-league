@@ -13,7 +13,6 @@ import {
   type HomeFreeAgent,
 } from './home-free-agent-payment';
 
-/** Nothing records cash given back, so one marked paid offline is always owed it. */
 const getsMoneyBack = (payment: HomeFreeAgent['payment']): boolean =>
   payment?.paidOffline === true || owesRefund(payment);
 
@@ -39,7 +38,6 @@ const getsMoneyBack = (payment: HomeFreeAgent['payment']): boolean =>
                 </p>
                 <div class="mt-0.5 grid text-sm text-muted-foreground wrap-anywhere">
                   @if (card.longestNote; as longestNote) {
-                    <!-- As tall as the longest text, so the card keeps its height as the payment changes. -->
                     <p class="invisible col-start-1 row-start-1" aria-hidden="true">
                       {{ longestNote }}
                     </p>
@@ -70,7 +68,6 @@ const getsMoneyBack = (payment: HomeFreeAgent['payment']): boolean =>
 export class HomeFreeAgents {
   readonly registrations = input.required<readonly HomeFreeAgent[]>();
   readonly now = input.required<number>();
-  /** Whether the notice that payments are simulated is above the cards. */
   readonly simulated = input.required<boolean>();
   readonly returned = input.required<FreeAgentReturn>();
 

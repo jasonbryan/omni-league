@@ -7,7 +7,6 @@ const SEGMENTS: Record<PublicProgramType, string> = {
   training: 'training',
 };
 
-/** Built from the slugs, never copied from the current URL, which can carry a query string or a fragment. */
 export function publicProgramPath(type: PublicProgramType, orgSlug: string, slug: string): string {
   return `${organizationPath(orgSlug)}/${SEGMENTS[type]}/${encodeURIComponent(slug)}`;
 }

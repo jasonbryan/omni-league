@@ -16,7 +16,6 @@ const season = (slug: string, start: string, end: string, deadline: string): Lea
   registrationDeadline: deadline,
 });
 
-// 18:00 UTC is 06:00 on the date at UTC-12.
 const noon = (date: string) => Date.parse(`${date}T18:00:00Z`);
 
 const linked = (row: LeagueRowSeason) => ({

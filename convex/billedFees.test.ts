@@ -57,7 +57,6 @@ afterEach(() => {
 const freeWorld = (options: Parameters<typeof paymentWorld>[0] = {}) =>
   paymentWorld({ teamPriceCents: null, minimumRosterSize: 2, ...options });
 
-/** A $8.50 team price that six players' floors do not fit in: $8.00 is carried and $4.00 is not. */
 const SHORT = { teamPriceCents: 850, rostered: 6 } as const;
 
 async function shortWorld() {
@@ -92,7 +91,6 @@ async function confirmation(world: PaymentWorld, teamId = world.teamId) {
   return confirmed ? ['Confirmed'] : reasons.map(({ text }) => text);
 }
 
-/** Who each billed fee is for, in the order it was billed. */
 const billedNames = (world: PaymentWorld) =>
   world.t.run(async (ctx) => {
     const names = [];
@@ -458,7 +456,6 @@ describe('the shortfall of a payment', () => {
 });
 
 describe('the shortfall of a tournament payment', () => {
-  /** A $4.50 team price that the floors of four entries do not fit in: $4.00 is carried and $4.00 is not. */
   async function paidTournament() {
     const world = await paymentWorld({ parent: 'tournament', teamPriceCents: 450, rostered: 4 });
     await world.start();
@@ -467,7 +464,6 @@ describe('the shortfall of a tournament payment', () => {
     return { world, payment };
   }
 
-  /** A tournament of organization B whose first payment left the same fee waiting. */
   const addForeignShortfall = (world: PaymentWorld) =>
     world.t.run(async (ctx) => {
       const { _id: locationId } = (await ctx.db
@@ -499,7 +495,6 @@ describe('the shortfall of a tournament payment', () => {
       return { teamId, tournamentId };
     });
 
-  /** A season of the same organization whose first payment leaves the same fee waiting. */
   const addSeasonShortfall = (world: PaymentWorld) =>
     world.t.run(async (ctx) => {
       await ctx.db.patch('seasons', world.season, {
@@ -624,7 +619,6 @@ async function refusal(call: Promise<unknown>): Promise<unknown> {
   return failure instanceof ConvexError ? (failure.data as { code?: unknown }).code : failure;
 }
 
-/** A free season of organization A beside the world's own, with one team. */
 async function addFreeSeason(
   world: PaymentWorld,
   { name, startDate }: { name: string; startDate: string },
@@ -655,7 +649,6 @@ async function addFreeSeason(
   });
 }
 
-/** As `addFreeSeason`, for a tournament. */
 async function addFreeTournament(
   world: PaymentWorld,
   { name, startDate }: { name: string; startDate: string },
@@ -822,7 +815,6 @@ describe('billing.nextBill', () => {
   });
 });
 
-/** A small seeded generator, so a failing sequence runs again the same way. */
 function randomFrom(seed: number): (below: number) => number {
   let state = seed;
   return (below) => {
@@ -839,7 +831,6 @@ describe.each(PARENTS)('any order of writes to two of a %s', (parent) => {
     'bills every free place and every paid shortfall once (sequence %i)',
     async (seed) => {
       const pick = randomFrom(seed);
-      // A player price too low for the floor, so every paid player payment leaves a shortfall.
       const world = await paymentWorld({ parent, teamPriceCents: null, playerPriceCents: 210 });
       const { t } = world;
       const addFree = parent === 'season' ? addFreeSeason : addFreeTournament;
@@ -896,7 +887,6 @@ describe.each(PARENTS)('any order of writes to two of a %s', (parent) => {
           });
         }),
         onFreeTeam(async (ctx, team) => {
-          // Only a season has free agents.
           if (team.seasonId === undefined) return;
           const season = (await ctx.db.get('seasons', team.seasonId))!;
           const freeAgent = await insertFreeAgent(ctx, season, (await newUser(ctx)).userId);

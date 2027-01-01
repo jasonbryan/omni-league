@@ -26,7 +26,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Organization A has a camp with no coach and a training program with one, by name only. The stranger and the traveller have accounts and are on no staff. */
 async function world() {
   const base = await registrationWorld();
   const { t, as, a: organizationId, admin, campId, trainingId, sessionId } = base;
@@ -99,7 +98,6 @@ async function world() {
 
 type World = Awaited<ReturnType<typeof world>>;
 
-/** Adds the address as a coach, and answers with the new invite. */
 async function inviteCoach(w: World, programId: Id<'programs'>, email: string, name?: string) {
   const { programCoachId, grant } = await w.add(programId, email, name);
   if (grant?.kind !== 'invited') throw new Error('The address was not invited');
