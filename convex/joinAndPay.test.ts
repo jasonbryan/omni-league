@@ -37,7 +37,6 @@ const FREE = { teamPriceCents: null, minimumRosterSize: 4 } as const;
 const PLAYER_PRICED = { ...FREE, playerPriceCents: 6_000 } as const;
 const TEAM_PRICED = { teamPriceCents: 40_000, minimumRosterSize: 4 } as const;
 const SPLIT = { ...TEAM_PRICED, playerPriceCents: 3_000 } as const;
-/** Its team payment pays for the captain and one place. */
 const SPLIT_ONE_SLOT = { ...SPLIT, minimumRosterSize: 2 } as const;
 const UNAVAILABLE = { code: 'payments_unavailable', organizationName: 'Org A' };
 const UNPAID = { code: 'freeAgentUnpaid', message: TEAM_MESSAGES.freeAgentUnpaid };

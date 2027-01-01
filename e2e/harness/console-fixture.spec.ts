@@ -3,9 +3,6 @@ import { ConsoleGuard, type ConsoleGuardOptions } from '../support/console-guard
 import { baseURL, LOCAL_BUILD_ONLY, remoteBaseUrl } from '../support/env';
 import { expect, test } from '../support/fixtures';
 
-// The expected-failure probes would otherwise write a failure screenshot into the report.
-// Playwright allows `screenshot` only at file level (a describe-level `use` would force a new
-// worker).
 test.use({ screenshot: 'off' });
 
 async function guardedPage(
@@ -57,8 +54,6 @@ test.describe('console fixture rules', () => {
 
     test('ignores the 404 document message only with the option set', async ({ browser }) => {
       const withOption = await guardedPage(browser, { expectedDocumentStatus: 404 });
-      // WebKit logs nothing for a 404 document whose COOP moves the tab out of about:blank's
-      // browsing context group, so each 404 here follows a page of the app.
       await withOption.page.goto('/');
       const [message, response] = await Promise.all([
         withOption.page.waitForEvent('console', (m) => m.type() === 'error'),

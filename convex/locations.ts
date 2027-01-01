@@ -11,7 +11,6 @@ import { insertLocation, updateLocation } from './lib/tenantWrites';
 export const ADMIN_LOCATIONS_LIMIT = 200;
 
 function refuse(error: LocationInputError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 

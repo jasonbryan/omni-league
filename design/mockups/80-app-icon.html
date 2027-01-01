@@ -5,9 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Mockup: app icon, name, and install colours (#80)</title>
     <style id="outside-kit">
-      /* Styles the app gets from outside the kit, copied here so the mockup matches it: ng-icon's
-         own component style (@ng-icons/core), which the kit cannot see. The tokens and the base
-         layer come from the kit itself (src/styles/tokens.css and base.css, #61). */
       ng-icon {
         display: inline-block;
         width: var(--ng-icon__size, 1em);
@@ -1752,11 +1749,8 @@
         ><code>&lt;svg viewBox=&quot;0 0 512 512&quot; xmlns=&quot;http://www.w3.org/2000/svg&quot;&gt;&lt;rect width=&quot;512&quot; height=&quot;512&quot; rx=&quot;128&quot; fill=&quot;#4f46e5&quot;/&gt;&lt;g transform=&quot;translate(66.56 66.56) scale(15.7867)&quot;&gt;&lt;g fill=&quot;#fff&quot;&gt;&lt;path d=&quot;M6 3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6a6 6 0 0 1-12 0z&quot;/&gt;&lt;path d=&quot;M10.75 14.6h2.5v2.2c0 .5.27.95.7 1.2l1.8 1H8.25l1.8-1c.43-.25.7-.7.7-1.2z&quot;/&gt;&lt;rect x=&quot;6.5&quot; y=&quot;19&quot; width=&quot;11&quot; height=&quot;3&quot; rx=&quot;1&quot;/&gt;&lt;/g&gt;&lt;g fill=&quot;none&quot; stroke=&quot;#fff&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot;&gt;&lt;path d=&quot;M6 9H4.5a2.5 2.5 0 0 1 0-5H6&quot;/&gt;&lt;path d=&quot;M18 9h1.5a2.5 2.5 0 0 0 0-5H18&quot;/&gt;&lt;/g&gt;&lt;/g&gt;&lt;/svg&gt;</code></pre>
       </section>
     </div>
-    <!-- ===================== States (rendered alone with ?state=<id>) ===================== -->
 
     <script>
-      // Mockup viewer only, not app code. With ?state=<id> the page renders that state alone, as the app would; the frames above load
-      // the page that way. Each framed page reports its height so the frame shows it in full.
       (() => {
         const params = new URLSearchParams(location.search);
         const state = params.get('state');

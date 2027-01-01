@@ -77,7 +77,6 @@ function refusalOf(failure: unknown): CustomLevelInputError | null {
   return { field: field as CustomLevelField, code: code as CustomLevelInputError['code'], message };
 }
 
-/** Sits inside the create form's `<form>`, so its buttons are `type="button"`. */
 @Component({
   selector: 'app-custom-level-panel',
   imports: [
@@ -325,7 +324,6 @@ export class CustomLevelPanel {
     () => this.clientErrors.name() !== null,
     () => this.nameEdited(),
   );
-  // Leaving the unchosen select is the whole interaction it has, so it counts as changed.
   protected readonly shownStandard = new ShownUntilValid(
     () => this.clientErrors.standardLevel() !== null,
     () => true,
@@ -402,7 +400,6 @@ export class CustomLevelPanel {
   }
 
   protected enterInName(event: Event): void {
-    // Enter would submit the create form around the panel.
     event.preventDefault();
     void this.add();
   }
@@ -475,7 +472,6 @@ export class CustomLevelPanel {
   }
 
   private created(sport: Sport, level: AddedCustomLevel): void {
-    // A sport changed meanwhile has closed the panel and cleared the choice; the level is saved for its own sport.
     const stillThisSport = this.sport() === sport;
     if (stillThisSport) this.closeAndDiscard();
     this.status.set({ kind: 'added', level, sport });

@@ -49,7 +49,6 @@ describe('SeasonCreateForm in a browser', () => {
     field(id).blur();
   }
 
-  /** Leaves only the top of the control on screen, under the footer. */
   function peekFromBelow(control: HTMLElement) {
     (document.activeElement as HTMLElement | null)?.blur();
     const body = document.querySelector('[data-slot="form-panel-body"]')!;

@@ -26,7 +26,6 @@ test.describe('holdServiceWorkerRegistration', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Find your next game' }),
     ).toBeVisible();
-    // The app registers as soon as it is stable; allow it time to have done so.
     await page.waitForTimeout(3_000);
     expect(
       await page.evaluate(async () => ({

@@ -13,7 +13,6 @@ type CampAnswer = NonNullable<FunctionReturnType<typeof api.campRegistrations.ge
 type TrainingAnswer = NonNullable<
   FunctionReturnType<typeof api.trainingRegistrations.getForRegistration>
 >;
-/** What every offer's answer shares, so one test can change any. */
 type Shared = Pick<
   CampAnswer & TrainingAnswer,
   'minimumAge' | 'maximumAge' | 'registered' | 'waitlisted' | 'payment' | 'payments'
@@ -86,21 +85,16 @@ const PRICED_CLASS: TrainingAnswer = {
 
 export interface RegisterOffer {
   kind: string;
-  /** As the button and the facts write it. */
   price: string;
   answer: CampAnswer | TrainingAnswer;
-  /** The answer once the last place went, which offers the waitlist. */
   full: Partial<CampAnswer> | Partial<TrainingAnswer>;
-  /** What the server says to a press for the last place, which went to someone else. */
   fullCode: string;
   feeShown: Partial<Shared>;
-  /** As the button and the note under it write them. */
   amountWithFee: string;
   fee: string;
   get: string;
   register: string;
   join: string;
-  /** What `payments.start` is told. */
   target: object;
   route: string;
   component: Type<unknown>;
@@ -155,7 +149,6 @@ type ClassCredit = NonNullable<TrainingAnswer['credits']>[number];
 
 export const SAM = { kind: 'minor', minorName: 'Sam R.' } as const;
 
-/** One $20.00 class of the series, paid for the account holder. */
 export const PART_CREDIT: ClassCredit = {
   participant: { kind: 'self' },
   creditCents: 2_000,
@@ -165,7 +158,6 @@ export const PART_CREDIT_WITH_FEE: ClassCredit = {
   ...PART_CREDIT,
   payment: { priceCents: 12_000, amountCents: 10_500, platformFeeCents: 500 },
 };
-/** Classes that cost as much as the series. */
 export const FULL_CREDIT: ClassCredit = { participant: { kind: 'self' }, creditCents: 12_000 };
 
 export const SINGLE: RegisterOffer = {
@@ -182,13 +174,11 @@ export const SINGLE: RegisterOffer = {
 
 export const OFFERS = [CAMP, SERIES, SINGLE];
 
-/** What the page's query answers once the press has registered the account holder, while Checkout opens. */
 const registeredAnswer = (answer: RegisterOffer['answer']) =>
   'singleClass' in answer
     ? { ...answer, singleClass: { ...answer.singleClass, held: 'class' } }
     : { ...answer, registered: true, credits: undefined };
 
-/** The page with its first answer. `replaced` collects the addresses that take its place. */
 export async function openRegisterProgram(
   offer: RegisterOffer,
   first: object = {},
@@ -212,7 +202,6 @@ export async function openRegisterProgram(
   await o.flush();
   o.acceptToken();
   await o.flush();
-  /** The page's query answers with the priced place, changed as given. */
   const answer = async (changes: object = {}) => {
     o.subscription(offer.get)!.emit({ ...offer.answer, ...changes });
     await o.flush();
@@ -249,7 +238,6 @@ export async function openRegisterProgram(
     o.subscription(offer.get)?.emit(registeredAnswer({ ...offer.answer, ...first }));
     await o.flush();
   };
-  /** The server registers the person; the page's own answer comes with it. */
   const registered = async () => {
     await answerRegistered();
     callsOf(offer.register).at(-1)!.resolve({ registrationId: REGISTRATION_ID });

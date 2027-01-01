@@ -43,7 +43,6 @@ const register = (s: TournamentWorld, who: Person, name: string, tournamentSlug?
 const list = (s: Pick<TournamentWorld, 't' | 'as'>, who: Person | null, slugs = TOURNAMENT_SLUGS) =>
   (who ? s.as(who) : s.t).query(api.teams.listForTournamentOrganizer, slugs);
 
-// Dig Dynasty's captain account is deleted, so its row has no captain name.
 async function registered() {
   vi.useFakeTimers({ now: OPEN_NOW });
   const s = await tournamentWorld();

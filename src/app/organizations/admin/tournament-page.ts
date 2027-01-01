@@ -62,7 +62,6 @@ export class TournamentPage {
   );
 
   constructor() {
-    // Providers are created on first use; the landing must listen from the arrival, not from when the management view renders.
     inject(TournamentEditLanding);
   }
 }

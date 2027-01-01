@@ -48,7 +48,6 @@ function escapeHtml(value: string): string {
 
 export function authEmailContent(kind: AuthEmailKind, url: string): AuthEmailContent {
   const { subject, lead, ignore } = WORDING[kind];
-  // The plain-text part is not HTML: an escaped `&amp;` there would break the link's query string.
   const text = `${lead}\n\n${url}\n\n${EXPIRY}\n\n${ignore}\n`;
   const link = escapeHtml(url);
   const html =

@@ -27,7 +27,6 @@ const ROUNDS: readonly Pairing[] = [
   ['Shore Thing', 'Tide Pool', ROUND_2],
 ];
 
-/** The published games of two rounds, on the day of the second, with no result. */
 async function season(pairings: readonly Pairing[] = ROUNDS) {
   const world = await scheduleWorld();
   const { organizer, teams, t } = world;

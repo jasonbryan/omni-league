@@ -20,7 +20,6 @@ import { inputErrorOf } from './tournament-form';
 
 export type DetailsField = 'startDate' | 'endDate' | 'registrationDeadline' | 'maximumTeams';
 
-// The order of the page, which is the order focus follows to the first invalid field.
 export const DETAILS_FIELDS: readonly DetailsField[] = [
   'startDate',
   'endDate',
@@ -37,17 +36,12 @@ export interface DetailsText {
 
 export interface DetailsValues {
   startDate: string;
-  /** Left out for a one-day tournament. */
   endDate?: string;
   registrationDeadline: string;
   maximumTeams: number;
-  /** Left out for a sport that has no choice. */
   setsPerGame?: SetsPerGame;
-  /** Left out once games exist. */
   structure?: Structure;
-  /** Left out once bracket games exist. */
   bracketType?: BracketType;
-  /** Left out once the grand final has a result. */
   grandFinal?: GrandFinal;
 }
 
@@ -81,7 +75,6 @@ function textOf(held: TournamentEditable): DetailsText {
   };
 }
 
-// The refusal's data is the server's own, so only its outline is checked.
 function currentOf(failure: unknown): TournamentEditable | null {
   if (!(failure instanceof ConvexError)) return null;
   const data: unknown = failure.data;
@@ -119,7 +112,6 @@ function currentOf(failure: unknown): TournamentEditable | null {
   };
 }
 
-/** The rules and messages are `convex/lib/tournamentInput.ts`, which `tournaments.updateDetails` applies again. */
 export class TournamentDetails {
   readonly model: WritableSignal<DetailsText> = signal({
     startDate: '',
@@ -136,7 +128,6 @@ export class TournamentDetails {
   readonly alert = signal<DetailsAlertKind | null>(null);
   readonly errors: Record<DetailsField, Signal<string | null>>;
 
-  // What the form last showed, which the server compares with what it holds.
   private readonly baseline = signal<TournamentEditable | null>(null);
   private readonly clientErrors: Signal<Partial<Record<DetailsField, string>>>;
   private readonly shown: Record<DetailsField, ShownUntilValid>;
@@ -206,7 +197,6 @@ export class TournamentDetails {
     for (const field of DETAILS_FIELDS) this.shown[field].hide();
   }
 
-  // An edited field keeps its older baseline, so the server refuses a save over another editor's newer value.
   follow(newer: TournamentEditable): void {
     const baseline = this.baseline();
     if (baseline === null) {

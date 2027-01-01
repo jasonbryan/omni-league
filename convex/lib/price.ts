@@ -1,4 +1,3 @@
-// Imports only files that import nothing from the server, so the app can import it.
 import { STRIPE_MINIMUM_CHARGE_CENTS } from '../payments/fee';
 
 export const MAX_PRICE_CENTS = 1_000_000;
@@ -12,7 +11,6 @@ export function formatUsd(cents: number): string {
   return USD.format(cents / 100);
 }
 
-/** "400" and "60.50", the text a price field takes back. */
 export function priceFieldText(cents: number | undefined): string {
   if (!cents) return '';
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
@@ -20,9 +18,6 @@ export function priceFieldText(cents: number | undefined): string {
 
 const PRICE_TEXT = /^(-?)\$?(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$/;
 
-/**
- * Cents, and 0 for blank. Text that is no price reads as `NaN` and a part of a cent as a fraction, both of which `checkPrice` refuses.
- */
 export function centsFromText(text: string): number {
   const trimmed = text.trim();
   if (trimmed === '') return 0;
@@ -30,19 +25,16 @@ export function centsFromText(text: string): number {
   if (!match) return Number.NaN;
   const [, minus, dollars, decimals = ''] = match;
   const cents = decimals.padEnd(2, '0');
-  // The point moves in the text, so no multiplication rounds the price.
   const value = Number(
     `${dollars.replaceAll(',', '')}${cents.slice(0, 2)}.${cents.slice(2) || '0'}`,
   );
   return minus && value !== 0 ? -value : value;
 }
 
-/** The lowest price whose payment carries the per-player floor for this many players and leaves Stripe's smallest charge. */
 export function minimumPriceCents(floorCents: number, players: number): number {
   return floorCents * players + STRIPE_MINIMUM_CHARGE_CENTS;
 }
 
-/** 0 is no price. An unknown minimum leaves that rule to the server. */
 export function checkPrice(
   cents: number,
   { name, minimumCents }: { name: string; minimumCents: number | undefined },

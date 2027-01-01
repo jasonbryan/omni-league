@@ -16,7 +16,6 @@ export type StatLineArgs = Pick<FunctionArgs<typeof api.statLines.save>, 'lines'
 
 type EntryId = Id<'rosterEntries'>;
 
-/** The text of a player's boxes, by the key of the stat. */
 interface PlayerRow {
   played: boolean;
   stats: Record<string, string>;
@@ -24,7 +23,6 @@ interface PlayerRow {
 
 type StatLinesModel = Record<string, PlayerRow>;
 
-/** What the server refused about one player, with the stat when it is about a number. */
 interface PlayerRefusal {
   rosterEntryId: string;
   field: string | null;
@@ -49,9 +47,7 @@ function playerRefusalOf(failure: unknown): PlayerRefusal | null {
 
 const isBlank = (text: string) => text.trim() === '';
 
-/** One team's stat lines while they are edited. The rules are `convex/lib/statLineInput.ts`, which the server applies again. */
 export class StatLinesDraft {
-  /** Every player the form has listed, so what was typed stays through a change of the roster. */
   readonly model: WritableSignal<StatLinesModel>;
   readonly fields: FieldTree<StatLinesModel>;
   readonly submitting = signal(false);
@@ -59,7 +55,6 @@ export class StatLinesDraft {
   readonly refusal = signal<string | null>(null);
   private readonly playerRefusal: WritableSignal<PlayerRefusal | null>;
   private readonly shown = new Map<string, ShownUntilValid>();
-  /** What the team's lines were when the form opened, or when a refusal said that they had changed. */
   private expected: number | null | undefined;
   private changedSince = false;
 
@@ -88,7 +83,6 @@ export class StatLinesDraft {
     });
   }
 
-  /** Called once the inputs are set. */
   open(): void {
     this.expected = this.team().enteredAt;
   }
@@ -117,7 +111,6 @@ export class StatLinesDraft {
 
   async submit(
     online: boolean,
-    /** The players who may have a line, who can change while the server answers. */
     players: () => readonly EntryId[],
     send: (args: StatLineArgs) => Promise<SavedStatLines>,
   ): Promise<StatLinesOutcome> {
@@ -163,7 +156,6 @@ export class StatLinesDraft {
     return this.fail('failed', refusal?.message ?? null);
   }
 
-  /** The refusal can come before the lines it is about, and then the next save takes them. */
   private takeCurrentAsExpected(): void {
     const { enteredAt } = this.team();
     if (!this.changedSince || enteredAt === this.expected) return;

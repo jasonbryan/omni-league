@@ -41,17 +41,12 @@ export interface SeasonValues {
   startDate: string;
   endDate: string;
   registrationDeadline: string;
-  /** Left out for no limit. */
   maxTeams?: number;
-  /** Left out for no limit. */
   maxRosterSize?: number;
-  /** Left out for no price. */
   teamPriceCents?: number;
-  /** Left out for no price. */
   playerPriceCents?: number;
 }
 
-/** What `seasons.getPricing` answers; `undefined` until it has. */
 export type SeasonPricing =
   { available: false } | ({ available: true; limits: SeasonPriceLimits } & TeamPrices);
 
@@ -107,7 +102,6 @@ const EMPTY: SeasonTextModel = {
   playerPrice: '',
 };
 
-/** The rules and messages are `convex/lib/seasonInput.ts`, which `seasons.create` applies again. */
 export class SeasonForm {
   readonly model: WritableSignal<SeasonTextModel> = signal({ ...EMPTY });
   readonly fields: FieldTree<SeasonTextModel>;
@@ -146,8 +140,6 @@ export class SeasonForm {
       return pricing?.available ? pricing.limits : undefined;
     });
     this.floorCents = computed(() => limits()?.floorCents);
-    // `required` puts the attribute on the inputs; the messages are ours (`seasonInput.ts`), so the
-    // form and `seasons.create` agree.
     this.fields = form(this.model, (path) => {
       required(path.name);
       required(path.slug);
@@ -245,7 +237,6 @@ export class SeasonForm {
     this.startFromLatestPrices();
   }
 
-  /** Fills the prices once, when their answer arrives, and leaves a price the organizer has typed. */
   startFromLatestPrices(): void {
     const pricing = this.pricing();
     if (this.pricesStarted || !pricing?.available) return;

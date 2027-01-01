@@ -1,6 +1,5 @@
 import { effect, linkedSignal, type Signal } from '@angular/core';
 
-/** Each opened row runs live queries, so the rows opened on load are capped. */
 export const OPEN_ON_LOAD_LIMIT = 10;
 
 interface Opened {
@@ -14,7 +13,6 @@ export interface OpenRows<Row> {
   toggle(row: Row): void;
 }
 
-/** Called in an injection context. */
 export function openRows<Row>(options: {
   key: Signal<string | null>;
   rows: Signal<readonly Row[] | null>;
@@ -35,7 +33,6 @@ export function openRows<Row>(options: {
       return { chosen: true, key: program, ids: new Set(ids) };
     },
   });
-  // A linkedSignal computes when read, and an empty first answer renders no row to read it.
   effect(() => {
     opened();
   });

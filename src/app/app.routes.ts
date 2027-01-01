@@ -5,12 +5,10 @@ import { redirectLeagues } from './find/leagues-redirect';
 export const routes: Routes = [
   {
     path: '',
-    // The not-found view sets its own title, so a navigation home sets this one back.
     title: 'Omni League',
     loadComponent: () => import('./front-page/front-page').then((m) => m.FrontPage),
   },
   {
-    // Redirects in the browser for an in-app link or the service worker's shell, and in the server render, where the engine sends it as a 301 (`app.routes.server.ts`).
     path: 'leagues',
     canActivate: [redirectLeagues],
     children: [],
@@ -58,7 +56,6 @@ export const routes: Routes = [
     loadChildren: () => import('./app.routes.invites').then((m) => m.joinTeamRoutes),
   },
   {
-    // Client routes only, so the guards never run on the server.
     path: 'app',
     loadChildren: () => import('./app.routes.app').then((m) => m.appRoutes),
   },

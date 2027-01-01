@@ -9,7 +9,6 @@ describe('src/index.html', () => {
     expect(doc.title).toBe('Omni League');
   });
 
-  // Install tags: every server, prerendered, and client page carries them because they sit in the one index.html. Hrefs are relative to <base href="/">.
   describe('install tags', () => {
     it('links the web app manifest', () => {
       const link = doc.head.querySelector('link[rel="manifest"]');

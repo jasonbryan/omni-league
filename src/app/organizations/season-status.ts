@@ -14,7 +14,6 @@ export interface LeagueRowSeason extends SeasonDates {
   isFull?: boolean | undefined;
 }
 
-/** What a link to a season page carries, so the page's skeleton can draw the card the page will. */
 export interface LinkedSeason {
   name: string;
   slug: string;
@@ -52,7 +51,6 @@ export function linkedSeason(
   return { name, slug, registrationDeadline, startDate, isFull: isFull === true };
 }
 
-/** Full only while registration is open: once it closes, the waitlist takes no entries and the phase says more. */
 export function isOpenAndFull(
   phase: SeasonPhase,
   season: { isFull?: boolean | undefined },
@@ -60,7 +58,6 @@ export function isOpenAndFull(
   return phase === 'registrationOpen' && season.isFull === true;
 }
 
-/** "May 19" from a stored calendar date, read as text so the server and a browser in any time zone agree. */
 export function closesText(registrationDeadline: string): string {
   return formatCalendarDate(registrationDeadline).replace(/, \d+$/, '');
 }
@@ -90,7 +87,6 @@ export function nextSeason(
   return next;
 }
 
-/** Undefined for a row from a saved copy made before rows held their seasons: it cannot say there is none. */
 export function leagueSeasonStatus(
   seasons: readonly LeagueRowSeason[] | undefined,
   nowMs: number,

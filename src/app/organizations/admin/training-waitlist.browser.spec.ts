@@ -36,7 +36,6 @@ const WAITING = {
   hasPlace: true,
 };
 
-/** Promote refused because a class payment can only be settled by support. */
 async function refusedOverUnconfirmedPayment() {
   TestBed.configureTestingModule({
     providers: [{ provide: SUPPORT_CONTACT, useValue: 'help@example.com' }],

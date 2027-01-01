@@ -48,7 +48,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** A training program whose series and class have these prices. */
 async function clinic({
   seriesPriceCents = SERIES_CENTS,
   classPriceCents = CLASS_CENTS,
@@ -70,13 +69,11 @@ const paymentOf = async (world: RegistrationWorld, id: Id<'payments'>) =>
 async function pay(world: RegistrationWorld, registration: Registration, who?: Caller) {
   await world.start(registration, who);
   const opened = (await world.payments()).at(-1)!;
-  // Each charge is its own at Stripe, which is what a later refund is matched by.
   const session = { payment_intent: `pi_${opened._id}` };
   await deliver(world, checkoutEvent(opened, 'completed', { session }));
   return paymentOf(world, opened._id);
 }
 
-/** Registers for the class at `index` and pays for it. */
 async function payClass(
   world: RegistrationWorld,
   { who = world.guardian, participant = SAM, index = 0 } = {},
@@ -108,7 +105,6 @@ const everything = ({ t }: RegistrationWorld) =>
 const registeredCounts = async (world: RegistrationWorld) =>
   (await everything(world)).classes.map(({ registeredCount }) => registeredCount);
 
-/** What the organizer reads beside the registrant in the class at `index`. */
 const listedPayments = async ({ as, admin, classIds }: RegistrationWorld, index = 0) =>
   (
     await as(admin).query(api.trainingRegistrations.listForClass, {
@@ -458,13 +454,11 @@ describe('whose credit it is', () => {
     expect(ofClass).toMatchObject({ payment: { amountCents: CLASS_CENTS } });
     expect(ofClass).not.toHaveProperty('credits');
 
-    // The same child's name under another guardian is another child.
     await world.start(await world.register(world.captain, SAM), world.captain);
     expect((await world.calls()).at(-1)).toMatchObject({ amount: 12_000 });
   });
 });
 
-/** The guardian's child, who has paid for the first class, waits for the series, and every class then has room. */
 async function waitingWithPaidClass(options?: Parameters<typeof clinic>[0]) {
   const world = await clinic(options);
   await payClass(world);

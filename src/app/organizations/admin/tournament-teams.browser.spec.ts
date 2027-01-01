@@ -35,7 +35,6 @@ const row = (name: string, more: Partial<Row> = {}): Row => ({
   ...more,
 });
 
-/** Without a pending invite or a refund, which each add a line that nothing announces beforehand. */
 const PRICED_ROWS = [
   row('Sand Crabs', {
     teamPrice: 'due',
@@ -157,7 +156,6 @@ describe('the teams of a tournament in a browser', () => {
       show(ready(rows));
       await settleLayout();
       expect(heights()).toEqual(before);
-      // clientHeight leaves out the line between two rows, which the last row lacks.
       const rowHeights = [...page.querySelectorAll('#teams-list > li')].map(
         (item) => item.clientHeight,
       );

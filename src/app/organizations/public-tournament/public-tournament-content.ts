@@ -32,7 +32,6 @@ const FACT = 'relative min-h-16 py-3 ps-14';
 const FACT_ICON =
   'absolute start-0 top-3 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
 
-/** The dates are written from the stored text (`seasonDateParts`), never through `Date`, so the server and a browser in any time zone render the same text. */
 @Component({
   selector: 'app-public-tournament-content',
   imports: [
@@ -212,7 +211,6 @@ const FACT_ICON =
 export class PublicTournamentContent {
   readonly tournament = input.required<PublicTournamentData>();
   readonly savedAt = input<number | undefined>(undefined);
-  /** The viewer's clock, so the card follows the deadline after hydration. */
   readonly now = input.required<number>();
 
   protected readonly registerButton = `${PRIMARY_BUTTON_LARGE} mt-5 w-full`;

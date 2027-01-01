@@ -22,7 +22,6 @@ const run = (name) => {
   return found;
 };
 
-/** A Playwright JSON report in which the run's spec lists `tests` tests with these statuses. */
 function reportFor(
   { spec, project, tests },
   { statuses = [], projectName = project, file = spec } = {},
@@ -74,7 +73,6 @@ describe('the expected production runs', () => {
 });
 
 describe('the table against the specs', () => {
-  // A count the table has not followed fails here before it fails the e2e-production job.
   it('gives each run the number of tests Playwright lists for its spec on its project, so a test added to a spec changes the table in the same PR', () => {
     const root = join(import.meta.dirname, '..');
     const result = spawnSync(

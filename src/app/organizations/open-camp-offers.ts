@@ -7,7 +7,6 @@ type OpenCampSession = PublicOpenCampRows[number];
 type SomeSessions = readonly [OpenCampSession, ...OpenCampSession[]];
 
 export interface OpenCampOffer {
-  /** The sessions with places left, or every one when all are full, in the order given. */
   readonly sessions: SomeSessions;
   readonly full: boolean;
 }
@@ -18,7 +17,6 @@ function isSome(sessions: readonly OpenCampSession[]): sessions is SomeSessions 
   return sessions.length > 0;
 }
 
-/** One offer per camp, in the order of each camp's first session. */
 export function openCampOffers(sessions: PublicOpenCampRows): OpenCampOffer[] {
   const byCamp = new Map<string, OpenCampSession[]>();
   for (const session of sessions) {
@@ -37,7 +35,6 @@ export function campOfferDates(sessions: SomeSessions): string {
   return seasonDates(starts[0], ends[ends.length - 1]);
 }
 
-/** Undefined while any session's price is unknown, as in a copy saved before camps had prices. */
 export function campOfferPrice(sessions: SomeSessions): string | undefined {
   const lines = sessions.map((session) => campSessionPriceLine(session, session));
   if (lines.includes(undefined)) return undefined;

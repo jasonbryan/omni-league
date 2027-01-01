@@ -29,7 +29,6 @@ const GUARDIAN_LINE = 'Guardian: Demo Guardian, guardian@example.test';
 const MAYA = { name: 'Maya R.', guardian: GUARDIAN, registeredAt: JOINED };
 const PAT = { name: 'Pat Player', guardian: GUARDIAN, requestedAt: JOINED };
 const COACHES = [{ programCoachId: 'pc_sam', name: 'Sam Ortiz' }];
-/** As the query answers a coach: no price, and nothing on whether one is locked. */
 const forCoach = (row: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(row).filter(([field]) => field !== 'priceLocked'));
 
@@ -125,7 +124,6 @@ describe('the management pages as a coach sees them', () => {
     expect(main().querySelector('[data-slot="promote-hint"]')).toBeNull();
     expect(text(main())).toContain(`Maya R. ${GUARDIAN_LINE}`);
     expect(text(main())).toContain(`Pat Player ${GUARDIAN_LINE}`);
-    // The class that is off keeps its badge.
     const withoutBadge = text(main())!.replace('Cancelled', '');
     expect(withoutBadge).not.toMatch(CONTROLS);
     expect(withoutBadge).not.toMatch(/Payment|\$|Has registrations/);

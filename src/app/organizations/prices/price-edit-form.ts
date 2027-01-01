@@ -43,7 +43,6 @@ const ID_PREFIX = 'edit-';
 
 interface PriceEntry {
   shown: ShownUntilValid;
-  /** The server's refusal, until the price changes. */
   refused: WritableSignal<string | null>;
 }
 
@@ -147,7 +146,6 @@ export class PriceEditForm implements OnInit {
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly outlineButton = OUTLINE_BUTTON;
 
-  // The keys are the price fields the program offers, which can grow while the form is open.
   private readonly model = signal<Record<string, string>>({});
   protected readonly fields = form(this.model);
   private readonly typed = computed<Prices>(() =>
@@ -168,9 +166,7 @@ export class PriceEditForm implements OnInit {
   protected readonly submitting = signal(false);
   readonly saving = this.submitting.asReadonly();
   protected readonly alert = signal<FormAlert | null>(null);
-  /** The prices each field was last filled from, which the typed ones replace. */
   private seen: Prices = {};
-  /** What a Save replaces. A refusal can name newer prices than the live query has. */
   private readonly replaced = linkedSignal<Prices>(() => this.pricing().prices);
 
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
@@ -187,7 +183,6 @@ export class PriceEditForm implements OnInit {
     this.focusField(this.pricing().rules[0].field);
   }
 
-  /** Save sends every price, so one the organizer has not typed in must hold what the program has now. */
   private followPrices(prices: Prices, rules: ProgramPricing['rules']): void {
     const typed = rules.filter(({ field }) => this.typedIn(field));
     const untyped = rules.filter(({ field }) => !this.typedIn(field));
@@ -241,7 +236,6 @@ export class PriceEditForm implements OnInit {
     }
     if (refusal?.kind === 'changed') {
       this.followPrices(refusal.current, rules);
-      // The alert shows these, so a second Save replaces them knowingly.
       this.seen = refusal.current;
       this.replaced.set(refusal.current);
       return this.showAlert({

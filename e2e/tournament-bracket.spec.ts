@@ -259,9 +259,6 @@ interface ReportWorld {
   teamPath: (name: string) => string;
 }
 
-/**
- * Four teams, so the first semifinal is Sand Crabs v Spike Squad, each of those two with a captain who has signed in on a page of their own.
- */
 async function withReportWorld(
   page: Page,
   browser: Browser,
@@ -272,7 +269,7 @@ async function withReportWorld(
   }: { bracket?: boolean; setsPerGame?: 1 | 3; names?: readonly string[] },
   use: (world: ReportWorld) => Promise<void>,
 ) {
-  test.slow(); // admin and two captain sign-ups before the first assertion: over 30 s on a loaded WebKit runner
+  test.slow();
   const seeded = await adminOf(page, { teams: [], registration: 'closed' });
   const contexts = await Promise.all(
     [0, 1].map(() => browser.newContext({ baseURL, viewport: page.viewportSize() })),

@@ -178,10 +178,4 @@ describe('the copied radio group source', () => {
   it.each(sources)('%s merges no classes at run time', (_, source) => {
     expect(source).not.toMatch(/@spartan-ng\/helm\/utils|from 'clsx'|\bclasses\(|\bhlm\(/);
   });
-
-  it('records its local changes in index.ts', () => {
-    const index = sources.find(([file]) => file === 'index.ts')![1];
-    expect(index).toContain('Vendored from spartan helm v1.9.0');
-    expect(index).toContain('Local changes');
-  });
 });

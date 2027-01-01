@@ -12,7 +12,6 @@ import { ScoreReportPanel, type ReportableGames } from './score-report-panel';
 const FOR_TEAM = 'scoreReports:forTeam';
 const REPORT = 'scoreReports:report';
 
-/** What the team page knows of its tournament before the game answers. */
 const TOURNAMENT: {
   sport: Sport;
   setsPerGame: number;

@@ -10,7 +10,6 @@ import {
 import { PRICES_LOCKED_MESSAGE, seasonPriceLimits, type SeasonPriceLimits } from './seasonPricing';
 import { teamPriceFields, type TeamPrices } from './teamPricing';
 
-/** `null` while the fee settings are unset or invalid. */
 export function currentPriceLimits(season: {
   minimumRosterSize: number;
   feeFloorCents?: number | undefined;

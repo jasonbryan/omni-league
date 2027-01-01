@@ -1,6 +1,3 @@
-// The tab title has one writer, PageTitle, so the app shell's slim bar cannot drift from it.
-// A file that sets the title through Angular's Title service would change the tab and not the bar.
-
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -17,7 +14,6 @@ async function restrictedImports(file, text) {
   return result.messages.filter((message) => message.ruleId === 'no-restricted-imports');
 }
 
-// One file for each flat-config block that applies `no-restricted-imports` to non-spec files.
 const REFUSED_IN = [
   'src/app/organizations/league/league-context.ts',
   'src/app/core/focus-main.ts',

@@ -36,9 +36,7 @@ const lineValidator = v.object({
 type Line = Infer<typeof lineValidator>;
 
 const editorValidator = v.object({
-  /** The first moment a save is refused. The page compares it with its own clock, because a query is not rerun as time passes. */
   lockAt: v.number(),
-  /** The team's rostered players, the captain first. Only an active one may have a new line. */
   entries: v.array(
     v.object({ rosterEntryId: v.id('rosterEntries'), name: v.string(), active: v.boolean() }),
   ),
@@ -47,9 +45,7 @@ const editorValidator = v.object({
 const teamStatLinesValidator = v.object({
   teamId: v.id('teams'),
   name: v.string(),
-  /** What a save sends back as `expected`; `null` while the team has no line. */
   enteredAt: v.union(v.null(), v.number()),
-  /** Also of players who have left the roster since. */
   lines: v.array(
     v.object({
       rosterEntryId: v.id('rosterEntries'),
@@ -57,14 +53,12 @@ const teamStatLinesValidator = v.object({
       values: statValuesValidator,
     }),
   ),
-  /** Set on the team whose captain the caller is, and on both for an organizer. */
   editor: v.optional(editorValidator),
 });
 
 type TeamStatLines = Infer<typeof teamStatLinesValidator>;
 
 const gameStatLinesValidator = v.object({
-  /** The sport's stats, in the order they show. With none, a line says only who played. */
   fields: v.array(statFieldValidator),
   teams: v.array(teamStatLinesValidator),
 });
@@ -89,7 +83,6 @@ async function teamStatLines(
     reader: TeamReader;
     fields: readonly StatField[];
     stored: readonly Doc<'statLines'>[];
-    /** `null` for a caller who may not edit the team's lines. */
     lockAt: number | null;
   },
 ): Promise<TeamStatLines> {
@@ -124,7 +117,6 @@ async function teamStatLines(
   return { ...shown, editor: { lockAt, entries } };
 }
 
-/** Both teams' lines of a game, team A's first, for everyone in the season. None shows while the game has no result or a forfeit. */
 export const forGame = query({
   args: { gameId: v.id('leagueGames') },
   returns: gameStatLinesValidator,
@@ -173,11 +165,9 @@ function refuse(refusal: {
   throw new ConvexError({ ...refusal });
 }
 
-/** One key for every entry a person has had: a guardian's minors are told apart by name. */
 const personOf = ({ userId, minorName }: Entry): string =>
   minorName === undefined ? userId : `${userId} ${minorNameKey(minorName)}`;
 
-/** The team's own entries, in the order of the lines. */
 async function entriesOfLines(
   ctx: ReadCtx,
   teamId: Id<'teams'>,
@@ -193,7 +183,6 @@ async function entriesOfLines(
   return entries;
 }
 
-/** The people who have one of `lines`. */
 async function peopleWith(ctx: ReadCtx, lines: readonly Doc<'statLines'>[]): Promise<Set<string>> {
   const people = new Set<string>();
   for (const { rosterEntryId } of lines) {
@@ -203,19 +192,15 @@ async function peopleWith(ctx: ReadCtx, lines: readonly Doc<'statLines'>[]): Pro
   return people;
 }
 
-/** Replaces the team's lines of the game. The line of a player who is not active any more is kept as it is. */
 export const save = mutation({
   args: {
     gameId: v.id('leagueGames'),
     teamId: v.id('teams'),
-    /** The team's `enteredAt` the page was shown, absent when it had no line. */
     expected: v.optional(v.number()),
     lines: v.array(lineValidator),
   },
   returns: v.object({
-    /** What Undo sends back as `expected`; `null` when no line is left. */
     enteredAt: v.union(v.null(), v.number()),
-    /** The lines this replaced, which Undo puts back. */
     earlier: v.array(lineValidator),
   }),
   handler: async (ctx, { gameId, teamId, expected, lines }) => {

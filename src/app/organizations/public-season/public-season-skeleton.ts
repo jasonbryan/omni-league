@@ -14,11 +14,9 @@ import { openOrFullLines, registrationKind } from './public-season-registration'
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 
 const BAR = 'block rounded-md';
-// The text sits in an `invisible` child: axe checks the contrast of transparent text, and the bar still wraps with the hidden words.
 const TEXT_BAR = 'rounded-md box-decoration-clone';
 const TITLE = 'text-lg font-semibold tracking-tight';
 const BUTTON_BAR = 'block h-11 w-full rounded-lg';
-/** Hidden words as long as the loaded ones usually are, so each fact wraps, and is as tall, as the one it stands in for. */
 const FACTS: readonly { term: string; value: string; note?: string; noteGap?: string }[] = [
   { term: 'Dates', value: 'First and last day' },
   {
@@ -36,13 +34,6 @@ const FACTS: readonly { term: string; value: string; note?: string; noteGap?: st
   },
 ];
 
-/**
- * Given the registration dates a link carried, the card is the open, full, or closed card the page will draw, with the card's own text in a bar
- * for each line, so the card and the details land where the skeleton put them at every width and for every date.
- *
- * Given the names a link carried, its breadcrumb and heading are text set like the page's, so they wrap as the page's do. Without them, below 640px
- * the breadcrumb and the heading each wrap to two lines, so the bars reserve two of each and the page replaces them without a shift.
- */
 @Component({
   selector: 'app-public-season-skeleton',
   imports: [HlmCard, HlmSkeleton, NgIcon],
@@ -189,7 +180,6 @@ const FACTS: readonly { term: string; value: string; note?: string; noteGap?: st
 })
 export class PublicSeasonSkeleton {
   readonly names = input<PublicPageNames>();
-  /** The page's clock, so the kind is worked out as the card works it out. */
   readonly now = input<number | undefined>(undefined);
   protected readonly facts = FACTS;
 

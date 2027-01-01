@@ -16,7 +16,6 @@ import {
 
 interface StatusChoice {
   status: ShownProgramStatus;
-  /** The value in the address. */
   param: string;
   label: string;
 }
@@ -39,9 +38,7 @@ export interface ProgramLocation {
 }
 
 export interface ProgramFacts {
-  /** As stored: whether a published one is in progress or has ended comes from `runs`. */
   status: LeagueStatus;
-  /** A league has one for each published season; any other program has one, or none without dates. */
   runs: readonly ProgramRun[];
   sport: Sport;
   locations: readonly ProgramLocation[];
@@ -67,18 +64,14 @@ export interface FilterOption {
 export type StatusCounts = Readonly<Record<ShownProgramStatus | 'all', number>>;
 
 export interface FilteredPrograms<T> {
-  /** The filters in force: an unknown value, or one for a choice that is not offered, is not set. */
   status: ShownProgramStatus | undefined;
   sport: Sport | undefined;
   location: string | undefined;
   isSet: boolean;
   statusChoices: readonly StatusChoice[];
-  /** Empty when the programs share one sport, so there is nothing to choose. */
   sportOptions: readonly FilterOption[];
   locationOptions: readonly FilterOption[];
-  /** Every program in the list, whatever the filters, archived ones too. */
   total: number;
-  /** Within the chosen sport and location. `all` leaves archived programs out. */
   counts: StatusCounts;
   matching: readonly (T & { shownStatus: ShownProgramStatus })[];
 }

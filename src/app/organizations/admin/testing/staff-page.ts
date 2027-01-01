@@ -21,7 +21,6 @@ const LISTS = {
   'trainings:listForOrganization': TRAINING as unknown,
 };
 
-/** The Staff page with its panels. A list given as `undefined` stays unanswered. */
 export async function openStaff({
   as: role = 'owner',
   at = '',
@@ -30,9 +29,7 @@ export async function openStaff({
 } = {}) {
   const routes = adminRoutes(AdminArea, [{ path: 'staff', component: AdminStaff }]);
   const o = await openAdmin(routes, STAFF_URL + at);
-  // The harness navigates by itself, so the router has not yet asked for Back and Forward.
   TestBed.inject(Router).setUpLocationChangeListener();
-  // The harness flush waits on a real setTimeout, which a faked one never fires.
   const flush = !fakeTimeouts
     ? o.flush
     : async () => {
@@ -116,7 +113,6 @@ export async function openStaff({
 
 export type StaffPage = Awaited<ReturnType<typeof openStaff>>;
 
-/** A panel that a test leaves open would stay in the document, and hide the next page from its reader. */
 export function clearOverlays(): void {
   document.querySelector('.cdk-overlay-container')?.replaceChildren();
 }

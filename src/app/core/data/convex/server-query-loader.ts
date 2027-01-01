@@ -57,7 +57,6 @@ class LoaderTimeoutError extends Error {
   override readonly name = 'TimeoutError';
 }
 
-/** One instance per render: Angular SSR bootstraps a new application per request, so nothing is shared across requests. */
 @Injectable({ providedIn: 'root' })
 export class ConvexServerQueryLoader implements ConvexServerQueries {
   private readonly url = inject(CONVEX_URL);
@@ -87,7 +86,7 @@ export class ConvexServerQueryLoader implements ConvexServerQueries {
     args: unknown,
     key: string,
   ): Promise<ServerQueryResult> {
-    const release = this.pendingTasks.add(); // the zoneless render serialises only after this settles
+    const release = this.pendingTasks.add();
     const stateKey = makeStateKey<TransferredQuery>(key);
     try {
       if (this.url === null) throw new Error('ConvexServerQueryLoader requires a Convex URL');
@@ -103,8 +102,6 @@ export class ConvexServerQueryLoader implements ConvexServerQueries {
       );
       return { value };
     } catch (caught) {
-      // Either timer may fire first (the loader's own error, or the default fetch's AbortSignal
-      // DOMException); both read the same. Any other error keeps its identity, whatever its name.
       const timedOut =
         caught instanceof LoaderTimeoutError ||
         (caught instanceof DOMException && caught.name === 'TimeoutError');
@@ -115,7 +112,6 @@ export class ConvexServerQueryLoader implements ConvexServerQueries {
         : caught instanceof Error
           ? caught
           : new Error(String(caught));
-      // Fixed text only: the marker lands in public, cacheable HTML. The real error stays in error().
       const marker = timedOut
         ? { name: 'TimeoutError', message: error.message }
         : { name: 'Error', message: FAILED_MESSAGE };

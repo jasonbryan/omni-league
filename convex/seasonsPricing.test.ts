@@ -142,7 +142,6 @@ async function refusal(call: Promise<unknown>): Promise<unknown> {
   return (error as ConvexError<{ code: string }>).data;
 }
 
-/** Saves as an organizer does who sees the season's current prices. */
 const setPrices = async (
   s: Setup,
   seasonId: Id<'seasons'>,
@@ -346,7 +345,6 @@ describe('the price lock', () => {
       await setPrices(s, s.publishedId, 50000);
       await register(s);
       await expect(refusal(setPrices(s, s.publishedId, 40000))).resolves.toEqual(LOCKED);
-      // The lock answers before the price rules, so no edit looks possible.
       await expect(refusal(setPrices(s, s.publishedId, 1))).resolves.toEqual(LOCKED);
       expect(await pricesOf(s, s.publishedId)).toEqual({ teamPriceCents: 50000 });
       expect(await view(s, 'fall-2030')).toMatchObject({
@@ -431,7 +429,6 @@ describe('fee settings that are not ready', () => {
       await expect(refusal(setPrices(s, s.draftId, 50000))).resolves.toEqual({ code });
       expect(await pricesOf(s, s.draftId)).toEqual({ teamPriceCents: 40000 });
 
-      // A season published before has its own copy, so its prices still save.
       expect(await view(s, 'fall-2030')).toMatchObject({
         pricesAvailable: true,
         priceLimits: LIMITS,

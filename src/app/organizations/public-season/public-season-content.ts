@@ -75,7 +75,6 @@ const PHASE_BADGES: Record<RegistrationCard['kind'], HlmBadgeVariant> = {
 const FACT_ICON =
   'absolute start-0 top-3 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
 
-/** The dates are written from the stored text (`seasonDateParts`), never through `Date`, so the server and a browser in any time zone render the same text. */
 @Component({
   selector: 'app-public-season-content',
   imports: [
@@ -456,10 +455,8 @@ export class PublicSeasonContent {
   readonly standings = input.required<PublicSeasonStandingsView>();
   readonly retryHref = input.required<string>();
   readonly savedAt = input<number | undefined>(undefined);
-  /** The viewer's clock, so the card follows the deadline after hydration. */
   readonly now = input.required<number>();
   readonly busy = input(false);
-  /** Set only after hydration, for a signed-in viewer on a team in this season. */
   readonly viewerTeam = input<ViewerTeam | undefined>(undefined);
 
   protected readonly phaseLabel = (card: RegistrationCard) =>
@@ -515,7 +512,6 @@ export class PublicSeasonContent {
       ? `Teams need at least ${minimumRosterSize} players`
       : `From the league · ${need}`;
   });
-  /** A copy saved before addresses existed has the names only. */
   protected readonly locations = computed(
     () =>
       this.season().league.locations ??
@@ -584,8 +580,6 @@ export class PublicSeasonContent {
   );
 
   constructor() {
-    // Moves focus, which only the browser does: a side effect outside Angular. The teams shown change when the page asked for has arrived, or
-    // when a live update replaces them; only the first, after a click on a page link, moves focus.
     effect(() => {
       this.shownTeams();
       untracked(() => {

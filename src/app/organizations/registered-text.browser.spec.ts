@@ -13,7 +13,6 @@ const CLASS = 'class_1';
 interface Page {
   name: string;
   component: Type<unknown>;
-  /** As a signed-in viewer sees it before their own registrations arrive. */
   loaded: Record<string, unknown>;
   registered: (self: boolean, minorNames: string[], paymentDue: boolean) => Record<string, unknown>;
   line: string;
@@ -93,7 +92,6 @@ describe.each(PAGES)('the registered line of $name in a browser', (page) => {
     };
     set(page.loaded);
     const root = fixture.nativeElement as HTMLElement;
-    /** Every row of the lists of sessions or classes, and of the details. */
     const boxes = () =>
       [...root.querySelectorAll('li, dl > div')].map((row) => {
         const { top, height } = row.getBoundingClientRect();
@@ -108,7 +106,6 @@ describe.each(PAGES)('the registered line of $name in a browser', (page) => {
       if (touch) await useTouch();
     });
 
-    /** The rows before and after the line arrives. */
     async function arrival(self: boolean, minorNames: string[], paymentDue: boolean) {
       const { root, set, boxes } = render();
       await settleLayout();

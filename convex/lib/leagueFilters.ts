@@ -11,8 +11,6 @@ import {
 } from './divisions';
 import type { Sport, SportCounts } from './sports';
 
-// Imports stay `convex/values`, `./divisions`, and `./sports` so the Angular app applies the same rules.
-
 export const divisionFilterArgs = {
   gender: v.optional(v.array(genderValidator)),
   playersPerSide: v.optional(v.array(v.number())),
@@ -50,7 +48,6 @@ export function formatAndLevelSport(
   return sport ?? (sports.length === 1 ? sports[0] : undefined);
 }
 
-/** With several sports a format or a level means a different thing in each, so neither applies; one outside the sport's lists is unknown. */
 export function filtersInScope(
   filters: Partial<DivisionFilters>,
   sport: Sport | undefined,
@@ -69,7 +66,6 @@ export function filtersInScope(
   };
 }
 
-/** Both the backend and the page read the organization's sports from `sportLeagueCounts`. */
 export function scopedFilters(
   sportLeagueCounts: SportCounts | undefined,
   sport: Sport | undefined,

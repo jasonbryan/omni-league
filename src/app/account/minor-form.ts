@@ -45,7 +45,6 @@ const TEXTS = {
   },
 } as const;
 
-/** Saves a minor on the account, or changes the name of one. */
 @Component({
   selector: 'app-minor-form',
   imports: [
@@ -162,7 +161,6 @@ export class MinorForm implements OnInit {
   private readonly renameMinor = injectMutation(api.minors.rename);
 
   readonly headingId = input.required<string>();
-  /** The minor whose name changes, or `null` to add one. */
   readonly minor = input.required<SavedMinor | null>();
 
   readonly saved = output<SavedMinor>();

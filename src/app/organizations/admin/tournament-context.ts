@@ -33,7 +33,6 @@ export type BracketGameView = NonNullable<
   BracketSetup['bracket']
 >['rounds'][number]['games'][number];
 
-/** What the result form needs of a game: a pool game has no next game to lock it. */
 export type ResultGameView = Pick<
   BracketGameView,
   'gameId' | 'slot' | 'teams' | 'winnerTeamId' | 'result'
@@ -66,11 +65,6 @@ export type PoolBracketView =
 
 export type TournamentState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 'error';
 
-/**
- * The query waits until Convex has accepted the token, so its first answer is the caller's own. The waitlist is asked only once the
- * tournament has answered, so a refused caller or an unknown web address never reaches it, and the page stays on its skeleton until both answer.
- * The teams, and the seeds and bracket (or, for Pools, then bracket, the pools) are asked at the same time, but the page does not wait for them.
- */
 @Injectable()
 export class TournamentContext {
   private readonly auth = inject(AuthService);
@@ -128,7 +122,6 @@ export class TournamentContext {
     this.playsPools() ? this.params() : skipToken,
   );
 
-  // A skipped query never answers, so each one is listed only while it is asked.
   private readonly teamsOffline = injectOfflineWithoutAnswer(() =>
     this.frameState() === 'ready' ? [this.teamsQuery] : [],
   );
@@ -145,7 +138,6 @@ export class TournamentContext {
   private readonly publishable = injectPublishableType('tournament');
   readonly publishClosed = this.publishable.closed;
 
-  // The page waits for the publishable types too, so the draft alert's text does not change once it shows.
   readonly state = computed<TournamentState>(() => {
     const frame = this.frameState();
     if (frame !== 'ready') return frame;
@@ -155,7 +147,6 @@ export class TournamentContext {
     return waiting ? 'loading' : 'ready';
   });
 
-  /** Listed only while the page loads: the waitlist is skipped, not unanswered, once the tournament is refused or unknown. */
   readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() =>
     this.state() === 'loading' ? [this.result, this.waitlistQuery] : [],
   );
@@ -164,7 +155,6 @@ export class TournamentContext {
     this.state() === 'ready' ? (this.result.value() ?? null) : null,
   );
 
-  /** `null` when the list failed: the rest of the page still shows. */
   readonly waitlist = computed<TournamentWaitlist | null>(() =>
     this.state() === 'ready' ? (this.waitlistQuery.value() ?? null) : null,
   );

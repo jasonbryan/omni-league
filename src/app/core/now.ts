@@ -6,7 +6,6 @@ export function injectNow(): Signal<number> {
   const now = signal(Date.now());
   const destroyRef = inject(DestroyRef);
   const document = inject(DOCUMENT);
-  // Started after render, so a server render leaves no timer pending.
   afterNextRender(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const renew = () => {
@@ -15,7 +14,6 @@ export function injectNow(): Signal<number> {
       now.set(current);
       timer = setTimeout(renew, msUntilUtcMinus12DateChange(current));
     };
-    // A device that slept through the date change fires the timer late, and a background tab may be throttled.
     const renewWhenVisible = () => {
       if (document.visibilityState === 'visible') renew();
     };

@@ -44,7 +44,6 @@ export interface AlertText {
   description: string;
 }
 
-/** A reset clears the address's throttle, so these alerts offer one while reset email can be sent. */
 export interface ResettableAlert extends AlertText {
   reset: { description: string; tail: string };
 }
@@ -67,7 +66,6 @@ export function resetAlert(result: Exclude<SignInResult, { ok: true }>): Resetta
   return null;
 }
 
-/** The per-address throttle, its hard limit, and the per-IP limit, as sign-in and the verification page show them; `null` for any other refusal. */
 export function throttleAlert(result: Exclude<SignInResult, { ok: true }>): AlertText | null {
   if (result.error === 'throttled') {
     return {

@@ -77,14 +77,12 @@ const descriptionContent = () =>
   head().querySelector('meta[name="description"]')?.getAttribute('content') ?? null;
 const canonical = () => head().querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null;
 
-// Each live result is saved to localStorage; a saved copy from one test must not seed the next one, nor a later spec file (spec files share one global).
 beforeEach(() => {
   localStorage.clear();
 });
 
 afterEach(() => {
   localStorage.clear();
-  // The page removes its tags on destroy; make sure no spec leaks one into the next.
   for (const el of head().querySelectorAll(
     'meta[property^="og:"], meta[name="description"], link[rel="canonical"]',
   )) {

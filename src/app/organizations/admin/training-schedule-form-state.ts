@@ -68,7 +68,6 @@ const EMPTY: TrainingScheduleTextModel = {
 
 type Reads = TrainingPatternField | keyof TrainingScheduleTextModel;
 
-/** The fields whose rule reads another field, so a change to that one can fix or break this one. */
 const READS: Partial<Record<TrainingPatternField, readonly Reads[]>> = {
   startTime: ['startTime', 'endTime'],
   endTime: ['startTime', 'endTime'],
@@ -102,7 +101,6 @@ function inputErrorOf(failure: unknown): TrainingPatternError | null {
   };
 }
 
-/** The rules and messages are `convex/lib/trainingPattern.ts`, which `trainingClasses.schedule` applies again. */
 export class TrainingScheduleFormState {
   readonly model: WritableSignal<TrainingScheduleTextModel> = signal({ ...EMPTY });
   readonly fields: FieldTree<TrainingScheduleTextModel>;
@@ -121,7 +119,6 @@ export class TrainingScheduleFormState {
   readonly errors: Record<TrainingPatternField, Signal<string | null>>;
 
   constructor(private readonly today: () => string = () => dateAtUtcMinus12(Date.now())) {
-    // `required` puts the attribute on the inputs; the messages come from `trainingPattern.ts`, so the form and `trainingClasses.schedule` agree.
     this.fields = form(this.model, (path) => {
       required(path.startTime);
       required(path.endTime);
@@ -150,7 +147,6 @@ export class TrainingScheduleFormState {
         field,
         new ShownUntilValid(
           () => this.clientErrors()[field] !== undefined,
-          // A chosen weekday is always valid, so leaving it cannot show an error.
           () => field !== 'weekday' && this.fields[field]().dirty(),
         ),
       ]),
@@ -169,7 +165,6 @@ export class TrainingScheduleFormState {
 
   left(field: TrainingPatternField): void {
     this.shown[field].left();
-    // A rule that reads this field may now be broken by it, but only a field the user has typed in is scolded.
     for (const other of TRAINING_PATTERN_FIELDS) {
       if (other === field || other === 'weekday') continue;
       if (READS[other]?.includes(field) && this.fields[other]().dirty()) this.shown[other].left();

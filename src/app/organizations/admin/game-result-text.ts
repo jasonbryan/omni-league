@@ -14,7 +14,6 @@ import type { AlertText } from './alert-text';
 
 const CHECK_CONNECTION = 'Check your connection and try again.';
 
-/** Only the field and words the server gave for a score it refused; any other failure's message is server detail. */
 export function scoreRefusalOf(error: unknown): { field: ScoreField; message: string } | null {
   if (!(error instanceof ConvexError)) return null;
   const data: unknown = error.data;
@@ -31,14 +30,12 @@ export function pointsLabel(sport: Sport, teamName: string): string {
 }
 
 export function forfeitNote(sport: Sport, setsPerGame: number): string {
-  // Side 1 forfeits, so the first team's side of the score is the winner's.
   return `The other team wins ${scoreText(forfeitScore(sport, setsPerGame, 1))}.`;
 }
 
 export interface PlayedGame {
   teams: readonly [string, string];
   score: Score;
-  /** `null` for a tied pool game. */
   winnerName: string | null;
   forfeitName: string | null;
 }
@@ -71,7 +68,6 @@ export function reportedText(
   return `${reporter} reported ${teams[0]} ${scoreText(score)} ${teams[1]}.`;
 }
 
-/** One line for reports that agree, naming both teams, and one for each that does not. */
 export function reportLines<Report extends { teamName: string; score: Score }>(
   teams: readonly [string, string],
   reports: readonly Report[],

@@ -11,7 +11,6 @@ import { focusLeftGroup, ShownUntilValid } from '../../core/forms/shown-errors';
 import { AnswerAtPress } from '../../core/forms/answer-at-press';
 import { NOT_CHECKED, type WebAddressCheck } from '../../core/forms/slug-availability';
 
-// A training program has every field that a camp has, in the same order.
 export type ProgramField = TrainingField;
 const PROGRAM_FIELDS = TRAINING_FIELDS;
 
@@ -24,19 +23,15 @@ interface ProgramInputError {
 export interface ProgramInput {
   name: string;
   slug: string;
-  /** `null` while none is chosen. */
   sport: Sport | null;
   locationCount: number;
   coachName: string;
-  /** `undefined` while none is entered; text that is not a number is `NaN`. */
   minimumAge: number | undefined;
   maximumAge: number | undefined;
 }
 
 export interface ProgramFormRules {
-  /** The check that the program type's `create` mutation applies again. */
   check: (input: ProgramInput) => Partial<Record<ProgramField, ProgramInputError>>;
-  /** The inputs that carry the `required` attribute. */
   required: readonly (keyof ProgramTextModel)[];
 }
 
@@ -99,7 +94,6 @@ function inputErrorOf(failure: unknown): ProgramInputError | null {
   return { field: field as ProgramField, code, message };
 }
 
-/** The create form's state for a program type with places. A program type without a coach never shows or sends `coachName`. */
 export class ProgramForm {
   readonly model: WritableSignal<ProgramTextModel> = signal({ ...EMPTY });
   readonly fields: FieldTree<ProgramTextModel>;
@@ -133,12 +127,9 @@ export class ProgramForm {
     private readonly webAddress: WebAddressCheck = NOT_CHECKED,
   ) {
     this.slugAnswer = new AnswerAtPress(webAddress, () => this.model().slug);
-    // `required` puts the attribute on the inputs; the messages are the rules', so the form and the mutation agree.
     this.fields = form(this.model, (path) => {
       for (const field of rules.required) required(path[field]);
     });
-    // The source is the only location's id, not the list, so a list that emits again with the same
-    // single location does not undo the user's choice.
     const onlyLocation = computed(() => {
       const ids = available();
       return ids.length === 1 ? ids[0] : null;
@@ -172,7 +163,6 @@ export class ProgramForm {
       sport: () => this.sport(),
       locations: () => this.chosen(),
       coachName: () => this.model().coachName,
-      // The order of the two ages is the error of the second, so either one changing may fix it.
       minimumAge: ages,
       maximumAge: ages,
     };
@@ -180,7 +170,6 @@ export class ProgramForm {
     const changed: Record<ProgramField, () => boolean> = {
       name: () => this.fields.name().dirty(),
       slug: slugChanged,
-      // A chosen radio is always valid, so leaving it cannot show an error.
       sport: () => false,
       locations: () => this.locationsChanged(),
       coachName: () => this.fields.coachName().dirty(),
@@ -238,7 +227,6 @@ export class ProgramForm {
   left(field: ProgramField): void {
     this.shown[field].left();
     if (field === 'slug') this.webAddress.left();
-    // The order is the second age's error, but the user may leave the first age last. Not before the second age has been typed, so an empty one is not scolded.
     if (field === 'minimumAge' && this.fields.maximumAge().dirty()) this.shown.maximumAge.left();
   }
 

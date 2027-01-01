@@ -38,7 +38,6 @@ import type { ManagedTournament, TeamsView } from './tournament-context';
 
 export type { TeamsView } from './tournament-context';
 
-/** What the section reads of the tournament: the count and the status are known before the teams answer. */
 export type TeamsTournament = Pick<
   ManagedTournament,
   | 'organization'
@@ -57,14 +56,12 @@ const PANEL_NOTE = 'border-b border-border px-4 py-3 md:px-5';
 const COUNT_LINE =
   'border-b border-border px-4 py-2 text-sm text-muted-foreground tabular-nums md:px-5';
 const ROW = 'px-4 py-3.5 md:px-5';
-/** The captain and roster lines, with the lines of the prices the tournament has. */
 const ROW_LINES_HEIGHT = {
   none: 'min-h-11',
   player: 'min-h-17',
   team: 'min-h-21 pointer-coarse:min-h-23',
   both: 'min-h-27 pointer-coarse:min-h-29',
 };
-/** As tall as the button a team that owes the price has on it, whether or not this team does. */
 const TEAM_PRICE_LINE = 'flex min-h-9 items-center justify-between gap-x-3 pointer-coarse:min-h-11';
 const LINE = 'flex items-start gap-1.5 text-sm text-muted-foreground';
 const LINE_ICON = 'mt-0.5 shrink-0 text-base';
@@ -373,7 +370,6 @@ export class TournamentTeams {
     return `${confirmed} of ${rows.length} ${rows.length === 1 ? 'team' : 'teams'} confirmed`;
   });
 
-  /** The prices that can each take a line in a row. */
   protected readonly priceLines = computed(() => {
     const { teamPriceCents, playerPriceCents } = this.tournament();
     return [
@@ -387,12 +383,10 @@ export class TournamentTeams {
     return second ? 'both' : first;
   });
 
-  /** As tall as the skeleton's, whichever of its lines a team needs. */
   protected readonly rowLines = computed(
     () => `mt-1.5 flex flex-col gap-1 ${ROW_LINES_HEIGHT[this.pricesHeld()]}`,
   );
 
-  /** One row for each team the tournament holds, so the section keeps its height when the answer arrives. */
   protected readonly skeletonRows = computed(() =>
     Array.from({ length: Math.min(this.tournament().teamCount, MAX_MAXIMUM_TEAMS) }, (_, i) => i),
   );
@@ -402,7 +396,6 @@ export class TournamentTeams {
     this.markOfflineDialog().open({ kind: 'team', teamId, name });
   }
 
-  /** A mark moves focus to the status, because the row's button is gone; a cancel puts it back on the button, or on the heading when the team has paid since. */
   protected markOfflineDismissed({ target, feeCents }: MarkOfflineOutcome): void {
     if (feeCents !== null) this.markedOffline.set(markedOfflineText(target.name, feeCents));
     afterNextRender(

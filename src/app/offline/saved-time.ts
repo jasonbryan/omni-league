@@ -40,7 +40,6 @@ function localDateTime(time: number, timeZone: string | undefined): string {
   return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}${utcOffset}`;
 }
 
-/** Absolute, in the device's locale and time zone, so it needs no timer and stays true. Saved copies are at most 14 days old, so the weekday and date are enough without a year. */
 export function formatSavedTime(
   savedAt: number,
   now: number,

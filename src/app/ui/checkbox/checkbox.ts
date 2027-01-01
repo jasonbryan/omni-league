@@ -18,9 +18,6 @@ import { lucideCheck } from '@ng-icons/lucide';
   providers: [provideIcons({ lucideCheck })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { 'data-slot': 'checkbox', class: 'contents peer' },
-  // helm checkbox (Nova) classes with no focus halo, so the base layer's `:focus-visible` outline is the focus indicator, as the approved mockup draws them.
-  // Static, so they are set before the button is inserted. The mockup's invalid box has `border-destructive` in place of `border-input`;
-  // `data-invalid` gives the same edge without a class binding.
   template: `
     <button
       #box

@@ -392,7 +392,6 @@ describe('registering for a series after paying for classes of it', () => {
     o = await openRegisterProgram(SERIES, changes, payments);
   };
   const label = () => text(o.submitButton());
-  /** What a person sees or hears under the button. */
   const underButton = () => {
     const id = o.submitButton()!.getAttribute('aria-describedby');
     if (id === null) return null;

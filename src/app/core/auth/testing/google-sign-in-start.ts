@@ -18,7 +18,6 @@ export function withRecordedNonce(path: string): string {
   return `${path}?${GOOGLE_SIGN_IN_NONCE_PARAM}=${recordedGoogleSignInStart().nonce}`;
 }
 
-/** Browsers define `crypto.randomUUID` only in secure contexts. */
 export function removeRandomUUID(): () => void {
   const crypto = window.crypto;
   const own = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');

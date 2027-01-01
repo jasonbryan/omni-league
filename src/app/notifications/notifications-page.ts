@@ -364,11 +364,9 @@ export class NotificationsPage {
   private readonly reloadPage = inject(RELOAD_PAGE);
 
   private readonly config = injectQuery(api.push.getConfig, () => ({}));
-  // SwPush emits nothing until a worker controls the page, so an uncontrolled page reads its subscription from the registration.
   private readonly swSubscription = toSignal(
     this.swPush.isEnabled ? this.swPush.subscription : EMPTY,
   );
-  // Decided once: a controllerchange must not idle the resource and bring the skeleton back.
   private readonly readsRegistration =
     this.swPush.isEnabled && this.device.hasPushApis && !this.device.controlled();
   private readonly registrationRead = resource({
@@ -381,7 +379,6 @@ export class NotificationsPage {
       return { subscription, activated };
     },
   });
-  // SwPush is the only source that sees requestSubscription and SwPush.unsubscribe(), so it wins once it has emitted.
   private readonly subscription = computed(() => {
     const swSubscription = this.swSubscription();
     if (swSubscription !== undefined) return swSubscription;
@@ -401,23 +398,19 @@ export class NotificationsPage {
   private readonly offlineAlert = viewChild(AdminOfflineAlert);
   private readonly failedAlert = viewChild(AdminAlert);
   private readonly deviceButton = viewChild<ElementRef<HTMLButtonElement>>('deviceButton');
-  /** The pressed button is replaced by the other one, so focus follows to it once the new state renders. */
   private readonly focusButtonIn = signal<'on' | 'off' | null>(null);
 
-  /** The status query answers after the save; until then the endpoint just saved counts as on. */
   private readonly savedEndpoint = signal<string | null>(null);
   private readonly unlistedPushService = signal(false);
 
   protected readonly online = injectOnline();
   protected readonly controlled = this.device.controlled;
-  // Turning on needs SwPush, which waits for a controller, and a worker claims a page only when it first activates.
   protected readonly needsReload = computed(
     () => !this.controlled() && this.registrationRead.value()?.activated === true,
   );
   private readonly userIdAnswered = computed(
     () => this.userId.value() !== undefined || this.userId.error() !== undefined,
   );
-  /** True from an offline open until the answers it waited for arrive, so the card does not fall back to the skeleton in between. */
   private readonly openedOffline = linkedSignal<'unanswered' | 'answered' | 'waiting', boolean>({
     source: () => {
       if (!this.online() && this.config.value() === undefined) return 'unanswered';
@@ -451,12 +444,10 @@ export class NotificationsPage {
   );
 
   protected readonly state = computed<DeviceState>(() => {
-    // Read first, so a linkedSignal that is only read after the connection returns has already seen the offline spell.
     const openedOffline = this.openedOffline();
     const config = this.config.value();
     if (config === undefined) {
       if (this.config.error()) return 'not-available';
-      // No answer comes offline, and none has yet when the connection returns: show what this browser holds until the answers correct it.
       if (this.online() && !openedOffline) return 'checking';
     } else if (this.siteHasNoPushKey()) {
       return 'not-available';
@@ -488,11 +479,9 @@ export class NotificationsPage {
       ? 'Reload this page to change this.'
       : 'Reconnecting. This takes a few seconds.';
   });
-  /** The server's key answers some time after the connection returns, and turning on needs it. */
   protected readonly turnOnReady = computed(
     () => this.online() && this.config.value() !== undefined && this.userId.value() !== undefined,
   );
-  /** On a kept session the status waits for the sign-in, so Turn off waits for its answer, or for a save this page made. */
   protected readonly turnOffReady = computed(() => {
     if (!this.online() || this.userId.value() === undefined) return false;
     const saved = this.savedEndpoint();
@@ -542,7 +531,6 @@ export class NotificationsPage {
     const key = this.config.value()?.vapidPublicKey;
     const userId = this.userId.value();
     if (!key || !userId) return;
-    // Before any await: Safari shows the prompt only from the user's own action.
     const permission = this.device.requestPermission();
     this.busy.set('turning-on');
     this.alert.set(null);
@@ -601,7 +589,6 @@ export class NotificationsPage {
         this.savedEndpoint.set(subscription.endpoint);
         this.announceChange('on');
       } catch (error) {
-        // No row was saved, so a browser subscription left behind would show On after a reload.
         await this.forgetBrowserSubscription();
         this.showAlert({
           kind: error instanceof ConvexOfflineError ? 'offline' : 'failed',
@@ -614,7 +601,6 @@ export class NotificationsPage {
   }
 
   private async finishTurningOff(endpoint: string, userId: Id<'users'>): Promise<void> {
-    // Before the call: a reply that never arrives must not bring them back at the next sign-in.
     this.users.record(userId, false);
     try {
       await this.remove.run({ endpoint });
@@ -629,7 +615,6 @@ export class NotificationsPage {
     }
     this.savedEndpoint.set(null);
     this.announceChange('off');
-    // The row is gone, so nothing is sent here even if the browser keeps its subscription.
     await this.forgetBrowserSubscription();
     this.busy.set('idle');
   }
@@ -641,9 +626,7 @@ export class NotificationsPage {
       } else {
         await this.registrationRead.value()?.subscription?.unsubscribe();
       }
-    } catch {
-      // Nothing to undo: the page shows what the server holds.
-    }
+    } catch {}
     if (!this.controlled()) this.forgetRegistrationSubscription();
   }
 

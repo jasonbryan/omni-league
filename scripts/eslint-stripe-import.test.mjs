@@ -1,6 +1,3 @@
-// The stripe package runs only in Convex functions: in the app it would land in the browser bundle,
-// against the 500 kB `initial` budget.
-
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -14,7 +11,6 @@ async function restrictedImports(file, text) {
   return result.messages.filter((message) => message.ruleId === 'no-restricted-imports');
 }
 
-// One file from each src/ no-restricted-imports block in eslint.config.mjs.
 const APP_FILES = [
   'src/app/find/find-page.ts',
   'src/app/find/find-page.spec.ts',

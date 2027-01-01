@@ -15,10 +15,8 @@ export const ORGANIZATION: PublicOrganizationHeader = {
   sports: GULF_COAST.sports,
 };
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 export const at = (date: string): number => Date.parse(`${date}T18:00:00Z`);
 
-/** On this date Summer 2027 is open for registration, Spring 2027 is in progress, and the rest have ended. */
 export const OPEN_DAY = '2027-04-01';
 
 export const SEASONS = [
@@ -58,7 +56,6 @@ export const SUNDAY_4S: PublicLeagueHeader = {
   })),
 };
 
-/** The shape of a saved copy made before the fields existed. */
 export function without<T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit<T, K> {
   const kept = Object.entries(value).filter(([key]) => !keys.includes(key as K));
   return Object.fromEntries(kept) as Omit<T, K>;

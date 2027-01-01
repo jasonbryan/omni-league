@@ -14,7 +14,7 @@ class FakeResizeObserver {
     FakeResizeObserver.last = this;
   }
   observe(): void {
-    // The test fires the callback itself.
+    return;
   }
   disconnect(): void {
     this.disconnected = true;
@@ -85,7 +85,6 @@ describe('UpdatePrompt', () => {
       ],
     });
     TestBed.inject(AppUpdates).start();
-    // Unsaved input is what keeps a new version from loading by itself and shows the prompt.
     unsavedField = document.createElement('input');
     document.body.append(unsavedField);
     unsavedField.dispatchEvent(new Event('input', { bubbles: true }));
@@ -173,7 +172,6 @@ describe('UpdatePrompt', () => {
       expect(reload).not.toHaveBeenCalled();
     });
 
-    // Focus must not fall to <body> when Later removes the focused button.
     describe('focus after Later', () => {
       let main: HTMLElement;
       let input: HTMLInputElement;
@@ -185,7 +183,6 @@ describe('UpdatePrompt', () => {
         input = document.createElement('input');
         main.append(input);
         document.body.append(main);
-        // The prompt's host is not in the document in this fixture; the shell puts it after the app.
         document.body.append(host);
       });
 

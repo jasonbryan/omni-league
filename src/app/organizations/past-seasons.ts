@@ -3,14 +3,9 @@ import { dateAtUtcMinus12 } from '../../../convex/lib/registration';
 
 interface DatedSeason {
   endDate: string;
-  /** Absent on a public row, which is always published. */
   status?: 'draft' | 'published';
 }
 
-/**
- * A published season is past once seven full days have gone by since its last day, the wait after which a finished program is archived.
- * A draft never is. Each group keeps the order given.
- */
 export function splitPastSeasons<T extends DatedSeason>(
   seasons: readonly T[],
   nowMs: number,

@@ -50,7 +50,6 @@ type PublicTournaments = FunctionReturnType<typeof api.tournaments.listPublic>;
 type PublicCamps = FunctionReturnType<typeof api.camps.listPublic>;
 type PublicTrainings = FunctionReturnType<typeof api.trainings.listPublic>;
 
-/** Offline, a page with no saved copy shows nothing, so the not-saved view takes its place: the previous rows would sit under another page's URL, and the load would never end. */
 function holdPreviousPage<T>(
   key: () => string,
   value: () => T | undefined,
@@ -72,10 +71,6 @@ function pagingOf(list: { page: number; pageCount: number; total: number }): Lis
   return { page: list.page, pageCount: list.pageCount, total: list.total };
 }
 
-/**
- * Each page is read with `parseListPage` from every value of its parameter, so the HTML holds only the page numbers the query results give.
- * A segment that names no sport asks no query, because the queries validate their `sport` argument and would fail with a 503 instead of a 404.
- */
 @Component({
   selector: 'app-organization-page',
   imports: [
@@ -178,7 +173,6 @@ export class OrganizationPage {
     const sport = this.sportKey();
     return sport ? { sport } : {};
   });
-  // On All sports the organization's sports are not known until its header arrives, so the URL may name any sport's format or level, and the query drops what does not apply, as the page does below.
   private readonly requestedFilters = computed(() =>
     parseDivisionFilters(this.queryParams(), this.sportKey()),
   );
@@ -222,13 +216,11 @@ export class OrganizationPage {
       ? skipToken
       : { organizationSlug: this.slug(), ...this.listArgs(), ...this.filterArgs() },
   );
-  // A camp has no division, so the division filters are not sent.
   private readonly camps = injectQuery(api.camps.listPublic, () =>
     this.unknownSport()
       ? skipToken
       : { organizationSlug: this.slug(), page: this.campsPage(), ...this.listArgs() },
   );
-  // A training program has no division, so the division filters are not sent.
   private readonly training = injectQuery(api.trainings.listPublic, () =>
     this.unknownSport()
       ? skipToken
@@ -240,7 +232,6 @@ export class OrganizationPage {
   private readonly facets = injectQuery(api.organizations.listPublicLeagueFacets, () =>
     this.unknownSport() ? skipToken : { slug: this.slug(), ...this.listArgs() },
   );
-  // Signed-out views and the server render skip it, so signed-out visitors cost no extra function call.
   protected readonly viewerIsOrgAdmin = injectQuery(api.organizations.viewerIsOrgAdmin, () =>
     this.auth.convexAuthenticated() ? { slug: this.slug() } : skipToken,
   );
@@ -259,26 +250,22 @@ export class OrganizationPage {
     this.locations.value,
     this.online,
   );
-  // Keyed by the organization alone, so the rows stay while another sport's answer loads and the Tournaments section does not come and go.
   private readonly shownTournaments = holdPreviousPage<PublicTournaments>(
     this.slug,
     this.tournaments.value,
     this.online,
   );
-  // Keyed by the organization alone, so the rows stay while another sport's answer loads and the Camps section does not come and go.
   private readonly shownCamps = holdPreviousPage<PublicCamps>(
     this.slug,
     this.camps.value,
     this.online,
   );
-  // Keyed by the organization alone, so the rows stay while another sport's answer loads and the Training section does not come and go.
   private readonly shownTraining = holdPreviousPage<PublicTrainings>(
     this.slug,
     this.training.value,
     this.online,
   );
 
-  // Read from the same `sportLeagueCounts` as the queries, so the page drops the values they drop.
   private readonly formatAndLevelSport = computed(() => {
     const header = this.header.value();
     return header
@@ -295,7 +282,6 @@ export class OrganizationPage {
       : this.requestedFilters(),
   );
 
-  // A copy saved before the filters existed has no facets, so offline without one the page still shows, with nothing to offer.
   protected readonly filterFacets = computed(
     () => this.facets.value() ?? (this.online() ? undefined : []),
   );
@@ -347,27 +333,23 @@ export class OrganizationPage {
   protected readonly campRows = computed(() => this.shownCamps()?.value.rows);
   protected readonly trainingRows = computed(() => this.shownTraining()?.value.rows);
 
-  // The query reads no clock, so which seasons are open is decided here, at the server's request time or the browser's clock.
   protected readonly openSeasons = computed(() => {
     const rows = this.openSeasonRows.value();
     return rows && openSeasonsBySoonestDeadline(rows, this.now());
   });
 
-  // Offline, a saved copy made before the tournament lists existed leaves them out, and the page shows none.
   protected readonly openTournaments = computed(() => {
     const rows = this.openTournamentRows.value();
     if (rows === undefined) return this.online() ? undefined : [];
     return openTournamentsBySoonestDeadline(rows, this.now());
   });
 
-  // Offline, a saved copy made before the camp lists existed leaves them out, and the page shows none.
   protected readonly openCamps = computed(() => {
     const rows = this.openCampRows.value();
     if (rows === undefined) return this.online() ? undefined : [];
     return openCampSessionsBySoonestDeadline(rows, this.now());
   });
 
-  // The view is the one the query answers: the filters in scope, as it drops the rest.
   private readonly openSeasonsView = computed((): OpenSeasonsView | undefined => {
     if (!this.header.value() || this.noLeagueInSport()) return undefined;
     return { slug: this.slug(), sport: this.sport()?.name, filters: this.filters() };
@@ -388,12 +370,10 @@ export class OrganizationPage {
     return view ? this.openSeasonsSeen.expectedKind(view) : 'season';
   });
 
-  // Online, the hero and chips stay on screen while the lists of another sport load. Offline, a list with no saved copy means the whole page has none.
   protected readonly organization = computed(() => {
     if (this.failed() || this.noLeagueInSport()) return undefined;
     const header = this.header.value();
     if (!header) return undefined;
-    // Page 1 of the tournaments may be missing from a copy saved before the section existed; a later page was never listed there, so it is missing like another page of leagues.
     const laterTournamentsPageMissing = this.tournamentsPage() > 1 && !this.tournamentRows();
     const laterCampsPageMissing = this.campsPage() > 1 && !this.campRows();
     const laterTrainingPageMissing = this.trainingPage() > 1 && !this.trainingRows();
@@ -530,7 +510,6 @@ export class OrganizationPage {
       const sport = this.sport();
       const inCity = page.cityState === undefined ? '' : ` in ${page.cityState}`;
       const filtered = hasDivisionFilters(this.filters());
-      // Page N of a filtered list holds other leagues than unfiltered page N.
       const canonicalPages = filtered
         ? { leagues: 1, locations: 1, tournaments: 1, camps: 1, training: 1 }
         : {

@@ -32,7 +32,6 @@ export interface TenantSeed {
   name?: string;
   locations?: { name: string; address: string }[];
   leagues?: LeagueSeed[];
-  /** Seeded after the leagues, so each names locations in `locations`. */
   tournaments?: TournamentSeed[];
 }
 
@@ -79,11 +78,6 @@ export function newTenant(seed: TenantSeed = {}): { tenant: Tenant; args: Tenant
   };
 }
 
-/**
- * Call it from the test, so tests assert only on their own tenant and no reset runs between them. A
- * worker-scoped fixture may call it once for read-only tests to share; a test that writes still
- * seeds its own. Local runs only.
- */
 export async function seedTenant(seed: TenantSeed = {}): Promise<Tenant> {
   const { tenant, args } = newTenant(seed);
   await convexRun('testing:seedLeague', { ...args });
@@ -91,7 +85,6 @@ export async function seedTenant(seed: TenantSeed = {}): Promise<Tenant> {
   return tenant;
 }
 
-/** Gives the organization an active Stripe account, which publishing a program needs. Local runs only. */
 export async function connectAccount(tenant: Tenant): Promise<void> {
   await convexRun('testing:seedConnectedAccount', { organizationSlug: tenant.slug });
 }
@@ -108,11 +101,8 @@ export interface SeasonSeed {
   slug: string;
   startDate: string;
   endDate: string;
-  /** Defaults to a date long past, so the season is not open for registration. */
   registrationDeadline?: string;
-  /** Defaults to 4, which suits soccer and beach volleyball. */
   playersPerSide?: number;
-  /** Defaults to `playersPerSide`. */
   minimumRosterSize?: number;
   maxTeams?: number;
   maxRosterSize?: number;
@@ -138,10 +128,6 @@ export function seasonArgs(season: SeasonSeed) {
   };
 }
 
-/**
- * Season n starts on the 1st of a month n months after December 2025, so the higher the number the
- * later it starts and the earlier the public league page lists it.
- */
 export function numberedSeasons(count: number): SeasonSeed[] {
   return Array.from({ length: count }, (_, i) => {
     const n = String(i + 1).padStart(2, '0');
@@ -156,15 +142,11 @@ export function numberedSeasons(count: number): SeasonSeed[] {
   });
 }
 
-/** Local runs only. */
 export async function seedSeasons(
   tenant: Tenant,
   leagueSlug: string,
   seasons: SeasonSeed[],
 ): Promise<void> {
-  // One mutation, not one call per season: concurrent `testing:seedSeason` calls for one league all
-  // write its `publishedSeasonCount`, and on a slow runner they fail with
-  // `OptimisticConcurrencyControlFailure`. Seasons of different leagues may be seeded together.
   await convexRun('testing:seedSeasons', {
     organizationSlug: tenant.slug,
     leagueSlug,
@@ -172,10 +154,6 @@ export async function seedSeasons(
   });
 }
 
-/**
- * Addresses that wrap over several lines, so the fifth row starts below the fold at 1280x720 and at
- * 360x800.
- */
 export function tallLocations(): { name: string; address: string }[] {
   return numberedLocations(5).map((location, i) => ({
     ...location,
@@ -185,7 +163,6 @@ export function tallLocations(): { name: string; address: string }[] {
   }));
 }
 
-/** A calendar date counted from today's date at UTC-12, the date the pages read, so a season seeded with it keeps its phase as the test runs. */
 export function dateFromToday(days: number): string {
   return addCalendarDays(dateAtUtcMinus12(Date.now()), days);
 }

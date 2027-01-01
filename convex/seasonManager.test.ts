@@ -24,7 +24,6 @@ import schema from './schema';
 import { insertCampProgram, insertTrainingProgram } from './test.setup';
 import { tournamentWorld } from './tournamentWorld.setup';
 
-/** A week into the seasons, so a game already played can have a result. */
 const NOW = Date.parse('2030-06-08T12:00:00Z');
 const PLAYED = '2030-06-03';
 const COMING = '2030-07-01';
@@ -51,7 +50,6 @@ afterEach(() => {
 const newUser = (ctx: MutationCtx, name: string) =>
   ctx.db.insert('users', { authUserId: `auth-${name}`, name, adultConfirmedAt: 1 });
 
-/** One row of each kind an organizer handles, in a published season, and a draft season beside it. */
 async function insertRun(ctx: MutationCtx, league: Doc<'leagues'>, key: string) {
   const seasonNamed = async (name: string, status: 'draft' | 'published') => {
     const id = await insertSeason(
@@ -149,7 +147,6 @@ async function insertRun(ctx: MutationCtx, league: Doc<'leagues'>, key: string) 
     freeAgentId: freeAgent._id,
     waitlistEntryId: waitlistEntry._id,
     values: { ...values, date: COMING },
-    /** Beside the draft game, an hour that both teams have free. */
     newValues: { ...values, date: COMING, startTime: '20:00' },
     draftGameId: await game(COMING, 'draft'),
     playedGameId,
@@ -158,7 +155,6 @@ async function insertRun(ctx: MutationCtx, league: Doc<'leagues'>, key: string) 
 
 type Run = Awaited<ReturnType<typeof insertRun>>;
 
-/** The manager's league with the seasons of `runA`, `runB`, and, added after they became its manager, `laterRun`. Beside it, the season of another league of the organization, and the people who run or coach something else there. */
 async function seasonWorld() {
   const world = await tournamentWorld();
   const { t, as, a: organizationId } = world;
@@ -200,7 +196,6 @@ async function seasonWorld() {
       trainingManager: await staff('clinic', { programIds: [trainingId] }),
     };
   });
-  /** Every row of every table, so a write anywhere shows. */
   const everyRow = () =>
     t.run(async (ctx) => {
       const rows: Record<string, unknown[]> = {};
@@ -260,7 +255,6 @@ const generateArgs = ({ seasonId, teamId, otherTeamId, values }: Run) => {
   return { seasonId, settings, expected: plan.games };
 };
 
-/** What a league's manager may do in each of its seasons. */
 const SEASON_WORK: Record<string, (caller: Caller, run: Run) => Promise<unknown>> = {
   'seasons.getOrganizerView': (c, r) => c.query(api.seasons.getOrganizerView, r.slugs),
   'seasons.setPrices': (c, r) =>
@@ -361,7 +355,6 @@ const enterResult = async (admin: Caller, { playedGameId }: Run) =>
   (await admin.mutation(api.leagueGames.enterResult, { gameId: playedGameId, score }))
     .resultEnteredAt!;
 
-/** What needs something an admin does in the season first. */
 const AFTER_ADMIN: Record<
   string,
   {
@@ -395,7 +388,6 @@ const AFTER_ADMIN: Record<
   },
 };
 
-/** Each of the others in turn, with nothing written. */
 async function expectOthersRefused(
   { others, everyRow }: World,
   call: (caller: Caller) => Promise<unknown>,
@@ -436,7 +428,6 @@ describe('each season of a league', () => {
   );
 });
 
-/** Each names a row of `b` beside an id of `a`. */
 const MIXED: Record<string, (caller: Caller, a: Run, b: Run) => Promise<unknown>> = {
   'a new game of season A with a team of B': (c, a, b) =>
     c.mutation(api.leagueGames.create, {

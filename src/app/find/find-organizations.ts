@@ -33,7 +33,6 @@ const LIST_CLASSES = 'mt-4 grid gap-3 md:grid-cols-2 md:gap-4';
 const LINK_CLASSES =
   'rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring';
 
-/** Shaped like the rows, so the list replaces it without a jump. */
 @Component({
   selector: 'app-find-organizations-skeleton',
   imports: [HlmCard, HlmSkeleton],
@@ -58,9 +57,6 @@ export class FindOrganizationsSkeleton {
   protected readonly rows = [1, 2, 3, 4];
 }
 
-/**
- * The page control links are built from the query result's page numbers only, so the server HTML holds no value from the request's query string.
- */
 @Component({
   selector: 'app-find-organizations',
   imports: [
@@ -162,7 +158,6 @@ export class FindOrganizationsSkeleton {
 export class FindOrganizationsList {
   readonly state = input.required<OrganizationsState>();
   readonly result = input<FindOrganizations | undefined>(undefined);
-  /** The shown page is held while the next one loads. */
   readonly busy = input(false);
   readonly retryHref = input.required<string>();
 
@@ -192,7 +187,6 @@ export class FindOrganizationsList {
   });
 
   constructor() {
-    // Focus moves only for a click on a page link: a live update of the shown page leaves it alone.
     effect(() => {
       this.result();
       untracked(() => {

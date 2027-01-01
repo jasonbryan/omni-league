@@ -10,10 +10,6 @@ export interface SignInReturnTo {
   onAuthPage: boolean;
 }
 
-/**
- * On `/sign-up` and `/sign-in` the page the visitor came from is that page's own `returnTo`, not the page itself.
- * A server render leaves the query string and fragment out: Netlify's CDN may store the HTML, and the browser adds them after hydration.
- */
 export function injectSignInReturnTo(): Signal<SignInReturnTo> {
   const router = inject(Router);
   const url = injectCurrentUrl();

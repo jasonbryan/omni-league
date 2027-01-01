@@ -56,7 +56,6 @@ describe('vapid-keys.mjs', () => {
     assert.match(keys.VAPID_PUBLIC_KEY, /^[A-Za-z0-9_-]+$/);
     assert.match(keys.VAPID_PRIVATE_KEY, /^[A-Za-z0-9_-]+$/);
 
-    // The private key signs what the public key verifies, so the two are one pair.
     const jwk = {
       kty: 'EC',
       crv: 'P-256',

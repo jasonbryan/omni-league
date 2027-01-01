@@ -1,9 +1,6 @@
 import { planBracket, roundCount, roundName, type BracketSide, type PlannedGame } from './bracket';
 import type { BracketType } from './tournamentEdit';
 
-// The server plans a double-elimination bracket; the app never imports this, so it stays out of the initial bundle.
-
-/** `bracket` holds the winners' bracket, which a single-elimination bracket is entirely. */
 export type PlayoffStage = 'bracket' | 'losers' | 'grandFinal';
 
 export interface Place {
@@ -17,12 +14,9 @@ export interface PlayoffGame {
   stage: PlayoffStage;
   round: number;
   slot: number;
-  /** Seed numbers; only a winners' bracket game starts with any, and `null` is a bye or a place a team has yet to fill. */
   entrants: readonly [number | null, number | null];
-  /** The seed a bye sends on at once; `null` for a game that is played. */
   advances: number | null;
   winnerTo: Place | null;
-  /** `null` for a bye, for a losers' bracket game (its loser is out), and for the grand final. */
   loserTo: Place | null;
 }
 
@@ -56,14 +50,12 @@ export function playoffRoundName(
 const GRAND_FINAL = { stage: 'grandFinal', round: 1, slot: 1 } as const;
 
 interface Waiting {
-  /** Where the team stands in the bracket, from 0 (top) to 1 (bottom); a game's winner stands between its two teams. */
   position: number;
   seat: (place: Place) => void;
 }
 
 const byPosition = (a: Waiting, b: Waiting) => a.position - b.position;
 
-// A team in the losers' bracket waits until a second team is free to play it, so a bye is never a game and N teams make N - 2 losers' bracket games.
 export function planDoubleBracket(teamCount: number): PlayoffGame[] {
   const winnersPlan = planBracket(teamCount);
   const rounds = roundCount(teamCount);
@@ -125,7 +117,6 @@ export function planDoubleBracket(teamCount: number): PlayoffGame[] {
     return sorted.length % 2 === 1 ? [...played, sorted[sorted.length - 1]] : played;
   };
 
-  // Each survivor meets the dropping team from the far side of the bracket, which makes a rematch less likely; a dropping team left over waits.
   const dropIn = (survivors: Waiting[], dropping: Waiting[]): Waiting[] => {
     if (survivors.length > dropping.length) throw new Error('More survivors than dropping teams');
     round += 1;

@@ -30,7 +30,7 @@ const INITIALS = 'bg-accent font-semibold text-accent-foreground';
   host: { 'aria-hidden': 'true', '[class]': 'classes()' },
   template: `
     @if (showsImage()) {
-      <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -- NgOptimizedImage throws when the source changes after render, and warns on any non-square upload -->
+      <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -->
       <img
         #logo
         [src]="logoUrl()"
@@ -65,7 +65,6 @@ export class OrganizationMark {
   private readonly logo = viewChild<ElementRef<HTMLImageElement>>('logo');
 
   constructor() {
-    // The server's HTML can fail to load its image before this class listens for `error`.
     afterNextRender(() => {
       const image = this.logo()?.nativeElement;
       if (image?.complete && image.naturalWidth === 0) this.failedForCurrentUrl.set(true);

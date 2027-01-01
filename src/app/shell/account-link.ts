@@ -4,10 +4,6 @@ import { AuthService } from '../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../core/data/convex';
 import { initialsOf } from './initials';
 
-/**
- * It exists only in the browser for a signed-in visitor, so a page without one makes no `users.me` query and a server render never reaches it.
- * It reads "Account" until `users.me` answers, and while Convex has no token (a kept session offline), so the bar never flickers or shows a name it has not checked.
- */
 @Component({
   selector: 'app-account-link',
   imports: [RouterLink],
@@ -33,7 +29,6 @@ import { initialsOf } from './initials';
 })
 export class AccountLink {
   private readonly auth = inject(AuthService);
-  // Asked only once Convex has accepted the token, so the first answer is the caller's own row.
   private readonly me = injectQuery(api.users.me, () =>
     this.auth.convexAuthenticated() ? {} : skipToken,
   );

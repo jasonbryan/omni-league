@@ -612,7 +612,6 @@ export class TrainingManagement {
   protected readonly placeholders = [1, 2];
   protected readonly maxPlaces = MAX_TRAINING_CLASS_PLACES;
   protected readonly classRule: PlacesRule = checkTrainingClassPlaces;
-  /** The server names the class that is too full, so the field checks the range alone. */
   protected readonly seriesRule: PlacesRule = (places) => checkTrainingClassPlaces(places, 0);
 
   protected readonly state = this.context.state;
@@ -722,7 +721,6 @@ export class TrainingManagement {
   private readonly savedNotice = viewChild<SavedNotice>('savedNotice');
   private readonly savedNotices = viewChildren(SavedNotice);
   protected readonly rowSaves = new RowSaves<'places'>();
-  /** What the open panel for every class saved, for the page to say once the panel has closed. */
   protected allChange: SavedChange | null = null;
   protected readonly scheduleForm = viewChild(TrainingScheduleForm);
   protected readonly allEditor = viewChild<PlacesEditor>('allEditor');
@@ -741,7 +739,6 @@ export class TrainingManagement {
     effect(() => this.settleWithoutCoaches());
   }
 
-  /** Waits for a running Undo, whose failure would otherwise be told to no one. */
   private clearNotices(): boolean {
     if (this.savedNotices().some((notice) => notice.undoing())) return false;
     this.notice.set(null);
@@ -839,12 +836,10 @@ export class TrainingManagement {
     this.notice.set(null);
     this.schedulePanel()?.close({
       onClosed: () => this.outcome.set({ kind: 'scheduled', count }),
-      // The Schedule classes button goes once there are classes.
       whenOpenerGone: () => this.statusBox()?.nativeElement.focus(),
     });
   }
 
-  /** The coaches section settles its own landings, and renders only once the program is ready. */
   private settleWithoutCoaches(): void {
     const state = this.state();
     if (state === 'loading' || state === 'ready') return;
@@ -895,7 +890,6 @@ export class TrainingManagement {
     try {
       await this.cancelCall.run({ trainingClassId: row.trainingClassId });
       this.outcome.set({ kind: 'cancelled', row });
-      // The Cancel button that had focus is now a Restore button in the same row; the status is what to read next.
       this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());
     } catch (failure) {
       this.failure.set(
@@ -936,7 +930,6 @@ export class TrainingManagement {
     try {
       await this.restoreCall.run({ trainingClassId: row.trainingClassId });
       this.outcome.set({ kind: 'restored', date: this.dateOf(row) });
-      // The Undo button that had focus is gone.
       this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());
     } catch (failure) {
       this.undoNote.set(

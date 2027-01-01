@@ -53,7 +53,6 @@ export interface RegistrationRequest {
 
 type CampAnswer = NonNullable<FunctionReturnType<typeof api.campRegistrations.getForRegistration>>;
 
-/** The price of the place, as the page's query answers it. All are absent with no price. */
 export interface PlaceOffer extends PricedOffer {
   payments?: CampAnswer['payments'] | undefined;
 }
@@ -63,11 +62,9 @@ export const priceFacts = ({ payment }: PlaceOffer): Fact[] =>
 
 export interface RegisteredPlace {
   registrationId: string;
-  /** What opens its Checkout. */
   checkout: FunctionArgs<typeof api.payments.start>;
 }
 
-/** The one session, class, or series that the form registers for. */
 export interface RegistrationOffer extends PlaceOffer {
   titleSubject: string;
   pendingName: string;
@@ -81,23 +78,18 @@ export interface RegistrationOffer extends PlaceOffer {
   join: (request: RegistrationRequest) => Promise<unknown>;
 }
 
-/** What `RegisterProgram` needs to know about one program type. */
 export abstract class ProgramRegistration {
   protected readonly auth = inject(AuthService);
   protected readonly tokenKnown = signal(false);
 
-  // A query that waits for this is asked signed out as well, so an unknown program shows the not-found view before any sign-in.
-  // Signed in, it waits until Convex has accepted the token, so its first answer says whether the caller holds a place.
   protected readonly callerKnown = computed(
     () => this.tokenKnown() && (!this.auth.signedIn() || this.auth.convexAuthenticated()),
   );
 
   abstract readonly kind: 'camp' | 'training';
   abstract readonly skeletonSubject: string;
-  /** Refusal codes that only this program type has. */
   abstract readonly refusals: Readonly<Record<string, NoticeState>>;
 
-  /** A new value for each navigation, which clears what an earlier submit left on the page. */
   abstract readonly route: Signal<unknown>;
   abstract readonly path: Signal<string>;
   abstract readonly programHref: Signal<string>;
@@ -106,7 +98,6 @@ export abstract class ProgramRegistration {
   abstract readonly offlineWithoutAnswer: Signal<boolean>;
   abstract readonly state: Signal<RegisterProgramState>;
   abstract readonly heading: Signal<RegisterProgramHeading | null>;
-  /** Null when the address names nothing to register for. */
   abstract readonly offer: Signal<RegistrationOffer | null>;
 
   constructor() {

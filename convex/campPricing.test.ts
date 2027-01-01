@@ -53,7 +53,6 @@ const WEEK_2 = {
   registrationDeadline: '2027-07-08',
 };
 
-/** A draft camp with Week 1 and Week 2, neither with a price. */
 async function setup() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
@@ -263,7 +262,6 @@ describe('the price lock', () => {
     await takePlace(s);
     const before = await s.session(s.week1);
     await expect(refusal(s.setPrice(s.week1, 15000, 16000))).resolves.toEqual(LOCKED);
-    // The lock answers before every other rule, so no edit looks possible.
     await expect(refusal(s.setPrice(s.week1, 1))).resolves.toEqual(LOCKED);
     expect(await s.session(s.week1)).toEqual(before);
     await s.setPrice(s.week2, 12000);

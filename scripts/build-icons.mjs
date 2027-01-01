@@ -1,7 +1,3 @@
-// The export uses the Chromium that Playwright already installs for the e2e tests, so it adds no
-// package. Each PNG carries a `tEXt` chunk with the SHA-256 of the SVG it came from, which
-// build-icons.test.mjs compares with the committed SVG: an edited source without a re-run fails
-// `npm run test:scripts` on any machine, with no browser.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { chromium } from '@playwright/test';

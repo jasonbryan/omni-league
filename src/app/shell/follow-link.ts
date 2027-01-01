@@ -2,7 +2,6 @@ import { DOCUMENT } from '@angular/common';
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import { NavigationError, Router, UrlTree } from '@angular/router';
 
-/** A token so unit tests can observe it. */
 export const LOAD_PAGE = new InjectionToken<(url: string) => void>('LOAD_PAGE', {
   factory: () => {
     const document = inject(DOCUMENT);
@@ -31,11 +30,6 @@ export function isPlainClick(event: MouseEvent): boolean {
   );
 }
 
-/**
- * The server-rendered `href` of a link to a row on the current page is query-free, so the browser's own handling of a click would load `/path#row` and drop the visitor's query string (`?utm_*`, `?ott=`).
- * A link to the path the router is on is therefore followed to the current path, the current query string, and the link's fragment.
- * That is a router navigation, so `router.url` stays right (the skip link reads it) and Back returns to the URL before the click, as a native fragment link does.
- */
 @Injectable({ providedIn: 'root' })
 export class FollowLink {
   private readonly router = inject(Router);
@@ -59,8 +53,6 @@ export class FollowLink {
       return;
     }
     const fragment = decodeFragment(url.hash.slice(1));
-    // A URL the client router cannot reach loads as a full page, as the link itself would have.
-    // The `**` route matches every primary path, but a chunk that fails to load still fails the navigation. The router rejects it, or with the app's config settles it as `false`, as it does a cancelled one.
     let failed = false;
     const failures = this.router.events.subscribe((event) => {
       if (event instanceof NavigationError) failed = true;

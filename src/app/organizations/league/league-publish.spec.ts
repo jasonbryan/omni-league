@@ -43,7 +43,6 @@ describe('LeagueManagement: publishing a season', () => {
   let o: Opened;
   let page: HTMLElement;
 
-  // The harness seasons are dated, and would become past seasons as real time goes on.
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2027-01-02T18:00:00Z') });
   });

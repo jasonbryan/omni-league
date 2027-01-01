@@ -3,8 +3,6 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { InviteStatus } from './inviteStatus';
 import { BACKFILL_SCAN_LIMIT } from './tenantWrites';
 
-// Every writer of `invites` rows goes through here, so `organizations.pendingInviteCount` stays equal to their `pending` ones, expired included; a new writer does too.
-
 export type PendingInviteFields = Omit<
   Doc<'invites'>,
   '_id' | '_creationTime' | 'status' | 'revokedAt'
@@ -34,7 +32,6 @@ async function changePendingInviteCount(
   change: 1 | -1,
 ): Promise<void> {
   const organization = await ctx.db.get('organizations', organizationId);
-  // A gone organization has no counter, and a throw would roll back the write that reached here.
   if (!organization) return;
   await ctx.db.patch('organizations', organizationId, {
     pendingInviteCount: Math.max(0, organization.pendingInviteCount + change),
@@ -50,7 +47,6 @@ export async function insertPendingInvite(
   return inviteId;
 }
 
-// The invite is read here, not taken from the caller, so a stale read cannot move the count twice.
 export async function setInviteStatus(
   ctx: Pick<MutationCtx, 'db'>,
   inviteId: Id<'invites'>,

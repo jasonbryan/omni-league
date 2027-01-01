@@ -62,7 +62,6 @@ export async function publicCampSessions(ctx: Pick<QueryCtx, 'db'>, camp: Doc<'c
   }));
 }
 
-/** A session of a draft camp answers like an unknown one, so nothing says whether it exists. */
 export async function publishedCampOfSession(
   ctx: Pick<QueryCtx, 'db'>,
   sessionId: Id<'campSessions'>,

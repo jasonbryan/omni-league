@@ -46,7 +46,6 @@ function withPage(assigned: readonly NamedProgram[], page: Named | null): NamedP
     : [...assigned, page].sort((x, y) => compareNames(x.name, y.name));
 }
 
-/** The shell renders this twice while the phone sheet is open (the desktop column and the sheet), so it carries no `id`: the list takes its name from `aria-label`. */
 @Component({
   selector: 'app-league-sidebar',
   imports: [NgIcon, RouterLink],
@@ -192,13 +191,10 @@ function withPage(assigned: readonly NamedProgram[], page: Named | null): NamedP
 })
 export class LeagueSidebar {
   readonly organization = input.required<Named>();
-  /** `organizations.listMine` stops at `LIST_MINE_LEAGUES_LIMIT` reads and may not have answered yet, so the current page's row is added here. */
   readonly here = input.required<Named>();
   readonly hereKind = input.required<SidebarKind>();
-  /** `true` on a page inside the league, such as a season's, where the league's row is not the page itself. */
   readonly current = input<'page' | 'true'>('page');
 
-  /** On the page being shown. */
   readonly yourRole = input<'Manager' | 'Coach'>('Manager');
 
   private readonly auth = inject(AuthService);

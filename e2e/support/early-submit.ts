@@ -26,12 +26,6 @@ interface HeldPage {
   release: () => void;
 }
 
-/**
- * Loads `path` and holds the chunk that defines `pageClass`, which the router waits for before
- * the page is stable. The application has started and the page is still as the server rendered it,
- * so Angular queues what the visitor does until the chunk is released. Holding `main.js` would not
- * do: a navigation the visitor starts first stops a script that has not run yet.
- */
 export async function gotoUnhydrated(
   page: Page,
   consoleGuard: Pick<ConsoleGuard, 'logMessages'>,
@@ -51,7 +45,6 @@ export async function gotoUnhydrated(
       response = await route.fetch();
       body = await response.text();
     } catch {
-      // The new document replaced the page, which disposes the responses still being read.
       return;
     }
     if (definesPage.test(body)) {
@@ -76,10 +69,6 @@ export async function gotoUnhydrated(
 
 const SETTLE_MS = 1_000;
 
-/**
- * Time for the router to start a navigation the page should not make. Nothing in the old
- * document can be read while the new one is held, and the absence of a navigation has no event.
- */
 export async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(SETTLE_MS);
 }

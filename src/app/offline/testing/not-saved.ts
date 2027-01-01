@@ -9,7 +9,6 @@ export const SIGNED_OUT_BODY =
   "Registration needs a connection, so this page isn't kept on this device. It will appear as soon as you're connected, or you can try again.";
 export const NOT_SAVED_TITLE = 'Not saved on this device';
 
-/** The caller restores the spy with `vi.restoreAllMocks()` after each test. */
 export function setBrowserOnline(online: boolean): void {
   vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(online);
   window.dispatchEvent(new Event(online ? 'online' : 'offline'));

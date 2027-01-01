@@ -12,7 +12,6 @@ const SCROLL_KEYS = new Set([
 const CONTROL = 'a[href], button, input, select, textarea, label, summary';
 
 export interface LaterChoiceOptions {
-  /** Focus moving to an element this accepts is the page's own doing, not the user's. */
   readonly isOwnFocus: (element: Element) => boolean;
   readonly isOwnArea: (element: Element) => boolean;
   readonly signal: AbortSignal;
@@ -31,7 +30,6 @@ export function onLaterChoiceOrScroll(
     },
     options,
   );
-  // A click counts as well as focus, because a click or tap does not focus a link in WebKit.
   document.addEventListener(
     'click',
     (event) => {
@@ -39,8 +37,6 @@ export function onLaterChoiceOrScroll(
     },
     options,
   );
-  // A press on plain text outside the own area counts too: it fires no focusin, whether focus
-  // moves to <body> or stays, and iOS Safari sends no click from text to a delegated listener.
   document.addEventListener(
     'pointerdown',
     (event) => {
@@ -48,8 +44,6 @@ export function onLaterChoiceOrScroll(
     },
     options,
   );
-  // Tab counts because Shift+Tab out of the page fires no focusin in WebKit. Programmatic scrolling
-  // fires only `scroll`, which is not listened to.
   document.addEventListener(
     'keydown',
     (event) => {

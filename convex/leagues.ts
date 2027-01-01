@@ -60,11 +60,9 @@ import {
 } from './lib/tenantWrites';
 
 export const ADMIN_LEAGUES_LIMIT = 200;
-// Older seasons than these have ended, and the query's reads stay bounded.
 const ADMIN_LEAGUE_SEASONS_LIMIT = 40;
 
 function refuse(error: LeagueInputError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
@@ -81,7 +79,6 @@ export const listForAdmin = query({
       status: leagueStatusValidator,
       locationNames: v.array(v.string()),
       locations: programLocationsValidator,
-      /** The published seasons, the latest start first; a draft season is never here. */
       seasonDates: v.array(v.object({ startDate: v.string(), endDate: v.string() })),
       divisionLabel: v.optional(v.string()),
     }),
@@ -201,7 +198,6 @@ export const create = mutation({
     playersPerSide: v.number(),
     level: standardLevelValidator,
     customLevelId: v.optional(v.id('customLevels')),
-    // A string, not the age group validator, so an unknown value is refused with the field's error.
     ageGroup: v.string(),
     minimumRosterSize: v.optional(v.number()),
   },
@@ -216,7 +212,6 @@ export const create = mutation({
     const locationIds = [...new Set(args.locationIds)];
     const locationsError = checkLeagueLocations(locationIds.length);
     if (locationsError) refuse(locationsError);
-    // Distinct ids beyond the organization's locations include one that is not its own.
     const organization = await ctx.db.get('organizations', args.organizationId);
     if (locationIds.length > (organization?.locationCount ?? Infinity)) {
       throw new Error('Not allowed');
@@ -251,10 +246,8 @@ export const update = mutation({
     playersPerSide: v.number(),
     level: standardLevelValidator,
     customLevelId: v.optional(v.id('customLevels')),
-    // A string, not the age group validator, so an unknown value is refused with the field's error.
     ageGroup: v.string(),
     minimumRosterSize: v.optional(v.number()),
-    // What the form last showed, so a save made from out-of-date details is refused. A previous release's tab sends none.
     expected: v.optional(leagueEarlierValidator),
   },
   returns: leagueUpdateEarlierValidator,
@@ -291,7 +284,6 @@ export const undoUpdate = mutation({
     if (!leagueHolds(league, written)) {
       refuse({ field: 'name', code: 'changedSince', message: LEAGUE_MESSAGES.changedSince });
     }
-    // What `update` returned always passes these checks, so a failure is a caller sending its own values.
     const name = checkLeagueName(values.name);
     if (!name.ok || draftSeasons.length > MAX_DRAFT_SEASONS_UPDATED) throw new Error('Not allowed');
     const { gender, playersPerSide, level, ageGroup, customLevelId, minimumRosterSize } = values;
@@ -388,7 +380,6 @@ async function organizerDivision(ctx: QueryCtx, league: Doc<'leagues'>) {
   };
 }
 
-// Compares what the organizer's page shows, so a custom level the page never shows cannot lock a save out.
 function organizerShows(
   expected: LeagueEarlier,
   name: string,
@@ -449,13 +440,12 @@ export const getOrganizerContext = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getPublicPage = query({
   args: { orgSlug: v.string(), leagueSlug: v.string() },
   returns: getLeaguePublicPageReturns,
   handler: async (ctx, args): Promise<PublicLeaguePage | null> => {
     const found = await findLeagueBySlugs(ctx, args);
-    // A draft answers like an unknown league, so nothing public says whether its slug exists.
     if (found?.league.status !== 'published') return null;
     const { organization, league } = found;
     const locations = await leagueLocations(ctx, organization, league);

@@ -1,4 +1,3 @@
-// The only writer of `offlinePayments`. A mark and its billed fee are one transaction, and neither is ever taken back.
 import { ConvexError, v, type Infer } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
@@ -50,11 +49,8 @@ const refusalValidator = v.object({
     v.literal('platform_bill_past_due'),
     v.literal('billed_fee_cap'),
   ),
-  /** Set when a player's mark waits for the team's own payment, which pays for the player's place, or may. */
   teamPayment: v.optional(v.union(v.literal('open'), v.literal('processing'))),
-  /** Set when the payment the mark waits for can't be confirmed, so it does not end by itself. */
   ...unconfirmedField,
-  /** Set with `billed_fee_cap` for a viewer who may open the Payments page. */
   feeLimit: v.optional(feeLimitValidator),
 });
 
@@ -62,12 +58,9 @@ export type OfflineRefusal = Infer<typeof refusalValidator>;
 
 export const offlineQuoteValidator = v.object({
   name: v.string(),
-  /** What is left to pay of a series that takes the place of paid classes; `null` with no such price. */
   priceCents: v.union(v.null(), v.number()),
-  /** `null` when the mark is refused. */
   feeCents: v.union(v.null(), v.number()),
   refusal: v.union(v.null(), refusalValidator),
-  /** Whether the viewer may open the Payments page, and what they may do there about a refusal. */
   viewer: v.object({
     viewsPayments: v.boolean(),
     mayConnect: v.boolean(),
@@ -97,11 +90,8 @@ export function organizationOf(target: OfflineTarget): Id<'organizations'> {
 
 type Price = Pick<ParentPrice, 'priceCents' | 'fees'>;
 
-/** What the fee is taken for, as a Checkout of the same price would count it. */
 interface Counted {
-  /** The people the fee's floor is taken for. */
   count: number;
-  /** The places of a team among them. A registration and a waiting free agent have none. */
   places: ReservedPlaces;
 }
 
@@ -112,7 +102,6 @@ interface OfflineCharge extends Price, Counted {
 type Assessed =
   { refusal: OfflineRefusal; priceCents: number | null } | { refusal: null; charge: OfflineCharge };
 
-/** The one answer to whether a price can be marked, and for what fee, so the dialog and the mark agree. */
 async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
   if (target.kind === 'player' && target.entry.status !== 'rostered') {
     return { refusal: { code: 'not_rostered' }, priceCents: null };
@@ -152,7 +141,6 @@ async function unconfirmedOf(
   return pending !== null && (await isUnconfirmed(ctx, pending)) ? { unconfirmed: true } : {};
 }
 
-/** Their roster entry owes the price instead. */
 async function isPlacedUnpaid(ctx: Ctx, { _id, status }: Doc<'freeAgents'>): Promise<boolean> {
   return status !== 'waiting' && (await freeAgentPricePaid(ctx, _id)) === null;
 }
@@ -164,11 +152,9 @@ interface Subject {
   price: Price;
   paid: PricePaid | null;
   newest: (status: PaymentStatus) => Promise<Doc<'payments'> | null>;
-  /** The team's payment, where it pays for the place or may. */
   counted: () => Promise<Counted | HeldByTeamPayment>;
 }
 
-/** `null` with no such price. */
 function subjectOf(ctx: Ctx, target: OfflineTarget): Promise<Subject | null> {
   switch (target.kind) {
     case 'team':
@@ -224,7 +210,6 @@ async function playerSubject(
   );
 }
 
-/** Their price is the first to pay for their place, whichever team they get. */
 async function freeAgentSubject(
   ctx: Ctx,
   season: Doc<'seasons'>,
@@ -250,7 +235,6 @@ async function registrationSubject(
   const { ref, price, due } = priced;
   return {
     price: due ?? price,
-    // Paid classes can leave nothing of a series to pay.
     paid: due === null ? 'checkout' : await registrationPricePaid(ctx, ref),
     newest: (status) => newestRegistrationPayment(ctx, ref, status),
     counted: () => Promise.resolve({ count: due?.count ?? 0, places: { entryIds: [], slots: 0 } }),
@@ -293,7 +277,6 @@ function personOf(target: Exclude<OfflineTarget, { kind: 'team' }>): {
   }
 }
 
-/** What the mark names as paid for. */
 function paidForFieldsOf(target: OfflineTarget) {
   const { kind } = target;
   if (kind === 'registration') {
@@ -312,13 +295,11 @@ function paidForFieldsOf(target: OfflineTarget) {
   };
 }
 
-/** Answers the fee billed, in cents. */
 export async function recordOfflinePayment(
   ctx: MutationCtx,
   target: OfflineTarget,
   markedByUserId: Id<'users'>,
 ): Promise<number> {
-  // A place the team has paid for is taken first, so the entry's fee is not billed again.
   if ('team' in target) await refreshTeamConfirmation(ctx, target.team._id);
   const assessed = await assessMark(ctx, target);
   if (assessed.refusal !== null) throw new ConvexError(assessed.refusal);
@@ -345,7 +326,6 @@ export async function recordOfflinePayment(
   return fee.owed;
 }
 
-/** Hands a free agent's mark to the entry they were just placed in, as `attachFreeAgentPayment` does a payment. */
 export async function attachFreeAgentMark(
   ctx: MutationCtx,
   mark: Doc<'offlinePayments'>,
@@ -361,7 +341,6 @@ export async function attachFreeAgentMark(
   });
 }
 
-/** Takes the mark back off the entry they were removed from, for their next team. */
 export async function detachFreeAgentMark(
   ctx: MutationCtx,
   { _id }: Doc<'offlinePayments'>,
@@ -371,7 +350,6 @@ export async function detachFreeAgentMark(
   await releaseEntry(ctx, place);
 }
 
-/** Names the series on the marks of the classes it takes the place of. They stay paid for those classes. */
 export async function creditOfflinePayments(
   ctx: MutationCtx,
   marks: readonly Doc<'offlinePayments'>[],

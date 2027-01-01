@@ -9,7 +9,6 @@ const TEAMS = ['t_shore', 't_tide'] as unknown as readonly [Id<'teams'>, Id<'tea
 const refusal = (field: ScoreField) =>
   new ConvexError({ code: 'invalidScore', field, message: 'Enter the score of set 2.' });
 
-/** A draft with a score the page accepts, which the server then refuses on one field. */
 async function refused(sport: Sport, setsPerGame: number, field: ScoreField) {
   const draft = TestBed.runInInjectionContext(
     () =>

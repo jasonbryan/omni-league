@@ -44,7 +44,6 @@ describe('TeamPaymentSection', () => {
   const calls = () => o.convex.calls.map(({ kind, name, args }) => [kind, name, args]);
   const address = () => TestBed.inject(Router).url;
 
-  /** As a user presses: the button takes focus. */
   async function pressPay() {
     button()!.focus();
     button()!.click();

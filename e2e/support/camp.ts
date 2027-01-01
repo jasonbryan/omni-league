@@ -10,7 +10,6 @@ interface CampSeed {
   maximumAge: number;
 }
 
-/** Local runs only. */
 export async function seedCamp(tenant: Tenant, camp: CampSeed): Promise<string> {
   const { slug } = (await convexRun('testing:seedCamp', {
     organizationSlug: tenant.slug,
@@ -36,7 +35,6 @@ export interface CampSessionSeed {
   priceCents?: number;
 }
 
-/** Skips the rules of `campSessions.add`. Local runs only. */
 export async function seedCampSession(
   tenant: Tenant,
   campSlug: string,
@@ -56,7 +54,6 @@ interface CampPageSeed extends CampSeed {
   status?: 'draft' | 'published';
 }
 
-/** Skips the rules of `camps.publish`. Local runs only. */
 export async function seedPublishedCamp(tenant: Tenant, camp: CampPageSeed): Promise<string> {
   const { sessions, status = 'published', ...fields } = camp;
   const slug = await seedCamp(tenant, fields);

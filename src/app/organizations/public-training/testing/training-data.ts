@@ -4,7 +4,6 @@ export const ORG_SLUG = 'gulf-coast-sport-social';
 export const TRAINING_SLUG = 'tuesday-serving-clinic';
 export const TRAINING_PATH = `/organizations/${ORG_SLUG}/training/${TRAINING_SLUG}`;
 
-// 2027-02-02 is a Tuesday.
 export const TUESDAY_CLINIC: PublicTrainingData = {
   organization: { name: 'Gulf Coast Sport & Social', slug: ORG_SLUG },
   name: 'Tuesday Serving Clinic',
@@ -38,5 +37,4 @@ export function trainingQueryResults(
   return { 'trainings:getPublicPage': training };
 }
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 export const at = (date: string): number => Date.parse(`${date}T18:00:00Z`);

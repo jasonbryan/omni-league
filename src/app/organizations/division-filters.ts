@@ -23,7 +23,6 @@ const ALL_LEVELS = Object.keys(STANDARD_LEVEL_LABELS) as StandardLevel[];
 
 const AGE_GROUP_KEYS = AGE_GROUPS.map((group) => group.key);
 
-/** So a youth list on Find a program does not open on Adult. */
 export const YOUTH_FIRST_AGE_ORDER = [
   ...AGE_GROUP_KEYS.filter(isYouth),
   ...AGE_GROUP_KEYS.filter((key) => !isYouth(key)),
@@ -44,12 +43,10 @@ function formatsOf(sport: Sport | undefined): number[] {
   return [...new Set(counts)].sort((a, b) => a - b);
 }
 
-/** Deduped, and in `order`, so every URL that names the same filters gives the same query args and saved copy. */
 function inOrder<T>(order: readonly T[], values: readonly unknown[]): T[] {
   return order.filter((value) => values.includes(value));
 }
 
-/** Only values from the standard lists reach the args, the links, or the HTML: an unknown one is dropped, never echoed. */
 export function parseDivisionFilters(params: ParamMap, sport: Sport | undefined): DivisionFilters {
   const known = (name: string, read: (value: string) => unknown = (value) => value) =>
     params.getAll(name).map(read);
@@ -72,7 +69,6 @@ export function parseDivisionFilters(params: ParamMap, sport: Sport | undefined)
   };
 }
 
-/** What a submit of `form` would put in the URL, read as the page reads the URL. */
 export function filtersFromForm(form: HTMLFormElement): DivisionFilters {
   const params: Record<string, string[]> = {};
   for (const [name, value] of new FormData(form)) {
@@ -88,7 +84,6 @@ export interface DivisionFilterArgs {
   ageGroup?: AgeGroup[];
 }
 
-/** An empty dimension adds no argument, so unfiltered args, and the saved copies under them, stay as they were. */
 export function divisionFilterQueryArgs(filters: DivisionFilters): DivisionFilterArgs {
   const { gender, playersPerSide, level, ageGroup } = filters;
   return {
@@ -108,7 +103,6 @@ function genderParam(gender: Gender, youth: boolean): string {
   return gender === 'mens' ? 'boys' : 'girls';
 }
 
-/** In the order gender, format, level, age; gender is spelled as the form's check boxes are, so a submit and a built link give one URL. */
 export function divisionFilterQuery(filters: DivisionFilters): Params {
   const youth = youthOnly(filters);
   const { gender, playersPerSide, level, ageGroup } = filters;
@@ -188,7 +182,6 @@ export interface FilterGroup {
   readonly options: readonly FilterOption[];
 }
 
-/** A league's division values as the facets query gives them: strings, of which only the standard ones are offered. */
 export interface LeagueFacet {
   readonly gender?: string;
   readonly playersPerSide?: number;
@@ -196,7 +189,6 @@ export interface LeagueFacet {
   readonly ageGroup?: string;
 }
 
-/** Offers the values some league in view has, plus any chosen one, so a submit keeps it. */
 export function filterGroups(
   facets: readonly LeagueFacet[],
   filters: DivisionFilters,

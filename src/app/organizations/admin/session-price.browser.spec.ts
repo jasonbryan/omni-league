@@ -48,24 +48,20 @@ async function open(row: unknown = PRICED, camp: unknown = CAMP, opener = EDIT_W
   await o.flush();
 }
 
-/** The panel while it is open, and the page's notice once the save has closed it. */
 const panelOrNotice = (selector: string) => () =>
   document.querySelector<HTMLElement>(selector) ??
   [...o.page.querySelectorAll<HTMLElement>('app-saved-notice')].find(
     (notice) => text(notice) !== '',
   )!;
 
-/** One place on the camp page where a session gets its price. */
 interface PricePart {
   name: string;
-  /** The button that opens the panel. */
   opener: string;
   panel: string;
   root: () => HTMLElement;
   price: string;
   savingText: string;
   savedText: string;
-  /** What the part needs, by field id, before it can be sent. */
   rest: Readonly<Record<string, string>>;
 }
 
@@ -229,7 +225,6 @@ describe('the Price field of the Add a session form on a phone', () => {
     await userEvent.fill(field, '1');
     field.blur();
     await vi.waitFor(() => expect(form.querySelector('#price-error')).not.toBeNull());
-    // Leaves only the top of the field on screen, under the footer.
     body.scrollBy(
       0,
       field.getBoundingClientRect().top - (body.getBoundingClientRect().bottom - 20),

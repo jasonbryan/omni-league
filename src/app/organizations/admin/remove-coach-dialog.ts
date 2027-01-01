@@ -16,11 +16,9 @@ import { withoutCoachingText, type CoachRow } from './coach-row';
 import { ConfirmDialog, type ConfirmAlertView } from './confirm-dialog';
 
 export interface RemoveCoachOutcome {
-  /** What was done, or `null` when nothing was. */
   saved: string | null;
 }
 
-/** A training program needs a coach, so the last one can lose the access and not the name. An archived program keeps every name. */
 export type RemoveCoachMode = 'remove' | 'endAccess' | 'endArchivedAccess';
 
 const END_ACCESS = {
@@ -55,7 +53,6 @@ const OFFLINE = {
   description: "Nothing has changed for them. Try again when you're connected.",
 } as const;
 
-/** Removes a coach who has access or an invite, or ends that and keeps the name. */
 @Component({
   selector: 'app-remove-coach-dialog',
   imports: [ConfirmDialog],
@@ -86,7 +83,6 @@ export class RemoveCoachDialog {
   private readonly removeCall = injectMutation(api.programCoaches.remove);
   private readonly endAccessCall = injectMutation(api.programCoaches.endAccess);
 
-  /** The row as the list has it now. */
   readonly coach = input.required<CoachRow | null>();
   readonly programId = input.required<Id<'programs'>>();
   readonly noun = input.required<string>();
@@ -96,7 +92,6 @@ export class RemoveCoachDialog {
   protected readonly online = injectOnline();
   protected readonly removing = signal(false);
   protected readonly alert = signal<ConfirmAlertView | null>(null);
-  // The call changes the row before it answers, so the text stays as it was confirmed.
   private readonly confirmed = signal<CoachRow | null>(null);
   private readonly shown = computed(() => this.confirmed() ?? this.coach());
   private readonly mode = signal<RemoveCoachMode>('remove');

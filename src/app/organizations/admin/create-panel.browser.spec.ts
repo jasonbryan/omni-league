@@ -45,7 +45,6 @@ describe('a create form in its panel, in a browser', () => {
     const footer = panel.querySelector('[data-slot="form-footer"]')!;
     const field = panel.querySelector<HTMLInputElement>('#maximum-teams')!;
     const under = () => footer.getBoundingClientRect().top;
-    // Leaves the input just under the footer's top edge, where the browser counts it as in view.
     body.scrollTop += field.getBoundingClientRect().top - under() - 8;
     field.focus({ preventScroll: true });
     await userEvent.keyboard('1');

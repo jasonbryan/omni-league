@@ -54,7 +54,6 @@ const BAYSIDE = {
   teamName: 'Bayside Strikers',
   role: 'guardian',
 };
-// A tournament team fills the season fields the previous frontend reads, so `seasonName` repeats the tournament's name.
 const SAND_CRABS = {
   teamId: 'k1crabs',
   teamName: 'Sand Crabs',
@@ -119,7 +118,6 @@ describe('AccountPage', () => {
     page = harness.routeNativeElement!;
   }
 
-  // The camp and training rows answer with none: account-page-programs.spec.ts covers them.
   function accept() {
     TestBed.inject(AuthService).onChange(true);
     TestBed.tick();

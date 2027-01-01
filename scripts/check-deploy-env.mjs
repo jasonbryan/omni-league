@@ -1,6 +1,3 @@
-// Preview mode runs AFTER `npx convex deploy`, because a preview deployment does not exist before
-// it. Production mode runs BEFORE it: a failure after the deploy would leave the new functions
-// already pushed to the production backend.
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -12,8 +9,6 @@ const STRIPE_PRODUCTION_NAMES = [
 
 const DIGITS_ONLY = /^[0-9]+$/;
 
-// A copy of the rules in convex/payments/feeSettings.ts, which Node cannot import: it imports other
-// Convex modules without file extensions.
 const FEE_SETTINGS = [
   {
     name: 'APPLICATION_FEE_PERCENT_BPS',
@@ -36,12 +31,6 @@ const USAGE =
   'usage: node scripts/check-deploy-env.mjs <preview|production> [--preview-name <name>] ' +
   '(--preview-name is required in preview mode)';
 
-/**
- * Never includes a value.
- * @param {'preview' | 'production'} mode
- * @param {{ names: () => Promise<ReadonlySet<string>>, value: (name: string) => Promise<string | undefined> }} reader
- * @returns {Promise<string[]>}
- */
 export async function checkDeployEnv(mode, reader) {
   const names = await reader.names();
   const failures = [];
@@ -119,7 +108,6 @@ export async function checkDeployEnv(mode, reader) {
         );
       }
     }
-    // The key's value is compared in memory and never printed.
     if (
       names.has('STRIPE_SECRET_KEY') &&
       !(await reader.value('STRIPE_SECRET_KEY'))?.startsWith('sk_live_')
@@ -128,7 +116,6 @@ export async function checkDeployEnv(mode, reader) {
         'STRIPE_SECRET_KEY is set but is not a live key (sk_live_); production takes payments only with a live key.',
       );
     }
-    // Not secrets, but compared in memory and never printed, like the key.
     for (const { name, rule, isValid } of FEE_SETTINGS) {
       if (!names.has(name)) {
         failures.push(
@@ -141,7 +128,6 @@ export async function checkDeployEnv(mode, reader) {
   } else {
     throw new Error(USAGE);
   }
-  // Names only: these values are secrets or origins and are never read.
   if (!names.has('BETTER_AUTH_SECRET')) {
     failures.push(
       'BETTER_AUTH_SECRET is not set; it must be set on every deployment, or auth would sign with a public default secret.',
@@ -160,10 +146,6 @@ function isPreviewName(name) {
   return /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name);
 }
 
-/**
- * @param {string[]} argv
- * @returns {{ mode: 'preview' | 'production', previewName: string | undefined }}
- */
 export function parseArgs(argv) {
   const [mode, ...rest] = argv;
   if (mode !== 'preview' && mode !== 'production') throw new Error(USAGE);
@@ -187,7 +169,6 @@ export async function runCheck({ mode, previewName }, { reader, log, error }) {
   try {
     failures = await checkDeployEnv(mode, reader);
   } catch {
-    // The error text is not printed: it could hold a value.
     error(`check-deploy-env: FAIL could not read the environment variables of ${target}`);
     return 1;
   }
@@ -200,7 +181,6 @@ export async function runCheck({ mode, previewName }, { reader, log, error }) {
   return 1;
 }
 
-// In case a CLI message ever echoes the key.
 function redactKey(text) {
   const key = process.env['CONVEX_DEPLOY_KEY'];
   return key ? text.split(key).join('<redacted>') : text;
@@ -230,7 +210,6 @@ function convexReader(previewName) {
     async names() {
       const result = await captureConvexCli(['env', 'list', '--names-only', ...target]);
       if (result.code !== 0) {
-        // `--names-only` writes no value anywhere, so its error text is safe to show.
         console.error(redactKey(result.stderr.trim()));
         throw new Error('convex env list failed');
       }
@@ -243,7 +222,6 @@ function convexReader(previewName) {
     },
     async value(name) {
       const result = await captureConvexCli(['env', 'get', name, ...target]);
-      // Not printed on failure: this command's output is a value.
       if (result.code !== 0) throw new Error('convex env get failed');
       return result.stdout.endsWith('\n') ? result.stdout.slice(0, -1) : result.stdout;
     },

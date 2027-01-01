@@ -1,6 +1,4 @@
 /// <reference types="vite/client" />
-// Sending on: AUTH_EMAIL_DISABLED unset. IS_TEST is on unless a test needs the per-IP limit, the
-// per-recipient email limits, or the breached-password check, all of which are off under IS_TEST.
 import betterAuthTest from '@convex-dev/better-auth/test';
 import resendTest from '@convex-dev/resend/test';
 import { convexTest } from 'convex-test';
@@ -16,7 +14,6 @@ import { modules } from './test.setup';
 const TIMEOUT = 30_000;
 const CHEAP_SCRYPT_N = 2 ** 4;
 
-// Pure-JavaScript scrypt at the app's cost takes about a quarter of a second a hash.
 vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@noble/hashes/scrypt.js')>();
   return {
@@ -223,7 +220,6 @@ async function resetRowIdentifiers(t: T): Promise<string[]> {
       model: 'verification',
       where: [
         { field: 'identifier', operator: 'gte', value: 'reset-password:' },
-        // ';' follows ':', so the range is exactly the identifiers that start with the prefix.
         { field: 'identifier', operator: 'lt', value: 'reset-password;' },
       ],
       paginationOpts: { numItems: MANY_RESET_ROWS * 3, cursor: null },
@@ -261,7 +257,6 @@ async function resetEffects(t: T, userId: string) {
   });
 }
 
-/** A user and account made directly, so no sign-up email counts toward the address's limits. */
 async function createUser(
   t: T,
   {
@@ -732,7 +727,6 @@ describe('after a completed reset', () => {
       const earlier = await latestResetToken(t, EMAIL);
       await requestReset(t, EMAIL);
       const later = await latestResetToken(t, EMAIL);
-      // Tokens are alphanumeric, so '!' sorts these before both of the user's links.
       await insertResetRows(t, { tokenPrefix: '!', authUserId: 'another-user' });
 
       expect((await resetPassword(t, later)).status).toBe(200);
@@ -787,7 +781,6 @@ describe('after a completed reset', () => {
       await t.run((ctx) =>
         ctx.db.insert('signInFailures', { email: key, failures: 2, blockedUntil: 0 }),
       );
-      // Unverified again, so a completed reset would show by setting it back.
       await setVerified(t, EMAIL, false);
       const before = await resetEffects(t, userId);
       expect(before.changedAt).toBeGreaterThanOrEqual(START.getTime());
@@ -959,7 +952,6 @@ describe('the reset token', () => {
   test(
     'appears in no log line and in no response, through a request, a reset, and a reused link',
     async () => {
-      // The real sender path, which logs each queued email; the outbox is written only under IS_TEST.
       useSender();
       const t = setup();
       await createUser(t, { email: EMAIL, providerId: 'credential', emailVerified: true });
@@ -1038,7 +1030,6 @@ describe('the sign-in throttle after a reset', () => {
 describe('with the job that removes accounts still unverified after 7 days', () => {
   const REMOVAL_TIME = new Date(START.getTime() + UNVERIFIED_ACCOUNT_LIFETIME_MS);
 
-  // The job deletes nothing under IS_TEST, so it runs with IS_TEST unset.
   async function runRemovalJob(t: T, authUserId: string): Promise<void> {
     vi.stubEnv('IS_TEST', undefined);
     vi.setSystemTime(REMOVAL_TIME);

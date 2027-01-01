@@ -12,7 +12,6 @@ export const paymentsAvailabilityValidator = v.union(
 
 export type PaymentsAvailability = Infer<typeof paymentsAvailabilityValidator>;
 
-/** Without a key, only a demo deployment says "not configured", so production never reads as one. */
 export function paymentsAvailability(
   account: Pick<Doc<'connectedAccounts'>, 'status'> | null,
 ): PaymentsAvailability {

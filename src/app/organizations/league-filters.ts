@@ -50,7 +50,6 @@ import { LEAGUES, type HiddenInput, type ListedKind } from './filter-draft';
 import type { FilterOverlay, LeagueFilterOverlays } from './league-filter-overlays';
 import { listPagesQuery } from './organization-path';
 
-/** Imports the filter sheet and popovers. A token so that tests can hold the import back. */
 export const LOAD_FILTER_OVERLAYS = new InjectionToken<
   () => Promise<typeof import('./league-filter-overlays')>
 >('LOAD_FILTER_OVERLAYS', { factory: () => () => import('./league-filter-overlays') });
@@ -64,13 +63,6 @@ const DIMENSION_BUTTON =
 const PILL =
   'inline-flex h-11 items-center gap-1.5 rounded-full bg-secondary ps-3 pe-2 text-sm font-medium text-secondary-foreground hover:bg-muted md:h-9 pointer-coarse:min-h-11';
 
-/**
- * A GET form, so the filters work before hydration and every filtered view has a URL. After hydration, a pill and Clear all are router navigations
- * to the same URL a submit would load, and buttons replace the disclosure: Filters opens a sheet below 768px, and each dimension a popover from 768px.
- * The sheet and popovers are imported on the first press of a button; a press waiting on that import is dropped by Escape, a navigation, or a press of
- * another button. A view container here would be server-rendered and break hydration, so they are created with `createComponent`, attached to
- * `ApplicationRef`, and render through the CDK overlay.
- */
 @Component({
   selector: 'app-league-filters',
   imports: [HlmSkeleton, NgIcon, RouterLink],
@@ -241,21 +233,16 @@ export class LeagueFilters {
   readonly filters = input<DivisionFilters>(NO_DIVISION_FILTERS);
   readonly groups = input<readonly FilterGroup[] | undefined>(undefined);
   readonly locationsPage = input(1);
-  /** Undefined until the leagues it counts have loaded. */
   readonly total = input.required<number | undefined>();
   readonly matching = input<number | undefined>(undefined);
   readonly filterExempt = input(0);
   readonly facets = input<readonly LeagueFacet[] | undefined>(undefined);
   readonly sportLeagueCounts = input<SportCounts | undefined>(undefined);
   readonly sport = input<Sport | undefined>(undefined);
-  /** For a page whose URL is not an organization's lists: builds the query a set of filters has. */
   readonly queryBuilder = input<((filters: DivisionFilters) => Params) | undefined>(undefined);
-  /** Fields the page keeps when the form submits before hydration. */
   readonly carried = input<readonly HiddenInput[]>([]);
-  /** What the count counts, in the singular. */
   readonly noun = input('league');
   readonly kind = input<ListedKind>(LEAGUES);
-  /** For the sheet and popovers, which list the age groups in this order. */
   readonly ageOrder = input<readonly AgeGroup[] | undefined>(undefined);
 
   private readonly router = inject(Router);
@@ -268,7 +255,6 @@ export class LeagueFilters {
   private readonly sheetButton = viewChild<ElementRef<HTMLButtonElement>>('sheetButton');
   private countFocusRequested = false;
 
-  /** The server HTML and the first browser render keep the disclosure, so hydration finds what the server drew. */
   protected readonly enhanced = signal(false);
   protected readonly pressed = signal<FilterOverlay | null>(null);
   protected readonly overlays = signal<LeagueFilterOverlays | null>(null);
@@ -306,7 +292,6 @@ export class LeagueFilters {
     }),
   );
 
-  /** Filtered, it waits for the filtered total rather than show the count of the previous filters. */
   protected readonly count = computed(() => {
     const total = this.total();
     const matching = this.matching();
@@ -355,7 +340,6 @@ export class LeagueFilters {
     });
   }
 
-  /** The pressed pill or Clear all leaves the page with its filter, so focus goes to the count, which announces the result. */
   focusCountNext(event: MouseEvent): void {
     const plain =
       event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
@@ -373,7 +357,6 @@ export class LeagueFilters {
     this.pressed.set(null);
   }
 
-  /** Brain leaves a click on the popover's own button to that button, so a press of the open popover's button closes it here. */
   protected async press(overlay: FilterOverlay, trigger: HTMLElement): Promise<void> {
     const loaded = this.overlays();
     if (overlay !== 'sheet' && loaded?.openPopover() === overlay) {

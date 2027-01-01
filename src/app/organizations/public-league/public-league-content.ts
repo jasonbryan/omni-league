@@ -76,7 +76,6 @@ function plural(count: number, noun: string): string {
           </li>
           <li hlmBreadcrumbSeparator></li>
           <li hlmBreadcrumbItem>
-            <!-- A sport the organization no longer lists has no view to link to. -->
             @if (sportHref(); as sportHref) {
               <a hlmBreadcrumbLink [link]="sportHref" class="${CRUMB_LINK}">{{
                 view().league.sportName
@@ -355,7 +354,6 @@ export class PublicLeagueContent {
     return [sportName, locationNames.join(', ')].filter(Boolean).join(' · ');
   });
 
-  // A copy saved before the page held addresses has the names only.
   protected readonly places = computed(() => {
     const { locations, locationNames } = this.view().league;
     return locations ?? locationNames.map((name) => ({ name, address: undefined }));
@@ -401,7 +399,6 @@ export class PublicLeagueContent {
     ].filter((group) => group.rows.length > 0);
   });
 
-  // Rows come by start date, so on a later page the current seasons can be on an earlier one.
   protected readonly noCurrentSeason = computed(
     () => this.view().seasons.page === 1 && this.groups()[0]?.past === true,
   );
@@ -409,9 +406,6 @@ export class PublicLeagueContent {
   private readonly shownSeasons = computed(() => this.view().seasons);
 
   constructor() {
-    // Moves focus, which only the browser does: a side effect outside Angular. The seasons shown
-    // change when the page asked for has arrived, or when a live update replaces them; only the
-    // first, after a click on a page link, moves focus.
     effect(() => {
       this.shownSeasons();
       untracked(() => {

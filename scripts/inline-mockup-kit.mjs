@@ -7,9 +7,6 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const KIT_OUTPUT = join(root, 'dist', 'mockup-kit', 'browser');
 const MOCKUPS_DIR = join(root, 'design', 'mockups');
-// The kit's `@source` scans this copy of the mockups with their kit blocks removed: scanning a block
-// would turn words in the CSS into utilities and keep classes removed from the markup, so a second run
-// would change the file.
 export const KIT_SOURCES = join(root, 'dist', 'mockup-kit-source');
 
 const MIME = {
@@ -19,7 +16,6 @@ const MIME = {
   '.otf': 'font/otf',
 };
 
-// A mockup opens offline as a single file, so fonts are inlined as `data:` URIs.
 export function inlineFonts(css, baseDir) {
   return css.replace(/url\(\s*(['"]?)([^'")]+?)\1\s*\)/g, (match, quote, ref) => {
     if (ref.startsWith('data:')) return match;
@@ -42,7 +38,6 @@ export function inlineFonts(css, baseDir) {
   });
 }
 
-// The Latin subset is about 65 KB; the other subsets would add hundreds of KB.
 export function keepLatinFontFaces(css) {
   return css.replace(/@font-face\s*\{[^}]*\}/g, (rule) => {
     const range = /unicode-range\s*:\s*([^;}]+)/i.exec(rule);

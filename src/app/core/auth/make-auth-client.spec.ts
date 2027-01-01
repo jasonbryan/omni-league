@@ -31,7 +31,6 @@ const SESSION_ANSWER = {
 
 const SESSION_COOKIES = `${TOKEN}=${TOKEN_VALUE}; Max-Age=604800, better-auth.convex_jwt=${JWT}; Max-Age=900`;
 const SIGN_OUT_COOKIES = `${TOKEN}=; Max-Age=0, better-auth.convex_jwt=; Max-Age=0`;
-// The server also expires the session cache and the remember-me cookies, which the client stores as emptied entries.
 const SERVER_SIGN_OUT_COOKIES = `${SIGN_OUT_COOKIES}, better-auth.session_data=; Max-Age=0, better-auth.dont_remember=; Max-Age=0`;
 
 const answer = (body: unknown, cookies?: string) =>
@@ -199,7 +198,6 @@ describe('makeAuthClient', () => {
       await vi.waitFor(() => expect(user).toMatchObject(MAYA));
 
       await client.signOut();
-      // `signOut` makes the session store ask again, and a `null` answer removes what the response left.
       await vi.waitFor(() => expect(storedCookie()).toEqual({}));
 
       expect(storedJson<{ data: { trigger: string } }>(MESSAGE_KEY).data.trigger).toBe('signout');

@@ -1,5 +1,3 @@
-// Imports nothing, so the app can import it.
-
 export const MAX_TEAM_NAME_LENGTH = 60;
 
 export type TeamNameCode = 'nameEmpty' | 'nameTooLong' | 'nameTaken';
@@ -58,7 +56,6 @@ export interface AlreadyPlacedRefusal {
   message: string;
 }
 
-/** Names no one, because the page that places them does. */
 export interface FreeAgentUnpaidRefusal {
   code: 'freeAgentUnpaid';
   message: string;
@@ -132,7 +129,6 @@ export function normalizeTeamName(name: string): string {
   return name.trim().replace(/\s+/g, ' ');
 }
 
-/** Names are unique in a season or a tournament by this key. */
 export function teamSortName(name: string): string {
   return normalizeTeamName(name).toLowerCase();
 }

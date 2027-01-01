@@ -245,7 +245,6 @@ export class AdminTournaments {
   protected readonly closed = this.publishable.closed;
   protected readonly closedTitle = programTypeClosedTitle('tournament');
   protected readonly closedDescription = `${programTypeClosedReason('tournament')} ${DRAFTS_STAY_OPEN}`;
-  // The list waits for the answer, so the note never pushes the rows down when it arrives.
   private readonly programs = injectProgramFilters('tournament', () =>
     this.publishable.waiting()
       ? undefined
@@ -265,7 +264,6 @@ export class AdminTournaments {
     { requireSync: true },
   );
   private readonly fragment = toSignal(this.route.fragment, { requireSync: true });
-  // With a fragment the landing opens the panel, so a choice made while it loads cancels both.
   protected readonly requestedCopy = computed(() =>
     this.fragment() === null ? this.copyOf() : '',
   );

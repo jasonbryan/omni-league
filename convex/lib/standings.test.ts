@@ -15,7 +15,6 @@ const set = (a: number, b: number): Score => ({ kind: 'sets', sets: [{ a, b }] }
 const goals = (a: number, b: number): Score => ({ kind: 'goals', a, b });
 const runs = (a: number, b: number): Score => ({ kind: 'runs', a, b });
 
-/** Team `first` is the game's first team. */
 const played = (first: string, second: string, score: Score): StandingsGame => ({
   teamIds: [first, second],
   score,
@@ -348,7 +347,6 @@ describe('allPlayedEachOther', () => {
 });
 
 describe('standingsOf: head-to-head needs every level team to have played the others', () => {
-  // A, B, and C and no one else are level on points, goal difference, and goals scored; A beat B, and C played neither.
   const pool = [
     played('A', 'B', goals(2, 0)),
     played('D', 'A', goals(2, 1)),
@@ -379,7 +377,6 @@ describe('standingsOf: head-to-head needs every level team to have played the ot
   });
 
   test('applies the rule again to the smaller group a tiebreaker leaves level', () => {
-    // All four are level on win percentage and run differential splits D from A, B, and C, who are level on it and on runs allowed. B and C never met.
     const cycle = [
       played('A', 'B', runs(3, 0)),
       played('B', 'D', runs(4, 0)),
@@ -394,7 +391,6 @@ describe('standingsOf: head-to-head needs every level team to have played the ot
 });
 
 describe('standingsOf: the next tiebreaker separates level teams that did not all play each other', () => {
-  // Five teams: A, B, and C are 1 win and 1 loss and level; A beat B, and C played neither.
   const sets = (...pairs: [number, number][]): Score => ({
     kind: 'sets',
     sets: pairs.map(([a, b]) => ({ a, b })),
@@ -427,7 +423,6 @@ describe('standingsOf: the next tiebreaker separates level teams that did not al
   });
 });
 
-/** A season ranks its teams in name order, where a pool uses its seeds. */
 describe('standingsOf: a season’s teams', () => {
   const cellsOf = (
     sport: 'beachVolleyball' | 'soccer' | 'softball',
@@ -475,7 +470,6 @@ describe('standingsOf: a season’s teams', () => {
       ],
     );
     expect(cellsOf('softball', rows)).toEqual([
-      // Ace won by 20 and Bay by 9, which count as 7 each, so neither is ahead of the other.
       '1 Ace 1 1 0 0 100%',
       '1 Bay 1 1 0 0 100%',
       '3 Dune 2 0 1 1 25%',

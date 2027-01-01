@@ -17,7 +17,6 @@ type Ctx = Pick<QueryCtx, 'db'>;
 
 const OVERDUE_STATUSES = ['past_due', 'uncollectible'] as const;
 
-/** Every bill the organization still owes after its due date, oldest first, but the ones the owner has cleared. */
 export async function overdueBillsOf(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
@@ -45,7 +44,6 @@ export async function hasOverdueBill(
   return (await overdueBillsOf(ctx, organizationId)).length > 0;
 }
 
-/** What refuses every new fee, whatever its amount. An overdue bill comes first, because connecting Stripe again does not end it. */
 async function billingPause(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
@@ -55,7 +53,6 @@ async function billingPause(
   return awaitsReconnect(account) ? 'stripe_disconnected' : null;
 }
 
-/** For what adds no fee itself. */
 export async function assertBillingNotPaused(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
@@ -64,7 +61,6 @@ export async function assertBillingNotPaused(
   if (pause !== null) throw billingRefused(pause);
 }
 
-/** For an offline mark, which asks first whether the account can be billed. Read from the bills each time, so a bill that is paid, voided, or cleared refuses nothing from then on. An overdue bill comes first, because paying it ends both. */
 export async function billingRefusal(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
@@ -74,7 +70,6 @@ export async function billingRefusal(
   return (await passesBilledFeeCap(ctx, organizationId, newFeeCents)) ? 'billed_fee_cap' : null;
 }
 
-/** An action that bills nothing is never refused. */
 async function assertFeeBillable(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
@@ -87,7 +82,6 @@ async function assertFeeBillable(
   }
 }
 
-/** Refuses new entries whose fee would go on the organization's bill, and only those. `team` is `null` for a team not written yet. */
 export async function assertNewEntriesBillable(
   ctx: Ctx,
   parent: ParentDoc,
@@ -98,7 +92,6 @@ export async function assertNewEntriesBillable(
   await assertFeeBillable(ctx, parent.organizationId, newFeeCents);
 }
 
-/** The same for a registration that no payment carries the fee of. */
 export async function assertFreeRegistrationBillable(
   ctx: Ctx,
   program: Doc<'camps'> | Doc<'trainings'>,
@@ -106,7 +99,6 @@ export async function assertFreeRegistrationBillable(
   await assertFeeBillable(ctx, program.organizationId, freeRegistrationFeeCents(program));
 }
 
-/** Tells someone who may open the Payments page what lifts the cap that refuses `act`. Everyone else gets the code only. */
 export async function withFeeLimit<T>(
   ctx: Ctx,
   membership: Doc<'memberships'> | null,
@@ -129,13 +121,11 @@ export async function withFeeLimit<T>(
 export const overdueBillsValidator = v.object({
   count: v.number(),
   amountCents: v.number(),
-  /** The oldest bill's. */
   hostedInvoiceUrl: v.optional(v.string()),
 });
 
 export type OverdueBills = Infer<typeof overdueBillsValidator>;
 
-/** The invoice link only for someone who may pay the bill. */
 export async function overdueBillsField(
   ctx: Ctx,
   organizationId: Id<'organizations'>,

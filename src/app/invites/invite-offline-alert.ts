@@ -11,7 +11,6 @@ import { lucideWifiOff } from '@ng-icons/lucide';
 import { injectOfflineCause, offlineTitle } from '../core/data/convex';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '../ui/alert';
 
-/** Takes its title from the connection's cause, so it never disagrees with the offline note. Takes focus through `focus()` and shows the focus ring the mockup draws, because focus moves to it from a button that has just gone. */
 @Component({
   selector: 'app-invite-offline-alert',
   imports: [HlmAlert, HlmAlertDescription, HlmAlertTitle, NgIcon],

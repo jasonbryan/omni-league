@@ -365,7 +365,6 @@ export class LeagueCreateForm {
   }
 
   protected nameTyped(event: Event): void {
-    // Read from the event, so the order of this handler and the form field's does not matter.
     this.form.nameTyped((event.target as HTMLInputElement).value);
   }
 

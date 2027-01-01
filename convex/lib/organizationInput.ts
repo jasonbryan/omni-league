@@ -1,4 +1,3 @@
-// Imports only `./slugs`, so the app can import it.
 import { isChoosableSlug, MAX_SLUG_LENGTH, MIN_SLUG_LENGTH, slugTakenMessage } from './slugs';
 
 export const MAX_ORGANIZATION_NAME_LENGTH = 100;

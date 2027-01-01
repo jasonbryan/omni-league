@@ -102,7 +102,6 @@ const ATTENDING_LABELS: Readonly<Record<Attending, string>> = { self: 'Me', mino
 
 type FormAlert = 'offline' | 'paused' | 'failed';
 
-/** What the form was at a press, held until the press ends: the answer to the press itself changes who can still register. */
 interface Pressed {
   state: 'form' | 'waitlist';
   joining: boolean;
@@ -127,7 +126,6 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
   return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : null;
 }
 
-/** The registration form of a program people join one by one. The page that hosts it provides the `ProgramRegistration`. */
 @Component({
   selector: 'app-register-program',
   imports: [
@@ -440,7 +438,6 @@ export class RegisterProgram {
   private readonly refusal = registerRefusal<NoticeState>(this.program.route, this.availability);
   protected readonly refused = computed(() => this.refusal() !== null);
 
-  /** Signed out, the page stays on its skeleton while it sends the visitor to sign in. */
   protected readonly state = computed<RegisterProgramState | 'error'>(() => {
     const pressed = this.pressed();
     if (pressed) return pressed.state;
@@ -457,7 +454,6 @@ export class RegisterProgram {
     }
     return this.payments.noticePending() ? 'loading' : state;
   });
-  /** A refusal can be about the participant while the account's answer reads open, so its join action asks for the waitlist itself. */
   private readonly joinAsked = linkedSignal<unknown, boolean>({
     source: this.program.route,
     computation: () => false,
@@ -469,19 +465,15 @@ export class RegisterProgram {
   );
 
   private readonly everyCost = computed(() => everyPlaceCost(this.offer() ?? {}));
-  /** What the place costs the participant who is chosen and named. */
   private readonly cost = computed<PlaceCost>(
     () => this.pressed()?.cost ?? placeCost(this.offer() ?? {}, this.participant()),
   );
-  /** Whether a press can pay, for at least one participant it could be for. */
   protected readonly takesPayments = computed(
     () => !this.joining() && this.payments.available() && !!this.offer()?.payment,
   );
-  /** What the press pays; `null` when it pays nothing. */
   private readonly payment = computed<ShownCharge | null>(() =>
     this.takesPayments() ? this.cost().payment : null,
   );
-  /** What the button's amount holds, for the participant and for every other that a child's name can bring. */
   protected readonly prices = computed(() => {
     const linesOf = (cost: PlaceCost) =>
       !this.joining() && (this.payments.available() || classesCoverSeries(cost))
@@ -534,7 +526,6 @@ export class RegisterProgram {
 
   protected readonly options = computed(() => this.offer()?.options ?? []);
   private readonly chosen = signal<Attending | null>(null);
-  /** The first offered option until the guardian chooses, so a program with one option needs no choice. */
   protected readonly attending = computed<Attending>(() => {
     const chosen = this.chosen();
     const options = this.options();
@@ -592,7 +583,6 @@ export class RegisterProgram {
         replaceUrl: true,
       });
     });
-    // The not-found and server-error views set their own title.
     effect(() => {
       const heading = this.program.heading();
       const offer = this.program.offer();
@@ -659,7 +649,6 @@ export class RegisterProgram {
       this.pressed.set(null);
       return;
     }
-    // A finished one-time form is replaced in history, so Back returns to where the visitor came from.
     await this.router.navigateByUrl(this.program.programHref(), { replaceUrl: true });
     this.pressed.set(null);
   }
@@ -690,7 +679,6 @@ export class RegisterProgram {
   protected choose(kind: string): void {
     if (kind !== 'self' && kind !== 'minor') return;
     this.chosen.set(kind);
-    // The ticked box confirmed the other participant's statement.
     this.model.set({ ageConfirmed: false });
     this.fields().reset();
   }

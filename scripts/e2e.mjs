@@ -1,5 +1,3 @@
-// A local run holds the machine-wide lock from before the push until the last step ends, because
-// every local run uses the same ports and resets the same backend.
 import { spawn } from 'node:child_process';
 import { constants } from 'node:os';
 import { join } from 'node:path';
@@ -24,8 +22,6 @@ export function e2ePlan({ env }, playwrightArgs) {
     name: 'build',
     command: node,
     args: [join(ROOT, 'scripts', 'ng-convex.mjs'), 'build', '--configuration', 'development'],
-    // Locally the bundle must name the local backend, never a CONVEX_URL from the shell or
-    // `.env.local` (scripts/ng-convex.mjs reads the environment first).
     env: remote ? env : { ...env, CONVEX_URL: LOCAL_CONVEX_URL },
   });
   steps.push({
@@ -57,16 +53,6 @@ export function needsLock({ env }) {
   return remoteBaseUrl(env) === undefined && !ci;
 }
 
-/**
- * @param {string[]} playwrightArgs
- * @param {{
- *   env?: NodeJS.ProcessEnv,
- *   lock?: Parameters<typeof withLock>[1],
- *   plan?: typeof e2ePlan,
- *   hostClocks?: Parameters<typeof reportSuspensions>[1],
- *   root?: string,
- * }} [options]
- */
 export async function runE2e(
   playwrightArgs,
   { env = process.env, lock = {}, plan = e2ePlan, hostClocks = {}, root = ROOT } = {},
@@ -79,7 +65,6 @@ export async function runE2e(
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
-  // Playwright deletes its outputDir in its first global-setup task, before any test.
   const runPlaywright = async (step) => {
     const lastRun = keepLastRun(lastRunFile(playwrightArgs, env, { root, cwd: process.cwd() }));
     try {
@@ -91,8 +76,6 @@ export async function runE2e(
   const steps = async () => {
     for (const step of plan({ env }, playwrightArgs)) {
       if (received) break;
-      // Only this step has tests that time out when the host sleeps: the lock wait, the push, and
-      // the build time out nothing.
       const code = step.name === 'playwright' ? await runPlaywright(step) : await runStep(step);
       if (code !== 0) {
         console.error(`e2e: ${step.name} failed (exit ${code})`);

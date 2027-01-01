@@ -16,7 +16,6 @@ import { newUser } from './support/users';
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
 const PUBLIC_PAGE_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
-/** Netlify removes the spaces after the commas. */
 const noSpaces = (value: string | undefined) => value?.replace(/\s+/g, '');
 
 const LEAGUE = 'Sunday Reverse Coed 4s';
@@ -27,7 +26,6 @@ const SUMMER: SeasonSeed = {
   startDate: '2027-06-06',
   endDate: '2027-08-29',
 };
-/** Dates that read as the day before when a date-only string is parsed as UTC west of UTC. */
 const NEW_YEAR: SeasonSeed = {
   name: 'New Year 2027',
   slug: 'new-year-2027',
@@ -46,7 +44,6 @@ const ONE_DAY: SeasonSeed = {
   startDate: '2027-09-04',
   endDate: '2027-09-04',
 };
-/** Dates counted from the test's clock, so the season stays open however long the suite has run. */
 const OPEN_SEASON: SeasonSeed = {
   name: 'Fall Open',
   slug: 'fall-open',
@@ -236,12 +233,9 @@ test.describe('public season page: raw server HTML', () => {
   });
 });
 
-// Below the test timeout, so a hung step fails while the page is still open to dump.
-
 test.describe('public season page: signed in and on a team', () => {
   const OPEN_PATH = (tenant: Tenant) => `${tenant.path}/leagues/${LEAGUE_SLUG}/seasons/fall-open`;
 
-  /** Signed up in the page, so the page holds the captain's session. */
   async function captainOfSandSharks(page: Page): Promise<SeedBatch> {
     const captain = newUser('Captain');
     await signUp(page, captain);

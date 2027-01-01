@@ -31,11 +31,8 @@ export function refuseLeagueGame(refusal: {
 }
 
 export const changedResultValidator = v.object({
-  /** `null` for a tie, and after a clear. */
   winnerName: v.union(v.null(), v.string()),
-  /** What Undo sends back as `expected`; `null` after a clear. */
   resultEnteredAt: v.union(v.null(), v.number()),
-  /** The result this replaced or cleared, which Undo puts back. */
   previous: v.union(v.null(), leagueResultValidator),
 });
 
@@ -51,7 +48,6 @@ export function resultViewOf(game: Game): LeagueResultView | null {
   };
 }
 
-/** A forfeit is a side and never its stored score, which the page would otherwise show as a played game. */
 export function publicResultOf(
   game: Game,
 ): Pick<PublicSeasonSchedule[number], 'winner' | 'score' | 'forfeit'> {
@@ -94,7 +90,6 @@ export function refuseInvalidLeagueScore(
   if (issue) refuseLeagueGame({ code: 'invalidScore', ...issue });
 }
 
-/** `expected` is the `resultEnteredAt` the page showed, absent when the game had no result. */
 export function refuseStaleResult(
   { resultEnteredAt }: Pick<Game, 'resultEnteredAt'>,
   expected: number | undefined,
@@ -104,7 +99,6 @@ export function refuseStaleResult(
   refuseLeagueGame({ code, message: BRACKET_MESSAGES[code] });
 }
 
-/** What every result an organizer writes passes, in the order the row on the page explains it. */
 export async function refuseUnlessTakesResult(
   ctx: ReadCtx,
   game: Game,
@@ -135,7 +129,6 @@ export async function saveOutcome(
   };
 }
 
-/** A score and its stat lines are for the teams that played, so a scored game keeps both, each on its side. */
 export async function refuseTeamChangeOfScoredGame(
   ctx: ReadCtx,
   game: Game,

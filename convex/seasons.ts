@@ -86,7 +86,6 @@ export const OPEN_SEASONS_READ_LIMIT = 50;
 export const ORGANIZER_TEAMS_LIMIT = 200;
 
 function refuse(error: SeasonInputError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
@@ -161,7 +160,6 @@ function pricesOf({ teamPriceCents, playerPriceCents }: Doc<'seasons'>): TeamPri
   };
 }
 
-/** What the create form needs before the season exists: the lowest prices, and the latest season's prices to start from. */
 export const getPricing = query({
   args: { leagueId: v.id('leagues') },
   returns: v.union(
@@ -188,7 +186,6 @@ export const setPrices = mutation({
   args: {
     seasonId: v.id('seasons'),
     ...everyPrice,
-    // What the organizer last saw, so a save never replaces a price someone else has set unseen.
     expected: v.object(everyPrice),
   },
   returns: v.null(),
@@ -229,7 +226,6 @@ export const setSetsPerGame = mutation({
   args: {
     seasonId: v.id('seasons'),
     setsPerGame: setsPerGameValidator,
-    /** The value the page showed, so a choice another organizer made since is not overwritten unseen. */
     expected: setsPerGameValidator,
   },
   returns: v.object({ previous: setsPerGameValidator }),
@@ -301,7 +297,6 @@ const organizerTeamValidator = v.object({
   rosterCount: v.number(),
   pendingInviteCount: v.number(),
   ...confirmationFields,
-  /** Absent with no team price. */
   teamPrice: v.optional(
     v.union(
       v.literal('due'),
@@ -336,7 +331,6 @@ export const getOrganizerView = query({
       pricesLocked: v.boolean(),
       pricesAvailable: v.boolean(),
       priceLimits: v.optional(priceLimitsValidator),
-      /** What the page shows of the league, so it needs no second query. */
       league: v.object({
         name: v.string(),
         slug: v.string(),
@@ -347,7 +341,6 @@ export const getOrganizerView = query({
         organizationId: v.id('organizations'),
         role: roleValidator,
       }),
-      /** Both set for a sport whose sets per game an organizer chooses. */
       setsPerGame: v.optional(setsPerGameValidator),
       setsPerGameLocked: v.optional(v.boolean()),
     }),
@@ -415,7 +408,7 @@ export const getOrganizerView = query({
 
 const EMPTY_LIST = { rows: [], page: 1, pageCount: 0, total: 0 };
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listPublic = query({
   args: { orgSlug: v.string(), leagueSlug: v.string(), page: v.number() },
   returns: publicSeasonsValidator,
@@ -450,13 +443,12 @@ export const listPublic = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getPublicPage = query({
   args: seasonSlugsValidator.fields,
   returns: getSeasonPublicPageReturns,
   handler: async (ctx, args): Promise<PublicSeasonPage | null> => {
     const found = await findSeasonBySlugs(ctx, args);
-    // A draft answers like an unknown season, so nothing public says whether its slug exists.
     if (found?.league.status !== 'published' || found.season.status !== 'published') return null;
     const { organization, league, season } = found;
     const divisionLabel = await leagueDivisionLabel(ctx, league);
@@ -485,11 +477,7 @@ export const getPublicPage = query({
   },
 });
 
-/**
- * The page keeps the seasons whose registration is open (`registrationIsOpen`) at the viewer's time. The query reads no clock: it would
- * neither rerun as time passes nor reuse its cache.
- */
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listOpenForOrganization = query({
   args: { orgSlug: v.string(), sport: v.optional(sportValidator), ...divisionFilterArgs },
   returns: publicOpenSeasonsValidator,
@@ -577,27 +565,23 @@ const getForRegistrationReturns = v.union(
       v.object({
         status: freeAgentStatusValidator,
         registeredAt: v.number(),
-        /** Set while they wait and owe the player price. */
         paymentDue: v.optional(v.literal(true)),
       }),
     ),
     waitlist: v.union(v.null(), v.object({ teamName: v.string(), position: v.number() })),
     teamPayment: v.union(v.null(), shownChargeValidator),
     playerPayment: v.union(v.null(), shownChargeValidator),
-    /** What a free agent pays on registering, also beside a team price; absent with no player price. */
     freeAgentPayment: v.optional(shownChargeValidator),
     payments: v.union(v.null(), paymentsAvailabilityValidator),
   }),
 );
 
-/** The register routes' one query. It returns no season id: `teams.register` finds the season from the same slugs. */
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published season's public fields, plus the caller's own team and free-agent registration found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null` and `freeAgent: null`. A signed-in caller also gets the season's team price or player price, what a free agent pays, and a three-value payments availability; a signed-out caller gets none of them.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getForRegistration = query({
   args: seasonSlugsValidator.fields,
   returns: getForRegistrationReturns,
   handler: async (ctx, args) => {
     const found = await findSeasonBySlugs(ctx, args);
-    // A draft answers like an unknown season, so nothing says whether its slug exists.
     if (found?.league.status !== 'published' || found.season.status !== 'published') return null;
     const { organization, league, season } = found;
     const user = await getCurrentUser(ctx);

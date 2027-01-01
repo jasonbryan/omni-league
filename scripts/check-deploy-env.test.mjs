@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { checkDeployEnv, parseArgs, runCheck } from './check-deploy-env.mjs';
 
-// Sentinel values: none of them may appear in any output.
 const SECRET = {
   IS_TEST: 'sentinel-is-test-4f1c',
   RESEND_API_KEY: 're_sentinel_resend_9b2e',
@@ -23,7 +22,6 @@ const SECRET = {
   GOOGLE_CLIENT_ID: 'sentinel-google-client-id-5f2b.apps.googleusercontent.com',
   GOOGLE_CLIENT_SECRET: 'sentinel-google-client-secret-8c1e',
   GOOGLE_HOSTED_DOMAIN: 'sentinel-google-domain-3a9d.example',
-  // Clearly fake and too short for Stripe's key format, so secret scanning never flags them.
   STRIPE_TEST_KEY: 'sk_test_fixture',
   STRIPE_LIVE_KEY: 'sk_live_fixture',
   STRIPE_WEBHOOK_SECRET: 'sentinel-stripe-webhook-1a9c',
@@ -56,7 +54,6 @@ const FEE_NAMES = [
   'APPLICATION_FEE_SHOWN_TO_PAYER',
 ];
 
-// convex/payments/feeSettings.test.ts runs the same values, so the two copies of the rules agree.
 const FEE_VALID = {
   APPLICATION_FEE_PERCENT_BPS: ['0', '750', '9999'],
   APPLICATION_FEE_FLOOR_CENTS: ['0', '200', '9007199254740991'],
@@ -74,7 +71,6 @@ const FEE_PRODUCTION = {
   APPLICATION_FEE_SHOWN_TO_PAYER: 'true',
 };
 
-// Production compares the key's prefix and the fee settings in memory; it reads no other value.
 const PRODUCTION_READS = ['STRIPE_SECRET_KEY', ...FEE_NAMES];
 
 function stubReader(vars) {
@@ -527,7 +523,6 @@ describe('checkDeployEnv, application fee settings', () => {
         const result = await run('production', vars);
         assert.equal(result.code, 1);
         assertNoValue(result);
-        // A printed value would make this output differ from a sentinel value's.
         const sentinel = await run('production', {
           ...ALLOWED_PRODUCTION,
           [name]: SECRET[`${name}_WRONG`],
@@ -583,8 +578,6 @@ describe('checkDeployEnv, application fee settings', () => {
   });
 });
 
-// A deployment with no BETTER_AUTH_SECRET would sign with Better Auth's public default
-// secret, and one with no SITE_URL trusts no origin. Names only: the values are never read.
 describe('checkDeployEnv, required auth variables', () => {
   const without = (vars, ...names) =>
     Object.fromEntries(Object.entries(vars).filter(([name]) => !names.includes(name)));

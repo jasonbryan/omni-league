@@ -47,7 +47,6 @@ afterEach(() => {
 const teamOf = (world: PaymentWorld): Promise<Doc<'teams'>> =>
   world.t.run(async (ctx) => (await ctx.db.get('teams', world.teamId))!);
 
-/** What the team page shows the captain, or another viewer who may manage the team. */
 async function shown(world: PaymentWorld, viewer: Person = world.captain) {
   const team = await world.as(viewer).query(api.teams.getForMember, { teamId: world.teamId });
   const { confirmed, reasons } = team!.confirmation!;
@@ -81,7 +80,6 @@ async function pay(world: PaymentWorld): Promise<Doc<'payments'>> {
   return payment;
 }
 
-/** The person whose entry each assessment names, in the order the rows were written. */
 const holders = (world: PaymentWorld) =>
   world.t.run(async (ctx) => {
     const names = [];
@@ -100,7 +98,6 @@ const entryOf = (world: PaymentWorld, who: Person) =>
     )!,
   );
 
-/** Both parents take four players here, whose places the team payment pays for. */
 const worldIn = (
   parent: PaymentWorld['parent'],
   options: Parameters<typeof paymentWorld>[0] = {},
@@ -553,7 +550,6 @@ describe('a confirmation cannot be gamed', () => {
         found.push(`${name} ${String(arg.value)}`);
       }
     };
-    /** A passed start date that could move would let a paid place pass on again. */
     const editsSeasonDates = (args: ArgValue) => {
       const fields = Object.entries(args.value as Record<string, { fieldType: ArgValue }>);
       return (
@@ -580,7 +576,6 @@ describe('a confirmation cannot be gamed', () => {
 
     expect(walked).toBeGreaterThan(100);
     expect(found).toEqual([]);
-    // `undoUpdate` compares its `written.status` with the game's and stores neither.
     expect(leagueGameFields).toEqual(['leagueGames.undoUpdate status']);
     const names = (functionName: string) => argNames.get(functionName);
     expect(names('leagueGames.listPublic')).toEqual(['leagueSlug', 'orgSlug', 'seasonSlug']);
@@ -593,7 +588,6 @@ describe('a confirmation cannot be gamed', () => {
     expect(names('leagueStandings.forSeason')).toEqual(['leagueSlug', 'orgSlug', 'seasonSlug']);
     expect(names('statLines.forGame')).toEqual(['gameId']);
     expect(names('statLines.save')).toEqual(['expected', 'gameId', 'lines', 'teamId']);
-    // Whether a player is active, their name, and who saved the line are the server's own.
     expect([...statLineArgs].sort()).toEqual([
       'expected',
       'gameId',
@@ -611,7 +605,6 @@ describe('a confirmation cannot be gamed', () => {
   });
 });
 
-/** A small seeded generator, so a failing sequence runs again the same way. */
 function randomFrom(seed: number): (below: number) => number {
   let state = seed;
   return (below) => {
@@ -689,7 +682,6 @@ describe.each(PARENTS)('any order of writes to a %s team', (parent) => {
       }),
       onTeam(async (ctx, team) => {
         const season = await world.getParent(ctx);
-        // Only a season has free agents.
         if (isTournament(season)) return;
         const freeAgent = await insertFreeAgent(ctx, season, await newUser(ctx));
         await placeFreeAgent(ctx, freeAgent, team, world.admin.userId);
@@ -701,7 +693,6 @@ describe.each(PARENTS)('any order of writes to a %s team', (parent) => {
       onTeam(async (ctx) => {
         const entry = await anEntry(ctx);
         const user = entry && (await ctx.db.get('users', entry.userId));
-        // The captain stays, so someone can start the payment.
         if (user && user._id !== world.captain.userId) await deleteUserRecord(ctx, user.authUserId);
       }),
       async () => {
@@ -742,7 +733,6 @@ describe.each(PARENTS)('any order of writes to a %s team', (parent) => {
       expect(new Set(named).size).toBe(named.length);
       const kept = new Map(now.assessments.map((row) => [row._id, row.rosterEntryId]));
       for (const [slot, holder] of firstHolder) {
-        // A payment that closes unpaid takes its reserved rows with it.
         if (kept.has(slot)) expect(kept.get(slot)).toBe(holder);
       }
       for (const { _id, status, rosterEntryId } of now.assessments) {

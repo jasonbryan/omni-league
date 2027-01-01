@@ -13,7 +13,6 @@ import { TOURNAMENT_PRICES_LOCKED_MESSAGE } from '../../../../convex/lib/teamPri
 import { TRAINING_PRICES_LOCKED_MESSAGE } from '../../../../convex/lib/trainingPricing';
 import type { FeeSettingsErrorCode } from '../../../../convex/payments/feeSettings';
 
-/** What the shared price parts say about one type of program. */
 export interface PriceTexts {
   free: string;
   freeHint: (floorCents: number) => string;
@@ -57,7 +56,6 @@ export const PRICES_UNAVAILABLE =
   "Payment settings aren't ready, so prices can't be set yet. Try again later.";
 
 export type PriceRefusal =
-  /** `sessionName` is the camp session whose price stops a publish. */
   | { kind: 'field'; field: string; message: string; sessionName?: string }
   | { kind: 'changed'; message: string; current: Prices }
   | { kind: 'locked'; message: string }
@@ -72,7 +70,6 @@ export function arePaymentSettingsRefused(failure: unknown): boolean {
   return priceRefusalOf(failure, [], { lockedRefusal: '' })?.kind === 'settings';
 }
 
-/** `null` when the failure is not one the price functions refuse with. */
 export function priceRefusalOf(
   failure: unknown,
   fields: readonly { field: string }[],
@@ -99,7 +96,6 @@ export function priceRefusalOf(
   };
 }
 
-/** Why a draft with prices could not be published; `null` when the prices are not why. */
 export function publishRefusalText(
   failure: unknown,
   { noun, fields }: { noun: string; fields: readonly { field: string; label: string }[] },
@@ -121,7 +117,6 @@ export function priceDescription(minimumCents: number | undefined): string {
 
 export const amountText = (cents: number) => (cents ? formatUsd(cents) : 'None');
 
-/** "Team price: $450.00. Player price: None." */
 export function pricesText(
   prices: Prices,
   fields: readonly { field: string; label: string }[],
@@ -131,7 +126,6 @@ export function pricesText(
     .join(' ');
 }
 
-/** `team-price` for the field `teamPrice`. */
 export function priceFieldId(field: string): string {
   return field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 }

@@ -22,10 +22,6 @@ import { formatDay } from './format-day';
 
 type CopyOutcome = 'copied' | 'blocked' | null;
 
-/**
- * The link of a new staff invite, in place of the form that made it, so its heading takes focus.
- * The token is only in the panel's signal: it is shown once, never stored, logged, or put in the address.
- */
 @Component({
   selector: 'app-invite-link',
   imports: [AdminAlert, HlmFieldImports, HlmTextareaImports, NgIcon, RevealOnFocus],
@@ -102,14 +98,12 @@ export class InviteLink {
   readonly email = input.required<string>();
   readonly expiresAt = input.required<number>();
   readonly token = input.required<string>();
-  /** What to do about a link that is lost. */
   readonly whenLost = input.required<string>();
   readonly done = output();
 
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly lastDay = computed(() => formatDay(this.expiresAt()));
-  /** `<origin>/invites/accept#<token>`: the token stays in the fragment. */
   protected readonly link = computed(
     () => `${this.document.location.origin}/invites/accept#${this.token()}`,
   );

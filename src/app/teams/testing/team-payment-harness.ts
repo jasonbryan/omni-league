@@ -48,7 +48,6 @@ export const PAID_OFFLINE: TeamPayment = { ...PAID, paymentId: null, paidOffline
 export const PARTLY_REFUNDED: TeamPayment = { ...PAID, adjustments: ['Partly refunded ($20.00)'] };
 export const FAILED: TeamPayment = { ...DUE, state: 'failed' };
 
-/** Opens the captain's page with the payment unanswered. `opened` collects the addresses it leaves for. */
 export async function openLoadingTeamPayment(query = '', team: object = SHARKS) {
   const opened: string[] = [];
   TestBed.configureTestingModule({

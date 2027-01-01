@@ -36,7 +36,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Opens the Checkout of a registration, and gives its payment. */
 async function openCheckout(world: RegistrationWorld, registration: Registration, who?: Caller) {
   await world.start(registration, who);
   return (await world.payments()).at(-1)!;
@@ -51,7 +50,6 @@ async function pay(world: RegistrationWorld, registration: Registration, who?: C
   return paymentOf(world, payment._id);
 }
 
-/** Finishes Checkout with a bank payment that has not settled. */
 async function payByBank(world: RegistrationWorld, registration: Registration, who?: Caller) {
   const payment = await openCheckout(world, registration, who);
   await deliver(
@@ -197,7 +195,6 @@ describe('campRegistrations.listPaymentDueForCamp', () => {
       campSlug,
     });
 
-  /** A second session of the camp. */
   const addWeek2 = (world: RegistrationWorld) =>
     world.t.run(async (ctx) =>
       insertCampSession(ctx, (await ctx.db.get('camps', world.campId))!, {

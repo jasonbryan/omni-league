@@ -41,9 +41,7 @@ interface ManagedProgram {
   routes: Routes;
   url: string;
   get: string;
-  /** Published, as its owner reads it. */
   answer: { programId: string; name: string };
-  /** What the page lists, so its rows would show their controls. */
   lists: Record<string, unknown>;
 }
 
@@ -126,7 +124,6 @@ const PROGRAMS: ManagedProgram[] = [
   },
 ];
 
-/** A league stays open for its next season, so the daily run never archives one. */
 const AUTO_ARCHIVED = PROGRAMS.filter(({ type }) => type !== 'league');
 
 async function open(program: ManagedProgram, change: object = {}) {

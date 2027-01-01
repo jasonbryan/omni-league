@@ -1,5 +1,3 @@
-// Installability itself is the owner's device check: `Page.getInstallabilityErrors` needs Chrome's
-// browser layer (the headless shell lacks it) and Playwright contexts report `in-incognito`.
 import type { APIRequestContext } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { fetchRawHtml } from './support/raw-html';
@@ -93,9 +91,6 @@ test.describe('install to the Home Screen', () => {
     expect(favicon.status()).toBe(200);
     expect(favicon.headers()['content-type']).toMatch(/icon/);
 
-    // The parsed `manifest` field is experimental and its shape varies (colours as rgba(), display
-    // as an enum name, no short_name), so when it is present only the fields it carries are
-    // checked, with URLs resolved against the manifest's own URL.
     await page.goto('/');
     const session = await context.newCDPSession(page);
     const result = (await session.send('Page.getAppManifest')) as {

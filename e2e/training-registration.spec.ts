@@ -135,7 +135,6 @@ test.describe('register for a training series', () => {
     await expectAccessible(page);
     await screenshot(page, testInfo, '362-training-registered');
 
-    // The register page was replaced in history, so Back does not return to it.
     await page.goBack();
     expect(page.url()).not.toContain('/register');
 
@@ -200,7 +199,6 @@ test.describe('the series waitlist', () => {
   const joinButton = (page: Page) =>
     page.getByRole('button', { name: 'Join the waitlist', exact: true });
 
-  /** One place in every class, held by another account, so every class is full. */
   async function fullSeries(over: Partial<PublishedTrainingSeed> = {}) {
     const tenant = await seedTenant({
       name: 'E2E Training Waitlist',

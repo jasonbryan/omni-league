@@ -17,7 +17,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The day after the Gulf Coast Beach Open's registration deadline, 2030-05-20. */
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
 const GAME_INDEX = 'by_tournamentId_and_stage_and_round_and_slot';
@@ -37,10 +36,6 @@ const SCORE_OF: Record<Sport, (a: number, b: number) => Score> = {
 
 let registeredAt = 1_000;
 
-/**
- * Eight teams in 2 pools of 4. Pool A holds Team 01, Team 04, Team 05, and Team 08; its rounds are
- * 01 v 08 and 04 v 05, then 01 v 05 and 08 v 04, then 01 v 04 and 05 v 08. Each team has its own captain.
- */
 async function world(sport: Sport = 'beachVolleyball') {
   vi.useFakeTimers({ now: AFTER_DEADLINE });
   const s = await tournamentWorld();
@@ -99,7 +94,6 @@ async function gameBetween({ s, teamIds }: World, first: number, second: number)
   return (await poolGames(s)).find((game) => wanted.every((id) => game.teamIds.includes(id)))!;
 }
 
-/** The captain of Team `number`. */
 const captainOf = (w: World, number: number) => w.captains[number - 1];
 
 const reportRows = (s: TournamentWorld) => s.t.run((ctx) => ctx.db.query('scoreReports').collect());

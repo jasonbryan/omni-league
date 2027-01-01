@@ -34,7 +34,6 @@ const HOME_PATH = '/app';
 
 type MyOrganization = FunctionReturnType<typeof api.organizations.listMine>[number];
 
-/** The admin area, or the first program assigned that is not archived, because the admin area refuses anyone else. */
 function organizationPath(organization: MyOrganization): string {
   const { slug, role } = organization;
   if (mayInOrganization(role, 'manageOrganization')) return adminPath(slug);
@@ -52,9 +51,6 @@ function organizationPath(organization: MyOrganization): string {
   return `/organizations/${encodeURIComponent(slug)}`;
 }
 
-/**
- * The shell renders it twice while the phone sheet is open (the desktop column and the sheet), so it carries no `id`.
- */
 @Component({
   selector: 'app-home-sidebar',
   imports: [NgIcon, RouterLink],
@@ -184,7 +180,6 @@ export class HomeSidebar {
     return (this.myTeams.value() ?? []).map(({ teamId, teamName }) => ({
       teamId,
       teamName,
-      // Segments, not a string, so the router encodes the id and it cannot change the path.
       segments: ['/app', 'teams', teamId],
       current: path === teamPath(teamId),
     }));

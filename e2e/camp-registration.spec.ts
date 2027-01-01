@@ -145,7 +145,6 @@ test.describe('register for a camp session', () => {
     await expectAccessible(page);
     await screenshot(page, testInfo, '355-camp-registered');
 
-    // The register page was replaced in history, so Back does not return to it.
     await page.goBack();
     expect(page.url()).not.toContain('/register');
 
@@ -252,7 +251,6 @@ test('a guardian registers a child for a priced session and pays in one press, a
     await screenshot(page, testInfo, 'camp-register-and-pay');
     await page.getByRole('button', { name: 'Register and pay $150.00' }).click();
 
-    // The fake Stripe sends the browser straight back.
     await page.waitForURL(/\/app\?registrationPayment=\w+$/);
     const home = page.getByRole('main');
     const card = home
@@ -292,7 +290,6 @@ test('a guardian registers a child for a priced session and pays in one press, a
       status: 200,
       text: 'applied',
     });
-    // The page is not reloaded.
     await expect(card.getByRole('status')).toHaveText(/^\s*Paid\s*Payment received\.\s*$/);
 
     await page.goto(camp);
@@ -356,7 +353,6 @@ test.describe('the waitlist of a full session', () => {
     await expect(waitingLine(page)).toHaveText('Maya R. is on the waitlist, position 1');
     await expectAccessible(page);
 
-    // The register page was replaced in history, so Back does not return to it.
     await page.goBack();
     expect(page.url()).not.toContain('/register');
   });

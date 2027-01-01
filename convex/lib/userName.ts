@@ -1,5 +1,3 @@
-// Imports nothing, so the app can import it.
-
 export const MAX_USER_NAME_LENGTH = 100;
 
 export type UserNameProblem = 'empty' | 'tooLong';
@@ -23,10 +21,6 @@ function capped(name: string): string {
   return cut.trimEnd();
 }
 
-/**
- * Google's name can be blank or long, and a refusal would leave its owner with no way to sign up,
- * so the name is made to pass `checkUserName` instead.
- */
 export function nameForNewAccount(name: string, email: string): string {
   const trimmed = name.trim();
   const fallback = (email.split('@')[0] ?? '').trim();

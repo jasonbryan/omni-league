@@ -17,7 +17,6 @@ export const publishableTypes = query({
   },
 });
 
-/** Signed in first, so an unknown program and another organization's look alike. */
 async function requireOwnProgram(
   ctx: MutationCtx,
   programId: Id<'programs'>,
@@ -31,7 +30,6 @@ async function requireOwnProgram(
 
 const oneProgram = { programId: v.id('programs') };
 
-/** What the program is now, so a page behind someone else's press shows the current state. */
 const currentStatus = v.object({ status: programStatusValidator });
 
 export const archive = mutation({

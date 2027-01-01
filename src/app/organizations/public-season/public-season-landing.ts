@@ -7,7 +7,6 @@ export const STANDINGS_FRAGMENT = 'standings';
 const SECTIONS: readonly (string | null)[] = [SCHEDULE_FRAGMENT, STANDINGS_FRAGMENT];
 const SEASON_PATH = /^\/organizations\/[^/]+\/leagues\/[^/]+\/seasons\/[^/]+$/;
 
-/** Provided by the public season page, whose sections can answer after the rest of the page. */
 @Injectable()
 export class PublicSeasonLanding extends FragmentLanding {
   constructor() {

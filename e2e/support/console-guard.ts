@@ -2,12 +2,7 @@ import type { ConsoleMessage, Page, Request } from '@playwright/test';
 
 export type ExpectedDocumentStatus = 404;
 
-/**
- * By URL path on any origin: for example a 422 from `/api/auth/sign-up/email` when the email
- * already has an account. A string matches the whole path, a RegExp anywhere in it.
- */
 export interface ExpectedFailedRequest {
-  /** An HTTP status, or the `net::ERR_*` code Chromium logs for a request that got no response, such as one a test aborts. */
   status: number | `net::ERR_${string}`;
   path: string | RegExp;
 }
@@ -16,7 +11,6 @@ export interface ConsoleGuardOptions {
   expectedDocumentStatus?: ExpectedDocumentStatus;
   expectedConvexErrors?: readonly string[];
   expectedFailedRequests?: readonly ExpectedFailedRequest[];
-  /** `console.warn` messages the test expects: a string matches the start, a RegExp anywhere. */
   expectedConsoleWarnings?: readonly (string | RegExp)[];
 }
 
@@ -28,26 +22,12 @@ const DOCUMENT_404_PREFIX = 'Failed to load resource: the server responded with 
 const FAILED_RESOURCE =
   /^Failed to load resource: (?:the server responded with a status of (\d{3})\b|(net::ERR_[A-Z_]+))/;
 const HYDRATED_LOG = /Angular hydrated \d+ component\(s\)/;
-/**
- * WebKit logs an auth fetch it cancels for a leaving document as an access-control failure, which
- * Playwright reports as a page error; the app catches the failed fetch. The same text with no
- * navigation in flight is a real refusal (a trusted-origins mistake), so it still fails.
- */
 const CANCELLED_AUTH_FETCH =
   /^Fetch API cannot load https?:\/\/[^/\s]+\/api\/auth\/(?:convex\/token|get-session) due to access control checks\.$/;
 
-/**
- * WebKit warns on every document that sends `Cross-Origin-Opener-Policy: same-origin` without
- * `Cross-Origin-Embedder-Policy`. The app sends that policy on purpose and needs no cross-origin
- * isolation, so this exact text is not a failure.
- */
 export const NOT_CROSS_ORIGIN_ISOLATED_WARNING =
   "This document is not cross-origin isolated because the Cross-Origin-Embedder-Policy header is missing (it must be 'require-corp'). window.crossOriginIsolated is false and SharedArrayBuffer is unavailable.";
 
-/**
- * The verification page signs in first and verifies only on Better Auth's 403 `EMAIL_NOT_VERIFIED`,
- * so every sign-up through the link logs that 403. Anywhere else it is still a failure.
- */
 const VERIFY_EMAIL_PAGE = '/verify-email';
 const UNVERIFIED_SIGN_IN = { status: '403', path: '/api/auth/sign-in/email' } as const;
 
@@ -64,14 +44,6 @@ function withoutFragment(url: string): string {
   return hash === -1 ? url : url.slice(0, hash);
 }
 
-/**
- * Angular's development warnings come with a code (`NG0505`) and without one (`Unexpected state: no
- * hydration info available …`), so no text rule tells them apart from other warnings, and every
- * warning counts. `log` and `info` are ignored (they are kept only for the hydration assertion).
- *
- * A test that skips itself after `test.use()` (for example a local-only test on a remote run) is
- * not failed for unused allowances of any kind.
- */
 export class ConsoleGuard {
   private readonly failures: string[] = [];
   private readonly logs: string[] = [];
@@ -99,7 +71,6 @@ export class ConsoleGuard {
   attach(page: Page): void {
     const leaving = this.trackLeaving(page);
     page.on('pageerror', (error) => {
-      // Playwright's WebKit backend keeps the logged text only as the stack's first line.
       const text = error.stack?.split('\n', 1)[0] ?? '';
       if (leaving() && CANCELLED_AUTH_FETCH.test(text)) return;
       this.failures.push(`pageerror: ${error.stack ?? error.message}`);
@@ -116,10 +87,6 @@ export class ConsoleGuard {
     });
   }
 
-  /**
-   * The old document's same-document `history.replaceState` also fires a main-frame `framenavigated`
-   * before the commit, so only the navigation's own URL ends the window.
-   */
   private trackLeaving(page: Page): () => boolean {
     let pending: string | null = null;
     const isMainNavigation = (request: Request) =>
@@ -130,7 +97,6 @@ export class ConsoleGuard {
     page.on('requestfailed', (request) => {
       if (isMainNavigation(request) && withoutFragment(request.url()) === pending) pending = null;
     });
-    // Chromium reports a 204 or 205 navigation as finished, with no failure and no commit.
     page.on('response', (response) => {
       const request = response.request();
       const noContent = response.status() === 204 || response.status() === 205;
@@ -156,11 +122,6 @@ export class ConsoleGuard {
     return this.hydrations.get(page) ?? 0;
   }
 
-  /**
-   * With `skipped` (the test skipped itself, so it may never reach what it allowed) unused
-   * allowances of every kind (Convex errors, failed requests, console warnings) are not reported;
-   * console failures still are.
-   */
   problems({ skipped = false }: VerifyOptions = {}): string[] {
     if (skipped) return [...this.failures];
     const unusedConvex = this.expectedConvexErrors
@@ -223,7 +184,6 @@ export class ConsoleGuard {
   }
 
   private matchWarningAllowance(text: string): boolean {
-    // `search` ignores `lastIndex`, so a RegExp with the `g` flag matches the same way every time.
     const entry = this.expectedConsoleWarnings.find((e) =>
       typeof e === 'string' ? text.startsWith(e) : text.search(e) !== -1,
     );
@@ -236,8 +196,6 @@ export class ConsoleGuard {
     if (this.expectedDocumentStatus !== 404 || !text.startsWith(DOCUMENT_404_PREFIX)) return false;
     const url = withoutFragment(message.location().url);
     if (url === withoutFragment(page.mainFrame().url())) return true;
-    // WebKit logs the message before `page.mainFrame().url()` moves to the new document, so the
-    // main frame's latest navigation response (the 404 document itself) is accepted too.
     const document = this.documents.get(page);
     return document?.status === 404 && document.url === url;
   }
@@ -247,7 +205,6 @@ export class ConsoleGuard {
     const status = failure?.[1] ?? failure?.[2];
     const path = pathOf(url);
     if (status === undefined || path === null) return false;
-    // `search` ignores `lastIndex`, so a RegExp with the `g` flag matches the same way every time.
     const entry = this.expectedFailedRequests.find(
       (e) =>
         String(e.status) === status &&
@@ -259,7 +216,6 @@ export class ConsoleGuard {
   }
 
   private matchConvexAllowance(text: string): boolean {
-    // Only mutations (M) and actions (A): `Q(` would also hide "Could not parse console.log".
     const name = this.expectedConvexErrors.find(
       (n) => text.startsWith(`[CONVEX M(${n})] `) || text.startsWith(`[CONVEX A(${n})] `),
     );

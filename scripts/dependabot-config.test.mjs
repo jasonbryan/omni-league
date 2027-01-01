@@ -9,7 +9,6 @@ const ciDoc = readFileSync(join(root, 'docs', 'process', 'ci.md'), 'utf8');
 
 const PUSH_PACKAGE = '@block65/webcrypto-web-push';
 
-/** The lines of one Dependabot group, from its name to the next sibling key. No YAML package is allowed. */
 function groupBlock(name) {
   const lines = dependabot.split('\n');
   const start = lines.findIndex((line) => line.trim() === `${name}:`);
@@ -59,9 +58,5 @@ describe('Dependabot holds stripe on the minor that pins the accepted Stripe API
     assert.notEqual(entry, -1, 'an ignore entry for stripe exists');
     assert.ok(entry < lines.indexOf('    groups:'), 'the entry is in the npm ignore list');
     assert.match(lines[entry + 1], /^\s*versions:\s*\[\s*['"]>=23\.1\.0['"]\s*\]\s*$/);
-  });
-
-  it('the entry gives the reason: each minor pins a newer Stripe API version', () => {
-    assert.match(lines[entry - 1], /^\s*# .*pins a newer Stripe API version/);
   });
 });

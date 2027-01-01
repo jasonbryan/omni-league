@@ -19,7 +19,6 @@ import {
 import { mayInOrganization } from './lib/permissions';
 import { clearBillRestriction } from './lib/platformBillWrites';
 
-/** The fees waiting for the organization's next platform bill, by reason and by what they are for: a season, a tournament, a camp, or a training program. */
 export const nextBill = query({
   args: { organizationId: v.id('organizations') },
   returns: nextBillValidator,
@@ -48,7 +47,6 @@ export const nextBill = query({
   },
 });
 
-/** The organization's newest bills, newest first. */
 export const platformBills = query({
   args: { organizationId: v.id('organizations') },
   returns: v.array(platformBillViewValidator),
@@ -64,7 +62,6 @@ export const platformBills = query({
   },
 });
 
-/** For the platform's owner, from the Convex dashboard: the bill stops pausing what its organization can add. */
 export const clearRestriction = internalMutation({
   args: { platformBillId: v.id('platformBills') },
   returns: v.null(),
@@ -78,7 +75,6 @@ interface NamedGroup {
   group: Doc<'billedFeeGroups'>;
   names: Omit<NextBill['groups'][number], 'reason' | 'count' | 'amountCents'>;
   sortName: string;
-  /** Empty for a camp or a training program, which has no one start date. */
   startDate: string;
 }
 

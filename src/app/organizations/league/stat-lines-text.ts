@@ -24,7 +24,6 @@ export const STAT_LINES_TEXTS = {
   },
 } as const;
 
-/** `Lena Ortiz: Aces 1, Kills 4`, and the name alone in a sport with no stats. */
 export function keptLineText(
   fields: readonly StatField[],
   { name, values }: { name: string; values: StatValues },

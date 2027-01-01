@@ -5,7 +5,6 @@ import { NO_STANDINGS_YET, columnKey } from './public-tournament/public-pool-tex
 
 const NUMBER_CELL = 'text-center tabular-nums whitespace-nowrap';
 
-/** A standings table with the key to its short headers and the note on how teams rank, or a line while no game has a result. */
 @Component({
   selector: 'app-standings-table',
   imports: [HlmTableImports],
@@ -56,7 +55,6 @@ const NUMBER_CELL = 'text-center tabular-nums whitespace-nowrap';
   `,
 })
 export class StandingsTable {
-  /** Names the table, in its caption and on the region that scrolls it. */
   readonly label = input.required<string>();
   readonly columns = input.required<PublicLeagueStandings['columns']>();
   readonly rows = input.required<PublicLeagueStandings['rows']>();

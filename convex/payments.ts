@@ -121,7 +121,6 @@ export const configured = query({
   },
 });
 
-/** The disputes of the organization's payments that Stripe has not closed, on every account it has had. */
 export const openDisputes = query({
   args: { organizationId: v.id('organizations') },
   returns: openDisputesValidator,
@@ -166,9 +165,7 @@ export const teamPayment = query({
 
 const ownPlayerPaymentValidator = v.object({
   rosterEntryId: v.id('rosterEntries'),
-  /** Whether the entry's place is paid for, which the team's payment can do before its player price is paid. */
   active: v.boolean(),
-  /** Set on a minor's entry, which only its guardian reads here. */
   minorName: v.optional(v.string()),
   state: v.union(paymentStateValidator, v.literal('team_payment_in_progress')),
   ...shownPaymentFields,
@@ -181,22 +178,18 @@ const playerPriceStateValidator = v.union(
 );
 
 const playerPaymentsValidator = v.object({
-  /** The caller's own entry, then their minors'. */
   own: v.array(ownPlayerPaymentValidator),
-  /** Every rostered entry, for the captain and the season's organizers only. It holds no price. */
   rows: v.optional(
     v.array(
       v.object({
         rosterEntryId: v.id('rosterEntries'),
         state: playerPriceStateValidator,
         ...paidOfflineField,
-        /** For the season's organizers: a player's refund or dispute is not the captain's to see. */
         ...adjustmentsField,
       }),
     ),
   ),
   availability: paymentsAvailabilityValidator,
-  /** For another entry the caller adds; `null` for someone with no entry, who may not add one. */
   newEntry: v.union(v.null(), newEntryQuoteValidator),
 });
 
@@ -294,7 +287,6 @@ const checkoutTargetValidator = v.union(
 
 type CheckoutTarget = Infer<typeof checkoutTargetValidator>;
 
-/** Convex takes no union as the whole argument, so `checkoutTarget` refuses what the union would. */
 const startArgs = {
   kind: v.union(
     v.literal('team'),
@@ -337,7 +329,6 @@ const reservedCheckoutValidator = v.union(
 
 type ReservedCheckout = Infer<typeof reservedCheckoutValidator>;
 
-/** `reserve` refuses anyone who may not pay for the target, in the transaction that reserves. */
 function requireReservedCheckout(
   ctx: ActionCtx,
   target: CheckoutTarget,
@@ -416,7 +407,6 @@ async function reserveForPlayer(
     pricePaid: () => playerPricePaid(ctx, rosterEntryId),
     newest: (status) => newestPlayerPayment(ctx, rosterEntryId, status),
     requirePlace: async () => {
-      // A place the team has paid for is taken first, so the entry's fee is not charged again.
       await refreshTeamConfirmation(ctx, team._id);
       const { heldByTeamPayment } = await playerCharge(ctx, priced, entry);
       if (heldByTeamPayment) throw paymentRefused('payment_in_progress');
@@ -470,7 +460,6 @@ interface CheckoutSubject {
   reserve: (payer: PaymentPayer, origin: CheckoutOrigin) => Promise<Doc<'payments'>>;
 }
 
-/** Every refusal comes before anything is reserved. */
 async function reserveCheckout(
   ctx: MutationCtx,
   user: Doc<'users'>,
@@ -485,7 +474,6 @@ async function reserveCheckout(
 
   if (pending !== null) {
     const timeLeft = pending.checkoutExpiresAt - Date.now();
-    // Its Checkout names the payer's email, and the captaincy can pass to someone else.
     const isPayer = pending.payerUserId === user._id;
     if (pending.checkoutUrl !== undefined) {
       if (!isPayer || timeLeft <= 0 || (await isUnconfirmed(ctx, pending))) {
@@ -530,7 +518,6 @@ function createCheckout(payment: Doc<'payments'>): ReservedCheckout {
   };
 }
 
-/** Convex takes no union as the whole argument, so `requireOfflineTarget` refuses what the union would. */
 const offlineTargetArgs = {
   teamId: v.optional(v.id('teams')),
   rosterEntryId: v.optional(v.id('rosterEntries')),
@@ -576,7 +563,6 @@ async function requireOfflineRegistration(
   return { user, target: { kind: 'registration', registration } };
 }
 
-/** What marking the price paid offline would bill the organization, or why it can't be marked. */
 export const offlineQuote = query({
   args: offlineTargetArgs,
   returns: offlineQuoteValidator,
@@ -598,7 +584,6 @@ export const offlineQuote = query({
   },
 });
 
-/** Records that the team price, the player price, or the price of a registration was paid outside the platform, and bills the fee. It can't be undone. */
 export const markOffline = mutation({
   args: offlineTargetArgs,
   returns: v.object({ feeCents: v.number() }),
@@ -633,7 +618,6 @@ export const storeCheckoutSession = internalMutation({
 
 export const OPEN_CHECKOUTS_PAGE_SIZE = 100;
 
-/** Closes every open Checkout of an organization whose account takes no payments, one page at a time. */
 export const expireOpenCheckouts = internalMutation({
   args: {
     organizationId: v.id('organizations'),
@@ -680,14 +664,12 @@ async function checkoutToExpire(
   return { sessionId: payment.checkoutSessionId, stripeAccountId: payment.stripeAccountId };
 }
 
-/** `null` once the payment has its answer, its Checkout has expired, or the account is active again. */
 export const sessionToExpire = internalQuery({
   args: { paymentId: v.id('payments') },
   returns: v.union(v.null(), openSessionValidator),
   handler: (ctx, { paymentId }) => checkoutToExpire(ctx, paymentId),
 });
 
-/** Changes no payment: only what Stripe then says does, so a payer who finished first stays paid. */
 export const expireCheckout = internalAction({
   args: {
     paymentId: v.id('payments'),
@@ -700,8 +682,6 @@ export const expireCheckout = internalAction({
       paymentId,
     });
     if (open === null) return null;
-    // Stripe answers a repeated key with the first answer, even when that was a failure, so each try
-    // of each closing has a key of its own.
     const retry = attempt === 1 ? '' : `:${attempt}`;
     try {
       await stripeGateway(ctx).checkout.sessions.expire(open.sessionId, {
@@ -731,7 +711,6 @@ const dueCheckValidator = v.object({
 
 type DueCheck = Infer<typeof dueCheckValidator>;
 
-/** The next check is scheduled first: an action that stops early is never run again. */
 export const beginCheck = internalMutation({
   args: { paymentId: v.id('payments') },
   returns: v.union(v.null(), dueCheckValidator),
@@ -800,7 +779,6 @@ export const finishCheck = internalMutation({
   },
 });
 
-/** Ends the checks of a payment that Stripe can no longer be asked about. Answers whether it did. */
 export const stopUnconfirmedCheck = internalMutation({
   args: { paymentId: v.id('payments'), nextCheckId: v.id('_scheduled_functions') },
   returns: v.boolean(),
@@ -812,7 +790,6 @@ export const stopUnconfirmedCheck = internalMutation({
   },
 });
 
-/** For the platform's owner, from the Convex dashboard, once the organizer has said whether the money arrived. */
 export const settleUnconfirmed = internalMutation({
   args: { paymentId: v.id('payments'), paid: v.boolean() },
   returns: v.null(),
@@ -832,7 +809,6 @@ export const settleUnconfirmed = internalMutation({
   },
 });
 
-/** Asks Stripe about a payment whose events may have been lost. */
 export const checkCheckout = internalAction({
   args: { paymentId: v.id('payments') },
   returns: v.null(),

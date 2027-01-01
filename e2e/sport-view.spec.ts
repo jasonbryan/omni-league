@@ -36,10 +36,6 @@ interface Target {
   path: string;
 }
 
-/**
- * The demo organization on a preview, and on a local run a tenant with the same five leagues in three sports, so the
- * expected chips are the same in both.
- */
 async function threeSports(): Promise<Target> {
   if (remoteBaseUrl !== undefined) {
     return { name: 'Gulf Coast Sport & Social', path: '/organizations/gulf-coast-sport-social' };

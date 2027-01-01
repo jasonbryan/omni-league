@@ -107,7 +107,6 @@ export class PublicTrainingPage {
       ? { orgSlug: this.orgSlug(), trainingSlug: this.trainingSlug() }
       : skipToken,
   );
-  /** The answers apply together, so the rows change once and not for each answer. */
   private readonly viewerReady = computed(() => {
     if (!this.auth.signedIn() || !this.auth.convexAuthenticated()) return true;
     return [this.mine, this.waiting, this.classWaiting].every(

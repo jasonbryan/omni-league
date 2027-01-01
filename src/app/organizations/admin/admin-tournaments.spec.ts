@@ -1253,7 +1253,6 @@ describeOfflineTab('AdminTournaments offline at ?copyOf=', {
   ...TOURNAMENTS_OFFLINE,
   url: `${URL}?copyOf=spring-open&utm=x`,
   retryHref: `${URL}?copyOf=spring-open`,
-  // The copy opens the form in its panel.
   focusedOnReturn: () => document.querySelector('[role="dialog"] #name'),
   answers: { ...TOURNAMENT_ANSWERS, [GET_FOR_COPY]: null },
 });

@@ -40,7 +40,6 @@ const SHORT_DAY = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 });
 
-/** The class date as stored, so the day reads the same in any time zone. */
 function shortDay(date: string): string {
   return SHORT_DAY.format(new Date(`${date}T00:00:00Z`));
 }
@@ -73,7 +72,6 @@ interface WaitingRow {
   skipped?: 'accountGone' | 'alreadyRegistered';
 }
 
-/** Every row carries Promote, dimmed unless it is the next to be given a place, so every row keeps its height as the list answers. */
 @Component({
   selector: 'app-training-waitlist',
   imports: [
@@ -408,9 +406,7 @@ export class TrainingWaitlist {
   readonly trainingName = input.required<string>();
   readonly retryHref = input.required<string>();
   readonly paymentsViewer = input.required<PaymentsViewer>();
-  /** `false` for a coach, who sees who is waiting and gives no place. */
   readonly mayPromote = input.required<boolean>();
-  /** The entries that wait, known before the list answers, so its skeleton takes the room of the rows. */
   readonly waitlistCount = input.required<number>();
 
   private readonly list = injectQuery(api.trainingWaitlist.listForTraining, () => ({

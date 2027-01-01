@@ -9,7 +9,6 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// The date at UTC-12 changes at 12:00 UTC, so `startOf(date)` is the first millisecond of `date` there.
 const startOf = (date: string): number => Date.parse(`${date}T12:00:00.000Z`);
 const lastMsOf = (date: string): number => startOf(date) + DAY_MS - 1;
 
@@ -28,7 +27,6 @@ describe('the deadline day to the millisecond', () => {
   });
 
   test('still reads as the deadline day in the earliest time zone, hours into the next UTC date', () => {
-    // 2027-05-20 11:59 UTC is 2027-05-19 23:59 at UTC-12 and 2027-05-20 at UTC+0.
     expect(registrationIsOpen(SEASON, Date.parse('2027-05-20T11:59:59.999Z'))).toBe(true);
     expect(registrationIsOpen(SEASON, Date.parse('2027-05-20T12:00:00.000Z'))).toBe(false);
   });
@@ -99,7 +97,6 @@ describe('calendar edges', () => {
   });
 
   test('moves across the dates at UTC-12 the same way in a daylight-saving week', () => {
-    // US spring-forward 2027-03-14 has no effect on a UTC-based reading.
     expect(dateAtUtcMinus12(Date.parse('2027-03-14T11:59:59.999Z'))).toBe('2027-03-13');
     expect(dateAtUtcMinus12(Date.parse('2027-03-14T12:00:00.000Z'))).toBe('2027-03-14');
     expect(dateAtUtcMinus12(Date.parse('2027-03-15T11:59:59.999Z'))).toBe('2027-03-14');

@@ -74,7 +74,6 @@ interface PendingNavigation {
 
 const PANEL_TAB_STOPS = 'input[type="checkbox"], a[href], button';
 
-/** CDK's focus trap puts a tabbable anchor ahead of the panel, which brain's initial focus would land on. */
 function wrapTabInside(event: KeyboardEvent): void {
   if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
   const panel = event.currentTarget as HTMLElement;
@@ -130,11 +129,6 @@ export class FilterFieldset {
   protected readonly chipClass = CHIP_CHOICE_LABEL_CLASSES;
 }
 
-/**
- * The filter bar imports this file with `import()` on the first press of a filter button, so the page loads none of the sheet, popover, or overlay code until then.
- * Both overlays render in the CDK overlay container, outside the page's form, so each holds a GET form of its own with the whole draft in it.
- * A press opens one draft read from the URL; Show applies all of it and closing discards it. Show and the Clear links navigate once the overlay has closed, so focus is back on the pressed button first.
- */
 @Component({
   selector: 'app-league-filter-overlays',
   imports: [
@@ -280,7 +274,6 @@ export class LeagueFilterOverlays {
   readonly kind = input.required<ListedKind>();
   readonly sheetTrigger = input.required<HTMLElement | undefined>();
 
-  /** Called once a Clear link's navigation ends, since the pressed link has left with its overlay. */
   readonly focusCount = input.required<() => void>();
 
   protected readonly clearLink = CLEAR_LINK;
@@ -415,7 +408,6 @@ export class LeagueFilterOverlays {
     if (state === 'closed' && this.openPopoverName() === name) this.openPopoverName.set(null);
   }
 
-  /** Brain gives focus back only to an element that had it at open, and WebKit does not focus a pressed button. */
   protected popoverClosed(name: FilterParam): void {
     const trigger = this.triggers.get(name);
     const active = trigger?.ownerDocument.activeElement;

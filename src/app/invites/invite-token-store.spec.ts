@@ -18,7 +18,6 @@ const TEAM_TOKEN = 'teamtokenABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_abc';
 @Component({ template: 'accept' })
 class Accept {}
 
-/** The app's route for `path`, with its lazy child resolved and the child's page swapped for a stub. */
 function appInviteRoute(path: string, lazyRoutes: Routes): Routes {
   const parent = routes.find((candidate) => candidate.path === path);
   const children = lazyRoutes.map((child) => ({

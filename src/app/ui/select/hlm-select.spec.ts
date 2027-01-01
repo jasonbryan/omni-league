@@ -78,7 +78,6 @@ describe('HlmSelect', () => {
     await settle();
   }
 
-  // The CDK key manager reads `keyCode`.
   const KEY_CODES: Record<string, number> = {
     Enter: 13,
     Tab: 9,

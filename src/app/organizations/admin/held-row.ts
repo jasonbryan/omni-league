@@ -1,9 +1,5 @@
 import { linkedSignal, type Signal } from '@angular/core';
 
-/**
- * The row a panel edits, as the list has it now. A row the list no longer answers with is kept,
- * so a reconnect does not discard what was typed. The server refuses a save of one that is gone.
- */
 export function heldRow<Row>(
   rows: Signal<readonly Row[]>,
   id: (row: Row) => string,

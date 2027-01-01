@@ -67,7 +67,6 @@ export const ADMIN_TRAININGS_LIMIT = 200;
 const EMPTY_LIST = { rows: [], page: 1, pageCount: 0, total: 0 };
 
 function refuse(error: TrainingInputError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
@@ -109,7 +108,6 @@ export const create = mutation({
       }),
     );
     if (refusal) refuse(refusal);
-    // Distinct ids beyond the organization's locations include one that is not its own.
     const organization = await ctx.db.get('organizations', args.organizationId);
     if (locationIds.length > (organization?.locationCount ?? Infinity)) {
       throw new Error('Not allowed');
@@ -152,7 +150,6 @@ export const listForOrganization = query({
       status: programStatusValidator,
       sport: sportValidator,
       locations: programLocationsValidator,
-      /** The first and last scheduled class, absent while none is scheduled. */
       startDate: v.optional(v.string()),
       endDate: v.optional(v.string()),
     }),
@@ -215,7 +212,6 @@ export const getForManagement = query({
       programId: v.id('programs'),
       organizationId: v.id('organizations'),
       organization: v.object({ name: v.string(), slug: v.string() }),
-      /** The caller's in this training program. */
       role: programRoleValidator,
       name: v.string(),
       slug: v.string(),
@@ -226,7 +222,6 @@ export const getForManagement = query({
       pattern: v.optional(trainingPatternValidator),
       locations: v.array(v.object({ name: v.string(), address: v.string() })),
       waitlistCount: v.optional(v.number()),
-      /** What follows is set only for a caller who may see payments. */
       seriesPriceCents: v.optional(v.number()),
       classPriceCents: v.optional(v.number()),
       pricesLocked: v.optional(v.boolean()),
@@ -237,11 +232,9 @@ export const getForManagement = query({
   ),
   handler: async (ctx, { orgSlug, trainingSlug }) => {
     const organization = await findOrganizationBySlug(ctx, orgSlug);
-    // Null for any caller: the public page already shows whether the organization exists.
     if (!organization) return null;
     const found = await findTrainingBySlugs(ctx, organization, trainingSlug);
     if (!found) {
-      // Only staff learn that a web address is unused.
       await requireStaffOrForbidden(ctx, organization._id);
       return null;
     }
@@ -267,7 +260,6 @@ export const setPrices = mutation({
   args: {
     trainingId: v.id('trainings'),
     ...everyPrice,
-    // What the organizer last saw, so a save never replaces a price someone else has set unseen.
     expected: v.object(everyPrice),
   },
   returns: v.null(),
@@ -299,7 +291,7 @@ export const publish = mutation({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getPublicPage = query({
   args: { orgSlug: v.string(), trainingSlug: v.string() },
   returns: getTrainingPublicPageReturns,
@@ -307,11 +299,9 @@ export const getPublicPage = query({
     const organization = await findOrganizationBySlug(ctx, orgSlug);
     if (!organization) return null;
     const found = await findTrainingBySlugs(ctx, organization, trainingSlug);
-    // A draft answers like an unknown training program, so nothing public says whether its slug exists.
     if (found?.program.status !== 'published' || found.training.pattern === undefined) return null;
     const details = await trainingDetails(ctx, organization, found);
     const classes = await upcomingClassesOf(ctx, found.training._id);
-    // A class that was held and has passed means the program ran, so only a program with no scheduled class at all reads as cancelled.
     const everyClassCancelled =
       classes.length === 0 && !(await hasScheduledClass(ctx, found.training._id));
     return {
@@ -333,7 +323,7 @@ export const getPublicPage = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listPublic = query({
   args: { organizationSlug: v.string(), page: v.number(), sport: v.optional(sportValidator) },
   returns: publicTrainingsValidator,

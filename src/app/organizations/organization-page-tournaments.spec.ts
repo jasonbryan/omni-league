@@ -31,7 +31,6 @@ const TOURNAMENTS = 'tournaments:listPublic';
 const OPEN_TOURNAMENTS = 'tournaments:listOpenForOrganization';
 const ORG = '/organizations/gulf-coast-sport-social';
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 const at = (date: string) => Date.parse(`${date}T18:00:00Z`);
 
 const BEACH_OPEN: PublicTournamentRows[number] = {

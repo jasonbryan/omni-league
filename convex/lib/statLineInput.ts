@@ -1,4 +1,3 @@
-// What a stat line holds and when a game takes one. Imports only `convex/values` and `convex/lib` files that import nothing from the server, so the app can import it.
 import { v, type Infer } from 'convex/values';
 import { addCalendarDays, startOfDateAtUtcMinus12 } from './registration';
 import { STAT_FIELDS, wholeNumberIssue, type Sport, type StatField } from './sports';
@@ -21,7 +20,6 @@ export const STAT_LINE_MESSAGES = {
 
 export const statFieldValidator = v.object({ key: v.string(), label: v.string() });
 
-/** By field key. A field left blank has no value here, and shows as 0. */
 export const statValuesValidator = v.record(v.string(), v.number());
 
 export type StatValues = Infer<typeof statValuesValidator>;
@@ -48,14 +46,12 @@ export function checkStatValues(
   return null;
 }
 
-/** Leaves out a value whose field the sport no longer has. */
 export function shownStatValues(fields: readonly StatField[], values: StatValues): StatValues {
   return Object.fromEntries(
     Object.entries(values).filter(([field]) => fields.some(({ key }) => key === field)),
   );
 }
 
-/** `null` for a game with a played result; `result` is `null` for a game with none. */
 export function gameTakesNoStatLines(
   result: { forfeitTeamId?: string | null | undefined } | null,
 ): { code: 'noResult' | 'forfeit'; message: string } | null {
@@ -65,7 +61,6 @@ export function gameTakesNoStatLines(
     : { code: 'forfeit', message: STAT_LINE_MESSAGES.forfeit };
 }
 
-/** The first moment a save is refused. A corrected result starts the captain's days again. */
 export function statLinesLockAt({
   resultEnteredAt,
   seasonEndDate,

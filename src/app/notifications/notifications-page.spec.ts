@@ -20,7 +20,6 @@ import { expectBadge } from '../ui/testing/badge';
 import { expectBareCard } from '../ui/testing/card';
 import { expectPendingSpinner } from '../ui/testing/spinner';
 
-// Spelled out, because a renamed key would forget every user.
 const PUSH_USERS_KEY = 'omni-league.push-users';
 const VAPID_KEY = 'BPublicKeyFromGetConfig';
 const USER_ID = 'user-a';
@@ -28,7 +27,6 @@ const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-1';
 
 class FakeSwPush {
   isEnabled = true;
-  /** A plain Subject on an uncontrolled page, where the real one emits nothing. */
   subscription: Subject<PushSubscription | null> = new BehaviorSubject<PushSubscription | null>(
     null,
   );
@@ -78,11 +76,9 @@ class FakePushDevice implements PushDevice {
   registrationSubscription: PushSubscription | null = null;
   activated = false;
   subscriptionReads = 0;
-  /** A pending read keeps `whenStable` from settling, so `settle` skips it while one is held. */
   holdingRead = false;
   private gates = { subscription: Promise.resolve(), activated: Promise.resolve() };
   private answer: ((permission: NotificationPermission) => void) | null = null;
-  /** The order of calls across the fakes, so a test can check what came first. */
   constructor(private readonly log: string[]) {}
 
   requestPermission(): Promise<NotificationPermission> {
@@ -105,7 +101,6 @@ class FakePushDevice implements PushDevice {
     return this.gates.activated.then(() => this.activated);
   }
 
-  /** Keeps one read unanswered until the returned function is called. */
   holdRead(read: 'subscription' | 'activated'): () => void {
     this.holdingRead = true;
     let release!: () => void;
@@ -151,7 +146,6 @@ describe('NotificationsPage', () => {
         provideFakeAuthClient(auth),
         { provide: CONVEX_CLIENT, useValue: convex },
         { provide: SwPush, useValue: swPush },
-        // The start-up check has its own spec; here it would answer the page's status query too.
         {
           provide: PushSubscriptionLifecycle,
           useValue: {
@@ -205,7 +199,6 @@ describe('NotificationsPage', () => {
   const expectDeviceBadge = (variant: Parameters<typeof expectBadge>[1]) =>
     expectBadge(panel().querySelector('[data-slot="badge"]'), variant, 'default');
   const button = () => panel().querySelector<HTMLButtonElement>('button');
-  // The result region sits last in the panel, in the page from the first render, so a change is announced.
   const changeStatus = () => text([...panel().querySelectorAll('[role="status"]')].at(-1));
   const alertBox = () => panel().querySelector<HTMLElement>('[data-slot="alert"]');
 
@@ -367,7 +360,6 @@ describe('NotificationsPage', () => {
       ['2', 'Tap Add to Home Screen , then Add.'],
       ['3', 'Open Omni League from your Home Screen, sign in, and come back to this page.'],
     ]);
-    // Safari's own icons: Share, then Add to Home Screen (a plus in a rounded square).
     expect(
       [...panel().querySelectorAll('ol li ng-icon')].map((icon) => icon.getAttribute('name')),
     ).toEqual(['lucideShare', 'lucideSquarePlus']);
@@ -454,7 +446,6 @@ describe('NotificationsPage', () => {
       await emitConfig(VAPID_KEY);
 
       button()!.click();
-      // Nothing asynchronous has run yet: the prompt was asked for inside the click.
       expect(log).toEqual(['requestPermission']);
       await settle();
       expect(text(button())).toBe('Turning on…');
@@ -484,7 +475,6 @@ describe('NotificationsPage', () => {
       await settle();
       expect(badge()).toBe('On');
       expectDeviceBadge('secondary');
-      // The pressed button is gone; focus moves to the one that replaced it, and the result is announced.
       expect(document.activeElement).toBe(button());
       expect(text(button())).toBe('Turn off');
       expect(changeStatus()).toBe('Notifications are on for this device.');
@@ -882,7 +872,6 @@ describe('NotificationsPage', () => {
         expect(resultAlert()!.getAttribute('role')).toBe('status');
         expect(alertTitle()).toBe('Test notification sent.');
         expect(alertDescription()).toBe(description);
-        // Below the button, so the result does not move the button the user just pressed.
         expect(
           testButton()!.compareDocumentPosition(resultAlert()!) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
@@ -1307,7 +1296,6 @@ describe('NotificationsPage', () => {
       await openOn();
       expect(badge()).toBe('On');
 
-      // As NgswCommChannel.registration: SwPush.subscription emits after controllerchange and a promise.
       device.controlled.set(true);
       TestBed.tick();
       await harness.fixture.whenStable();
@@ -1671,7 +1659,6 @@ describe('NotificationsPage', () => {
           if (openedOffline) {
             await openOffline();
             await goOnline();
-            // The server confirms the kept session, and only then does the Convex client get its token.
             TestBed.inject(AuthService).onOnline();
             await TestBed.inject(AuthService).fetchToken({ forceRefreshToken: false });
             TestBed.inject(AuthService).onChange(true);

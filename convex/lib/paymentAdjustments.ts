@@ -12,11 +12,9 @@ type AdjustedPayment = Pick<
 export interface PaymentAdjustments {
   refundedCents: number;
   fullyRefunded: boolean;
-  /** `null` also for a dispute that closed with nothing lost. */
   dispute: 'open' | 'lost' | null;
 }
 
-/** What a refund or a dispute says beside a payment, which stays paid. */
 export function paymentAdjustments({
   amount,
   refundedAmount: refundedCents = 0,
@@ -29,7 +27,6 @@ export function paymentAdjustments({
   };
 }
 
-/** What a refund can still give back. The payer's bank may already return a disputed part, so a refund of it could pay them twice. */
 export function refundableCents(payment: AdjustedPayment): number {
   const { refundedCents, dispute } = paymentAdjustments(payment);
   const disputedCents = dispute === null ? 0 : (payment.disputeAmount ?? 0);
@@ -47,15 +44,10 @@ export function adjustmentText(payment: AdjustedPayment): string | null {
   return texts.length === 0 ? null : texts.join(' · ');
 }
 
-/** One person on one team, however often they were removed and rostered again. */
 function personKey({ userId, minorName }: Doc<'rosterEntries'>): string {
   return JSON.stringify(minorName === undefined ? [userId] : [userId, minorNameKey(minorName)]);
 }
 
-/**
- * For each of the team's rostered `entries`: its own payment first, then what the same person paid
- * for an entry since removed, which no other line on the page stands for.
- */
 export async function playerAdjustments(
   ctx: Pick<QueryCtx, 'db'>,
   teamId: Id<'teams'>,

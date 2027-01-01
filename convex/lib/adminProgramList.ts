@@ -7,7 +7,6 @@ export const programLocationsValidator = v.array(
   v.object({ locationId: v.id('locations'), name: v.string() }),
 );
 
-/** Names each location once across a list's rows, and drops an id of another organization. */
 export function programLocationReader(
   ctx: Pick<QueryCtx, 'db'>,
   organizationId: Id<'organizations'>,
@@ -30,10 +29,8 @@ export function programLocationReader(
   };
 }
 
-/** Absent on a page from before archiving, which would show an archived program as a draft with a Publish button. */
 export const withArchivedArg = { withArchived: v.optional(v.boolean()) };
 
-/** At most `limit` current rows, and as many archived ones when they are asked for. They are read apart, so archived rows never push current ones out. */
 export async function adminListRows<Row>(
   { withArchived, limit }: { withArchived: boolean | undefined; limit: number },
   read: (status: LeagueStatus, limit: number) => Promise<Row[]>,

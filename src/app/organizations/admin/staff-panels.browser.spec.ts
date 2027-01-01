@@ -24,7 +24,6 @@ const DIALOG = '[role="dialog"]';
 const CONFIRM = '[role="alertdialog"]';
 const TARGET_PX = 44;
 
-/** A role is as high as its label and description, or as a touch target. */
 function expectTightRoles(panel: HTMLElement, count: number) {
   const roles = [...panel.querySelectorAll('hlm-radio-group > [data-slot="field"]')];
   expect(roles).toHaveLength(count);
@@ -35,7 +34,6 @@ function expectTightRoles(panel: HTMLElement, count: number) {
   }
 }
 
-/** On touch each row is a whole target, so the rows need no gap between them. */
 function expectAssignmentRows(panel: HTMLElement, isTouch: boolean) {
   const groups = [...panel.querySelectorAll('app-staff-assignment-picker fieldset')].map((group) =>
     [...group.querySelectorAll('[data-slot="field"]')].map((row) => row.getBoundingClientRect()),

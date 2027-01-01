@@ -12,10 +12,6 @@ function bundleFiles(dir: string): string[] {
     .map((entry) => join(entry.parentPath, entry.name));
 }
 
-/**
- * Convex deployment URLs that appear as quoted string literals in `files`. Library doc comments
- * quote example URLs in backticks, so they do not count.
- */
 function convexUrlLiterals(files: string[]): Map<string, string[]> {
   const found = new Map<string, string[]>();
   const literal = /["'](https?:\/\/[^"'\s]+)["']/g;

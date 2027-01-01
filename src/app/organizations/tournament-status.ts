@@ -10,7 +10,6 @@ import { BADGE_TEXT, closesText, compare, FULL_BADGE_TEXT, isOpenAndFull } from 
 
 export const OPEN_TOURNAMENTS_INTRO = 'Register a team for a tournament.';
 
-// Tournaments take teams only, so a season's free agent line stays off whenever a tournament is among the cards.
 export const OPEN_MIXED_INTRO = 'Register a team for a season or a tournament.';
 
 export const REGISTER_FOR_SEASON = 'Register for a season';
@@ -23,7 +22,6 @@ export interface TournamentStatusLine {
   text: string;
 }
 
-/** The query keeps the tournaments that had not ended when it ran; the page drops one that has ended since. */
 export function upcomingTournaments<T extends SeasonDates>(
   tournaments: readonly T[],
   nowMs: number,

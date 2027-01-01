@@ -46,7 +46,6 @@ test('a guardian joins with a minor and pays in one press, pays for the minor la
         playerPriceCents: 6_000,
       },
     ]);
-    // The captain also runs the organization, so one account connects Stripe and watches the roster.
     await convexRun('testing:addMembership', {
       organizationSlug: tenant.slug,
       email: captain.email,
@@ -91,7 +90,6 @@ test('a guardian joins with a minor and pays in one press, pays for the minor la
       'You pay for yourself now and for Leo Ray from the team page.',
     );
     await join.click();
-    // The fake Stripe sends the browser straight back.
     await page.waitForURL(/\?playerPayment=\w+$/);
     const teamPage = `/app/teams/${teamId}`;
     const price = page.getByRole('main').getByRole('region', { name: 'Player price' });
@@ -140,7 +138,6 @@ test('a guardian joins with a minor and pays in one press, pays for the minor la
       text: 'applied',
     });
 
-    // Neither page is reloaded.
     await expect(price.getByRole('status')).toHaveText([
       /^\s*Paid\s*Payment received\.\s*$/,
       'Payment due',
@@ -155,7 +152,6 @@ test('a guardian joins with a minor and pays in one press, pays for the minor la
     await expect(page).toHaveURL(`${baseURL}${teamPage}`);
     expect(await checkoutCalls()).toEqual([oneEntry, oneEntry]);
 
-    // The used invite left no page of its own behind the team page.
     await page.goBack();
     await expect(page).toHaveURL(`${baseURL}${teamPage}`);
     await page.goBack();

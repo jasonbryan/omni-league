@@ -90,7 +90,6 @@ export async function replaceBracketFromPools(
       message: POOL_MESSAGES.notConfirmedToAdvance(blocking.name),
     });
   }
-  // `teams.seed` stays the split's order, which the pool tables keep for teams that nothing separates.
   const gameCount = await replaceBracketGames(ctx, tournament, seeds, replaced);
   return { gameCount, teamCount: seeds.length };
 }

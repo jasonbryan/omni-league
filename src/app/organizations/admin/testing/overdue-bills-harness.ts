@@ -32,7 +32,6 @@ const ROUTES = adminRoutes(AdminArea, [
 const BASE = `/app/organizations/${COASTAL.slug}`;
 const NONE = { total: 0, capped: false };
 
-/** The pages with the banner, and an answer for each query they ask after the first. */
 export const OVERDUE_PAGES = [
   {
     name: 'the Overview',
@@ -70,7 +69,6 @@ export const OVERDUE_PAGES = [
   },
 ] as const;
 
-/** Opens the page with its other queries unanswered. */
 export async function openOverduePage(
   url: string,
   overdueBills: OverdueBills,

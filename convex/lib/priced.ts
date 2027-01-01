@@ -8,17 +8,13 @@ import { copiedFees, type CopiedFees } from './priceWrites';
 type Ctx = Pick<QueryCtx, 'db'>;
 type PriceName = 'teamPriceCents' | 'playerPriceCents';
 
-/** What a payment and its fee need of the season or the tournament that charges the price. */
 export interface PricedParent extends PlaceReuseLimits {
-  /** Names it on every payment and fee row. */
   fields: ParentFields;
-  /** A tournament's is its program's. */
   name: string;
   organizationId: Id<'organizations'>;
   minimumRosterSize: number;
 }
 
-/** A price a season or a tournament charges, with the fee settings it copied at publish. */
 export interface ParentPrice {
   parent: PricedParent;
   priceCents: number;
@@ -29,7 +25,6 @@ export interface Priced extends ParentPrice {
   team: Doc<'teams'>;
 }
 
-/** `null` where it does not charge this price. */
 export async function parentPrice(
   ctx: Ctx,
   parent: ParentDoc,
@@ -56,7 +51,6 @@ async function programName(ctx: Ctx, programId: Id<'programs'>): Promise<string>
   return program.name;
 }
 
-/** `null` for a team whose season or tournament does not charge this price. */
 export async function pricedAt(
   ctx: Ctx,
   team: Doc<'teams'>,
@@ -67,7 +61,6 @@ export async function pricedAt(
   return charged && { ...charged, team };
 }
 
-/** As `checkoutFee`, for a price paid outside the platform, where no charge carries any of the fee. */
 export function billedFee(
   { priceCents, fees }: Pick<ParentPrice, 'priceCents' | 'fees'>,
   count: number,
@@ -82,7 +75,6 @@ export function billedFee(
   });
 }
 
-/** `count` is the places this payment is the first to pay for. */
 export function checkoutFee(
   { priceCents, fees }: Pick<ParentPrice, 'priceCents' | 'fees'>,
   count: number,

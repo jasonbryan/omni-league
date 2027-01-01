@@ -7,7 +7,6 @@ import { trainingPath } from './training-path';
 
 export const COACHES_ARE_ADDED = 'Coaches are added on the page of the camp or training program.';
 
-/** The camps and training programs that someone on the staff, or invited to it, coaches. Each opens on its coaches, where that changes. */
 @Component({
   selector: 'app-staff-coaching',
   imports: [RouterLink],

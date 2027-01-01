@@ -5,7 +5,6 @@ export const VERIFICATION_TOKEN_KEY = 'omni.verify-email-token';
 
 export const MAX_VERIFICATION_TOKEN_LENGTH = 2048;
 
-/** Better Auth's verification token is a JWT: three base64url parts. */
 const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 export function isVerificationTokenShape(raw: string): boolean {

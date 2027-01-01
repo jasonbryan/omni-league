@@ -46,7 +46,6 @@ const feesIn = (row: Record<string, unknown>) =>
 
 type Pair = readonly [number, number];
 
-/** A tournament's team and player price, or a training program's series and class price. */
 interface Program {
   fields: readonly [string, string];
   setPrices(prices: Pair, expected?: Pair, who?: string): Promise<unknown>;
@@ -54,10 +53,8 @@ interface Program {
   row: () => Promise<Record<string, unknown>>;
   view(): Promise<Record<string, unknown> | null>;
   callers: { allowed: readonly string[]; refused: readonly (readonly [string, string])[] };
-  /** What locks the prices. */
   registrations: Record<string, () => Promise<unknown>>;
   lockedMessage: string;
-  /** The lowest first price, and its refusal a cent below. */
   lowest: readonly [number, string];
 }
 
@@ -67,7 +64,6 @@ const TRAINING = ([seriesPriceCents, classPriceCents]: Pair) => ({
   classPriceCents,
 });
 
-/** Published before a tournament copied the fee settings. */
 async function tournament(status: 'draft' | 'published'): Promise<Program> {
   vi.setSystemTime(OPEN_NOW);
   const w = await tournamentWorld();
@@ -355,7 +351,6 @@ describe.each([
     await p.registrations[registration]();
     const locked = { code: 'prices_locked', message: p.lockedMessage };
     await expect(refusal(p.setPrices([8000, 0], [9000, 0]))).resolves.toEqual(locked);
-    // The lock answers before every other rule, so no edit looks possible.
     await expect(refusal(p.setPrices([1, 0]))).resolves.toEqual(locked);
     expect(await pairOf(p)).toEqual([9000, undefined]);
     expect(await p.view()).toMatchObject({ pricesLocked: true });

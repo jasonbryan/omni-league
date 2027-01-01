@@ -11,7 +11,6 @@ import {
 import { HlmCard } from '../ui/card';
 import { bindViewTitle } from '../core/page-title';
 
-/** It reads no data and nothing per visitor, so the server and the browser render the same DOM. */
 @Component({
   selector: 'app-not-found-view',
   imports: [HlmCard, NgIcon, RouterLink],

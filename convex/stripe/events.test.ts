@@ -97,7 +97,6 @@ function stripeEvent(route: Route, options: EventOptions = {}) {
   };
 }
 
-// Stripe sends the body pretty-printed with two spaces.
 const stripeBody = (event: object): string => JSON.stringify(event, null, 2);
 
 function signatureHeader(body: string, secret: string, timestamp?: number): Promise<string> {
@@ -462,7 +461,6 @@ describe('logging', () => {
       ...deliveries.map(({ body }) => output.includes(body)),
       output.includes(MARKER),
     ];
-    // A boolean per value, so a failure never prints a secret.
     expect(leaks.every((leak) => !leak)).toBe(true);
   }
 

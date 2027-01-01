@@ -1,12 +1,9 @@
-// Imports only a file that imports nothing from the server, so the app can import it.
 import { checkPrice, minimumPriceCents, type PriceCode } from './price';
 
 export interface PriceField<F extends string = string> {
   field: F;
   label: string;
-  /** What a refusal calls it, as in "Use $0 for no team price". */
   name: string;
-  /** The players whose per-player floor the lowest price covers. */
   players: number;
 }
 
@@ -14,11 +11,9 @@ export interface PriceRule<F extends string = string> {
   field: F;
   label: string;
   name: string;
-  /** Undefined while the page waits for the floor, which leaves that rule to the server. */
   minimumCents: number | undefined;
 }
 
-/** `teamPriceCents` for the field `teamPrice`. Absent and 0 are both no price. */
 export type Prices = Readonly<Record<`${string}Cents`, number | undefined>>;
 
 export interface PriceError<F extends string = string> {

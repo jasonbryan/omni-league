@@ -178,7 +178,6 @@ async function acceptAs(
   return { token, result };
 }
 
-/** A minor entry written straight through the roster writer, as an accepted invite would. */
 async function seedMinor(s: Setup, guardian: Who, teamId: Id<'teams'>, minorName: string) {
   return s.t.run(async (ctx) =>
     addMinorEntry(ctx, (await ctx.db.get('teams', teamId))!, {

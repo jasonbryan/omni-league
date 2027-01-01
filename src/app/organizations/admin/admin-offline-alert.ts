@@ -11,10 +11,6 @@ import { lucideWifiOff } from '@ng-icons/lucide';
 import { injectOfflineCause, offlineTitle } from '../../core/data/convex';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '../../ui/alert';
 
-/**
- * Takes its title from the connection's cause, so it never disagrees with the offline note.
- * The caller sets the margin with a class on the element.
- */
 @Component({
   selector: 'app-admin-offline-alert',
   imports: [HlmAlert, HlmAlertDescription, HlmAlertTitle, NgIcon],

@@ -98,7 +98,6 @@ interface StorageMetadataWriter {
   patch(table: '_storage', id: Id<'_storage'>, value: { contentType: string }): Promise<void>;
 }
 
-/** convex-test does not record a stored blob's type, so it is written as the backend records an upload's Content-Type. */
 const upload = (t: T, body: Uint8Array, contentType = 'image/png') =>
   t.run(async (ctx) => {
     const storageId = await ctx.storage.store(new Blob([body.slice()]));

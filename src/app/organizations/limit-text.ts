@@ -4,7 +4,6 @@ import { adminPath } from './admin/admin-path';
 import type { AlertText } from './admin/alert-text';
 import { formatDay } from './admin/format-day';
 
-/** What the refused press would have opened. */
 export type Opening = 'organization' | 'stripeAccount';
 
 const WORDS: Record<
@@ -28,7 +27,6 @@ const WORDS: Record<
 const TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
 const MINUTE_MS = 60_000;
 
-/** The first whole minute at or after `ms`, so the time shown is never one that is still refused. */
 function dayAndTime(ms: number): string {
   const minute = Math.ceil(ms / MINUTE_MS) * MINUTE_MS;
   return `${formatDay(minute)} at ${TIME.format(minute)}`;
@@ -45,7 +43,6 @@ function limitRefusalOf(failure: unknown): LimitRefusal | null {
   return isLimit && 'retryAt' in data ? (data as LimitRefusal) : null;
 }
 
-/** `null` for any failure that is not one of these refusals. */
 export function limitRefusalText(failure: unknown, opening: Opening): AlertText | null {
   const refusal = limitRefusalOf(failure);
   if (refusal === null) return null;

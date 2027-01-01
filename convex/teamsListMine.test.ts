@@ -211,7 +211,6 @@ describe('teams.listMine', () => {
       const league = await leagueOf(ctx, owner._id, 'sunday-reverse-coed-4s');
       const added: { name: string; startDate: string }[] = [];
       for (let index = 0; index < count; index++) {
-        // The first entry added has the latest season, so a cut made after sorting would keep it.
         const startDate =
           index === 0
             ? '2040-01-01'

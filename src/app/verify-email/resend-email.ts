@@ -23,7 +23,6 @@ import { HlmAlertImports } from '../ui/alert';
 import { OUTLINE_BUTTON } from '../ui/button/button-classes';
 import { HlmSpinner } from '../ui/spinner';
 
-/** The server sends one address at most one auth email a minute, so the button waits as long. */
 export const RESEND_WAIT_MS = 60_000;
 
 export const RESEND_MESSAGES = {
@@ -40,7 +39,6 @@ const TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digi
 
 type Failure = 'rate-limited' | 'failed' | 'offline';
 
-/** It asks for no password: the request goes without this browser's session, and the server answers every address alike. */
 @Component({
   selector: 'app-resend-email',
   imports: [HlmAlertImports, HlmSpinner, InviteOfflineAlert, NgIcon],
@@ -102,7 +100,6 @@ export class ResendEmail {
   readonly email = input.required<string>();
   readonly callbackURL = input<string | undefined>(undefined);
   readonly label = input('Resend email');
-  /** When the last email to this address went; `null` when this page sent none. */
   readonly sentAt = input<number | null>(null);
   readonly sent = output<number>();
 

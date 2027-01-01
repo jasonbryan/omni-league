@@ -9,7 +9,6 @@ import {
 } from './sports';
 
 export interface StandingsGame {
-  /** `score.a` is the first team's. */
   teamIds: readonly [string, string];
   score: Score;
 }
@@ -28,7 +27,6 @@ interface Totals {
 }
 
 export interface StandingsRow extends Totals {
-  /** From 1; teams that nothing separates share a place. */
   place: number;
 }
 
@@ -153,7 +151,6 @@ export function allPlayedEachOther(
   );
 }
 
-/** The points each of the teams scored in the games they played against each other. */
 export function pointsAmong(
   teamIds: readonly string[],
   games: readonly StandingsGame[],
@@ -163,10 +160,6 @@ export function pointsAmong(
   );
 }
 
-/**
- * What compares a team with one of another pool, best first: the ranking value, then the tiebreakers that need no head-to-head.
- * Totals are per game played, because pools differ in size.
- */
 export function crossPoolValues(sport: Sport, row: StandingsRow): number[] {
   const { ranking, tiebreakers } = STANDINGS_RULES[sport];
   const perGame = (total: number) => share(total, row.played);
@@ -190,13 +183,11 @@ export function standingsOf(
   const { ranking, tiebreakers } = STANDINGS_RULES[sport];
   const overall = totalsOf(teamIds, games);
 
-  // A band the tiebreakers split is ranked again from the first tiebreaker: its head-to-head covers only its own teams.
   const separate = (group: readonly string[]): string[][] => {
     if (group.length < 2) return [[...group]];
     const amongTied = totalsOf(group, games);
     const havePlayed = allPlayedEachOther(group, games);
     for (const tiebreaker of tiebreakers) {
-      // A team with no game against the others would otherwise rank below them for want of a game.
       if (tiebreaker === 'headToHead' && !havePlayed) continue;
       const bands = bandsBestFirst(group, (teamId) =>
         TIEBREAKER_VALUES[tiebreaker](overall.get(teamId)!, amongTied.get(teamId)!, ranking),

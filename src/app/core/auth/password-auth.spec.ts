@@ -60,7 +60,6 @@ describe('password-auth', () => {
         'check-unavailable',
       ],
       ['400 invalid email', { status: 400, code: 'INVALID_EMAIL' }, 'invalid-email'],
-      // Better Auth answers a malformed email with its body-validation error.
       [
         '400 validation error on the email',
         { status: 400, code: 'VALIDATION_ERROR', message: '[body.email] Invalid email address' },

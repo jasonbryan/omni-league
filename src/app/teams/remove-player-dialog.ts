@@ -22,9 +22,7 @@ import {
 export interface RemovePlayerTarget {
   rosterEntryId: Id<'rosterEntries'>;
   name: string;
-  /** What happens to the place that was paid for; `null` with nothing to say. */
   paidPlace: string | null;
-  /** Whether an organizer placed them from the free agents. */
   isPlacement: boolean;
 }
 

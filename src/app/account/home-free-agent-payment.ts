@@ -25,11 +25,9 @@ export type HomeFreeAgent = FunctionReturnType<typeof api.freeAgents.listMine>[n
 
 type ShownPayment = NonNullable<HomeFreeAgent['payment']>;
 
-/** Whether the organization owes them a refund of an online payment while they have no team. */
 export const owesRefund = (payment: HomeFreeAgent['payment']): boolean =>
   payment?.refundableCents !== undefined;
 
-/** What the address held when Checkout, or the form before it, sent the free agent Home. */
 export type FreeAgentReturn = Record<'freeAgentPayment' | 'freeAgent', string | null>;
 
 const UNTIL_PAID = "An organizer can place you on a team once you've paid.";
@@ -45,7 +43,6 @@ const copyOf = ({ leagueName, seasonName }: HomeFreeAgent): CheckoutCopy & { pay
   payFor: `yourself, ${leagueName}: ${seasonName}`,
 });
 
-/** The player price of a waiting free agent, on their Home card. */
 @Component({
   selector: 'app-home-free-agent-payment',
   imports: [AdminAlert, CheckoutPanel, PaySpace],
@@ -69,7 +66,6 @@ const copyOf = ({ leagueName, seasonName }: HomeFreeAgent): CheckoutCopy & { pay
       />
     </div>
     @if (openedUnpaid(); as opened) {
-      <!-- As tall as the panel the card opened with, so the card keeps its height once the price is paid. -->
       <div class="invisible col-start-1 row-start-1 min-w-0" aria-hidden="true">
         <p class="font-medium">{{ copy().price }}</p>
         <p class="mt-1 text-sm">{{ openedStatus() }}</p>
@@ -101,7 +97,6 @@ export class HomeFreeAgentPayment extends CheckoutFocusTarget {
     const { freeAgentPayment, freeAgent } = this.returned();
     return returnedTo(freeAgentPayment, freeAgent, this.registration().freeAgentId);
   });
-  /** The payment the card opened with, when that was unpaid. */
   protected readonly openedUnpaid = linkedSignal<ShownPayment, ShownPayment | null>({
     source: this.payment,
     computation: (payment, previous) =>
@@ -115,7 +110,6 @@ export class HomeFreeAgentPayment extends CheckoutFocusTarget {
       ? this.copy().cancelled
       : 'Payment due';
   });
-  /** The alert the panel opened with. Only its height counts here. */
   protected readonly openedAlert = computed(() => {
     const opened = this.openedUnpaid();
     if (opened?.unconfirmed || opened?.availability !== 'available') return null;

@@ -105,7 +105,6 @@ export class AssignmentChoice {
     this.selectedTrainings.update((current) => withToggled(current, id, checked));
   }
 
-  /** Checks what someone already runs. */
   check({ leagueIds, programIds }: ChosenIds, { tournaments, camps }: AssignmentLists): void {
     const isIn = (list: readonly { programId: Id<'programs'> }[], id: Id<'programs'>) =>
       list.some(({ programId }) => programId === id);

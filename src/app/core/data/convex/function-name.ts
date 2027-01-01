@@ -1,6 +1,5 @@
 import type { FunctionReference } from 'convex/server';
 
-// The key convex/server's references keep their name under; the Convex clients read it.
 export const FUNCTION_NAME = Symbol.for('functionName');
 
 export function getFunctionName(

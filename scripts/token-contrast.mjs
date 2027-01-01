@@ -2,11 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const TEXT = 4.5; // WCAG 1.4.3, text
-const UI = 3; // WCAG 1.4.11, user interface components
+const TEXT = 4.5;
+const UI = 3;
 
-// `--border` and `--sidebar-border` are not listed: they mark decorative separators and card edges,
-// which 1.4.11 does not cover. A control bounded only by `--border` must use `--input`.
 export const PAIRS = [
   { fg: '--foreground', bg: '--background', min: TEXT },
   { fg: '--card-foreground', bg: '--card', min: TEXT },
@@ -69,7 +67,6 @@ function parseOklch(value) {
   const hue = number(rawH.replace(/deg$/i, ''), 360);
   const a = C * Math.cos((hue * Math.PI) / 180);
   const b = C * Math.sin((hue * Math.PI) / 180);
-  // OKLab to linear sRGB (Björn Ottosson), then clipped to the sRGB gamut.
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;

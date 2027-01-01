@@ -13,7 +13,6 @@ import { sportValidator } from './lib/sports';
 import { deleteCustomLevel, findCustomLevel, insertCustomLevel } from './lib/tenantWrites';
 
 function refuse(error: CustomLevelInputError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
@@ -47,7 +46,6 @@ export const create = mutation({
     organizationId: v.id('organizations'),
     sport: sportValidator,
     name: v.string(),
-    // A string, not the level validator, so an empty or unknown value is refused with the field's error.
     standardLevel: v.string(),
   },
   returns: v.id('customLevels'),

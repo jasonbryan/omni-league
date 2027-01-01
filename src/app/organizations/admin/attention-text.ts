@@ -7,11 +7,9 @@ interface AttentionTotals {
   draftSeasons: AttentionTotal;
   leaguesWithoutSeason: AttentionTotal;
   pendingInvites: AttentionTotal;
-  /** An older server, as after a rollback, does not send it. */
   disputedPayments?: AttentionTotal;
 }
 
-/** The invites are one item however many there are, and so are the disputes, so only the other two kinds make the count "n+". */
 export function attentionCount(
   attention: AttentionTotals,
 ): { shown: string; spoken: string } | null {
@@ -22,7 +20,6 @@ export function attentionCount(
     (attention.pendingInvites.total > 0 ? 1 : 0) +
     (disputes > 0 ? 1 : 0);
   if (total === 0) return null;
-  // The leagues past the first 100 are never checked, so a capped league count can be exact; a capped draft count is at least one more.
   if (attention.draftSeasons.capped) {
     return { shown: `${total}+`, spoken: `more than ${total} items` };
   }
@@ -49,7 +46,6 @@ export function disputedPaymentsText({ total, capped }: AttentionTotal): string 
   return `${total}${capped ? '+' : ''} payments are disputed`;
 }
 
-/** The date is in the viewer's time zone, where the instant may fall on another day than it does in UTC. */
 export function inviteExpiryText(expiresAt: number, nowMs: number, timeZone?: string): string {
   const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone }).format(
     expiresAt,

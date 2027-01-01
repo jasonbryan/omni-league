@@ -1,13 +1,5 @@
 import { booleanAttribute, Directive, ElementRef, inject, input } from '@angular/core';
 
-/**
- * Pressing a button blurs the focused field, and the error that leaving it shows can move the button
- * before the release, which then lands elsewhere and fires no click. Keeping focus in the field on a
- * mouse press moves nothing; the click then focuses the button, as a click does in Chromium.
- * A tap sends down, up, and click together, so it cannot lose the press and is left alone,
- * unless the button opts in with `appTouchKeepsFocus`. A button in a field group opts in, because WebKit
- * sends a tap's focus to the page rather than the button, which ends the group's focus too early.
- */
 @Directive({
   selector: '[appMousePressKeepsFocus]',
   host: {
@@ -28,7 +20,6 @@ export class MousePressKeepsFocus {
   }
 
   protected focusButton(event: MouseEvent): void {
-    // A keyboard click has no detail, so a press released elsewhere does not carry over to it.
     const afterKeptPress = this.kept && event.detail > 0;
     this.kept = false;
     if (afterKeptPress) this.button.focus();

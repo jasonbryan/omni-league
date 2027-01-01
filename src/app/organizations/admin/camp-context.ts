@@ -21,10 +21,6 @@ export type SessionsView =
 
 export type CampState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 'error';
 
-/**
- * The query waits until Convex has accepted the token, so its first answer is the caller's own.
- * The sessions are asked only once the camp has answered, so a refused caller never reaches them.
- */
 @Injectable()
 export class CampContext {
   private readonly auth = inject(AuthService);
@@ -46,7 +42,6 @@ export class CampContext {
     this.auth.convexAuthenticated() ? this.params() : skipToken,
   );
 
-  /** Only the camp: the sessions are a section, and a page whose heading is known stays. */
   readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.result]);
 
   private readonly publishable = injectPublishableType('camp');
@@ -60,7 +55,6 @@ export class CampContext {
     return value === null ? 'not-found' : 'ready';
   });
 
-  // The page waits for the answer, so the draft alert's text does not change once it shows.
   readonly state = computed<CampState>(() => {
     const frame = this.frameState();
     return frame === 'ready' && this.publishable.waiting() ? 'loading' : frame;
@@ -79,7 +73,6 @@ export class CampContext {
     return camp ? { campId: camp.campId } : skipToken;
   });
 
-  // Listed only once the camp has answered, so the skipped query never turns the section into a line.
   private readonly sessionsOffline = injectOfflineWithoutAnswer(() =>
     this.answered() ? [this.sessionsQuery] : [],
   );

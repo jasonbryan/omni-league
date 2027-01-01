@@ -9,7 +9,6 @@ import { deleteUserRecord } from './lib/users';
 import schema from './schema';
 import { modules } from './test.setup';
 
-/** Deletes in more than one batch of 100. */
 const MANY = 230;
 
 const identity = (authUserId: string) => ({

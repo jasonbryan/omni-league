@@ -1,6 +1,3 @@
-// The loaded league page and its skeleton share these, so a wrapped name takes the same height in both.
-
-// The row gap keeps a wrapped crumb out of the 24px target circle of the one above it.
 export const CRUMB_LIST =
   'flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground';
 

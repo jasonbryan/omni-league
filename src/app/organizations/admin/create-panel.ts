@@ -31,10 +31,6 @@ export interface CreatedProgram {
   slug: string;
 }
 
-/**
- * The panel of a program's create form, which needs a location first. The content is the form's
- * template. It opens by `open`, and by itself for the create fragment or `requestedBy`.
- */
 @Component({
   selector: 'app-create-panel',
   imports: [AdminAlert, FormPanel, HlmSkeleton, NgIcon, NgTemplateOutlet, RouterLink],
@@ -109,16 +105,12 @@ export class CreatePanel {
 
   readonly kind = input.required<'league' | 'tournament' | 'camp' | 'training'>();
   readonly noun = input.required<string>();
-  /** `undefined` until the query answers. */
   readonly locations = input.required<readonly unknown[] | undefined>();
   readonly locationsFailed = input.required<boolean>();
   readonly locationsPath = input.required<string>();
-  /** The button that focus returns to on close. */
   readonly opener = input.required<HTMLElement>();
   readonly busy = input(false);
-  /** The status message while the form waits for more than the locations. */
   readonly waitingFor = input<string | null>(null);
-  /** A query of the address that asks for the panel. */
   readonly requestedBy = input('');
 
   protected readonly form = contentChild.required(TemplateRef);
@@ -144,8 +136,6 @@ export class CreatePanel {
       this.requested.set(false);
       afterNextRender(() => this.open(), { injector: this.injector });
     });
-    // The panel places focus when it opens. An answer that changes its content afterwards would
-    // leave focus on the Close button, or on nothing.
     afterRenderEffect(() => {
       const state = this.state();
       const body = this.body()?.nativeElement;
@@ -165,7 +155,6 @@ export class CreatePanel {
     this.panel().open(this.opener());
   }
 
-  /** Closes after a create, whose fragment and query go, so Back never opens the finished form. */
   created(onClosed: () => void): void {
     this.panel().close({
       onClosed: () => {

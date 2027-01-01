@@ -82,7 +82,6 @@ describe('withQuietNavigationFailure', () => {
   });
 
   afterEach(async () => {
-    // An unhandled rejection is reported a task after the promise rejects.
     await new Promise((resolve) => setTimeout(resolve, 10));
     process.off('unhandledRejection', onRejection);
     consoleError.mockRestore();
@@ -153,7 +152,6 @@ describe('withQuietNavigationFailure', () => {
       configure();
       const harness = await RouterTestingHarness.create('/start');
       const router = TestBed.inject(Router);
-      // The app's bootstrap starts listening for Back and Forward; a test harness does not.
       router.setUpLocationChangeListener();
       const failures: NavigationError[] = [];
       router.events.subscribe((event) => {

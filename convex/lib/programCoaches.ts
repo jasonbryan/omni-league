@@ -3,11 +3,9 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { MAX_PROGRAM_COACHES } from './coachInput';
 
-/** The most programs that a list of what one person coaches names. */
 export const COACHED_PROGRAMS_LIMIT = 100;
 const COACH_ROWS_BATCH = 100;
 
-/** What gives a coach access: an account on the staff, or a staff invite. A coach with a name only has neither. */
 export type CoachLink =
   Pick<Doc<'programCoaches'>, 'userId'> | Pick<Doc<'programCoaches'>, 'inviteId'>;
 
@@ -36,7 +34,6 @@ export async function coachNamesOf(
   return (await coachesOf(ctx, programId)).map(({ name }) => name);
 }
 
-/** The row that makes the account a coach of the program. It gives nothing without a membership in the organization, which the caller checks. */
 export async function coachRowOf(
   ctx: Pick<QueryCtx, 'db'>,
   userId: Id<'users'>,
@@ -50,7 +47,6 @@ export async function coachRowOf(
     .first();
 }
 
-/** The row that a staff invite makes the person a coach of the program with. */
 export async function invitedCoachRowOf(
   ctx: Pick<QueryCtx, 'db'>,
   inviteId: Id<'invites'>,
@@ -77,7 +73,6 @@ async function programsOfCoaches(
   return programs;
 }
 
-/** The programs that the invite makes the person a coach of, in no order worth showing. */
 export async function invitedProgramsOf(
   ctx: Pick<QueryCtx, 'db'>,
   { _id: inviteId, organizationId }: Doc<'invites'>,
@@ -90,7 +85,6 @@ export async function invitedProgramsOf(
   return programsOfCoaches(ctx, coaches, organizationId);
 }
 
-/** By name, for a list of what someone coaches. */
 export function campsAndTrainings(
   programs: readonly Doc<'programs'>[],
 ): Infer<typeof coachedProgramValidator>[] {
@@ -101,7 +95,6 @@ export function campsAndTrainings(
     );
 }
 
-/** The programs of one organization that the account coaches, in no order worth showing. */
 export async function coachedProgramsOf(
   ctx: Pick<QueryCtx, 'db'>,
   userId: Id<'users'>,
@@ -117,7 +110,6 @@ export async function coachedProgramsOf(
   return programsOfCoaches(ctx, coached, organizationId);
 }
 
-/** Makes the account a coach of every program of the invite. The caller has checked that it may accept. */
 export async function linkInvitedCoaches(
   ctx: Pick<MutationCtx, 'db'>,
   inviteId: Id<'invites'>,
@@ -133,7 +125,6 @@ export async function linkInvitedCoaches(
   }
 }
 
-/** Replaces what gave the coach access before; nothing leaves a name only. */
 export async function linkCoach(
   ctx: Pick<MutationCtx, 'db'>,
   programCoachId: Id<'programCoaches'>,
@@ -146,7 +137,6 @@ export async function linkCoach(
   });
 }
 
-/** For an account that is deleted: the name stays on the program. */
 export async function unlinkUserCoaches(
   ctx: Pick<MutationCtx, 'db'>,
   userId: Id<'users'>,
@@ -159,7 +149,6 @@ export async function unlinkUserCoaches(
   );
 }
 
-/** For someone who leaves one organization's staff: the name stays on its programs. */
 export async function unlinkStaffCoaches(
   ctx: Pick<MutationCtx, 'db'>,
   { userId, organizationId }: Pick<Doc<'memberships'>, 'userId' | 'organizationId'>,
@@ -188,7 +177,6 @@ async function unlinkAll(
 const positionAfter = (coaches: readonly Doc<'programCoaches'>[]): number =>
   (coaches.at(-1)?.position ?? -1) + 1;
 
-// The caller has checked access and the name.
 export async function insertCoach(
   ctx: MutationCtx,
   program: CoachedProgram,
@@ -205,7 +193,6 @@ export async function insertCoach(
   });
 }
 
-/** Puts a removed coach's name back where it was, with no access, ahead of one who has taken the position since. The caller has checked access and the name. */
 export async function restoreCoach(
   ctx: MutationCtx,
   program: CoachedProgram,

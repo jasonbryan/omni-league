@@ -14,7 +14,6 @@ import { StaffInvitePanel } from './staff-invite-panel';
 import { StaffInvites } from './staff-invites';
 import { StaffMembers } from './staff-members';
 
-/** Every query here is for owners and admins only; the area's parent has already shown the no-access view to anyone else, so none is asked for them. */
 @Component({
   selector: 'app-admin-staff',
   imports: [FormPanel, NgIcon, NotSavedView, StaffInvitePanel, StaffInvites, StaffMembers],
@@ -120,7 +119,6 @@ export class AdminStaff {
   protected readonly membersCapNote = computed(() => {
     const shown = this.memberList.value()?.length ?? 0;
     const total = this.staffCount.value();
-    // The list is the first 200 memberships by creation, sorted by name, so it cannot say "first" alone.
     return total !== undefined && shown > 0 && total > shown
       ? `Showing the ${shown} added first, of ${total} members.`
       : null;

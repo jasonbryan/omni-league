@@ -11,16 +11,13 @@ import {
   type TeamConfirmation,
 } from './teamConfirmation';
 
-/** Words for a refund or a dispute of the team's payment. */
 export const teamPriceAdjustmentValidator = v.optional(v.string());
 
 export interface OrganizerTeamFees extends TeamConfirmation {
-  /** Absent with no team price. */
   teamPrice?: PriceState;
   teamPriceAdjustment?: string;
 }
 
-/** What a list of teams shows the people who run the season or tournament. */
 export async function organizerTeamFees(
   ctx: Pick<QueryCtx, 'db'>,
   team: Doc<'teams'>,

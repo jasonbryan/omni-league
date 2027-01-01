@@ -147,7 +147,6 @@ export class AccountPage {
   );
 
   protected readonly homePath = HOME_PATH;
-  // `users.me` drives only the greeting, so Home does not wait on it.
   protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [
     this.mine,
     this.waiting,
@@ -186,7 +185,6 @@ export class AccountPage {
     () => this.showsPayment() && this.payments.value()?.simulated === true,
   );
   protected readonly step = computed(() => nextStep(this.teams(), this.now()));
-  /** Unknown while the list loads or fails, so "Run a league?" is never offered to someone who may already run one. */
   protected readonly canRunLeague = computed(() => this.organizations.value()?.length === 0);
 
   protected readonly state = computed<'loading' | 'failed' | 'new' | 'ready'>(() => {
@@ -200,7 +198,6 @@ export class AccountPage {
     }
     const organizationsPending =
       this.organizations.value() === undefined && this.organizations.error() === undefined;
-    // The cards wait for the notice above them, so they never move down for it.
     const noticePending =
       this.showsPayment() &&
       this.payments.value() === undefined &&
@@ -223,7 +220,6 @@ export class AccountPage {
     ['registrationPayment', 'registration', 'freeAgentPayment', 'freeAgent'],
     () => this.state() === 'ready' || this.state() === 'new',
   );
-  // Read once: a change that settles while the skeleton shows would otherwise redraw it and move the page.
   protected readonly skeletonShape = untracked(this.homeShape.current) ?? 'list';
   private readonly loadedShape = computed<HomeShapeKind | null>(() => {
     const state = this.state();
@@ -231,7 +227,6 @@ export class AccountPage {
     if (state === 'ready') return this.step() ? 'nextStep' : 'list';
     return null;
   });
-  // The new-user subtitle wraps to two lines at 360px, so the loading card stands where the loaded one will.
   private readonly newUserHome = computed(
     () => this.state() === 'new' || (this.state() === 'loading' && this.skeletonShape === 'new'),
   );
@@ -245,7 +240,6 @@ export class AccountPage {
     const pageTitle = inject(PageTitle);
     const [routeTitle] = (inject(ActivatedRoute).snapshot.title ?? '').split(' | ');
     let viewShown = false;
-    // The view sets its own title, and the route's title is applied only on navigation.
     effect(() => {
       const shown = this.offlineWithoutAnswer();
       if (viewShown && !shown && routeTitle) pageTitle.set([routeTitle]);

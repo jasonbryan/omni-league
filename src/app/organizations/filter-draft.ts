@@ -8,7 +8,6 @@ import {
 import type { Sport, SportCounts } from '../../../convex/lib/sports';
 import { divisionFilterQuery, type FilterParam, type LeagueFacet } from './division-filters';
 
-/** The facets query returns at most `PUBLIC_LIST_MAX_ROWS` leagues, so with no filter the count is the total, not the number of facets. */
 export function draftLeagueCount(
   facets: readonly LeagueFacet[] | undefined,
   draft: DivisionFilters,
@@ -20,7 +19,6 @@ export function draftLeagueCount(
   if (facets === undefined) return undefined;
   const filters = scopedFilters(sportLeagueCounts, sport, draft);
   if (!hasDivisionFilters(filters)) return total;
-  // A facet's strings are only compared with the standard values a parsed draft holds.
   return (
     facets.filter((facet) => matchesDivisionFilters(facet as LeagueDivisionValues, filters))
       .length + filterExempt
@@ -44,7 +42,6 @@ export interface HiddenInput {
   readonly value: string;
 }
 
-/** A form that shows some dimensions still submits the whole draft, so Show in one never drops another's values. */
 export function hiddenDraftInputs(
   draft: DivisionFilters,
   shown: readonly FilterParam[],
@@ -56,7 +53,6 @@ export function hiddenDraftInputs(
     );
 }
 
-/** Offers each applied value with the facets, so a chip stays in place when a draft unchecks it. */
 export function offeredFacets(
   facets: readonly LeagueFacet[],
   applied: DivisionFilters,

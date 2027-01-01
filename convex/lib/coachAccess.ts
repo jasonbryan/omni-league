@@ -18,7 +18,6 @@ import {
   type CoachLink,
 } from './programCoaches';
 
-/** How the address got access. A new invite's token is known to the action alone. */
 export const coachGrantValidator = v.union(
   v.object({ kind: v.literal('linked') }),
   v.object({
@@ -33,7 +32,6 @@ function refuseEmail(code: CoachEmailError['code'], message: string): never {
   throw new ConvexError({ field: 'email', code, message });
 }
 
-/** Finds or makes what gives the address a coach's access to the program. The caller has checked access, and writes the link. */
 export async function grantCoachAccess(
   ctx: Pick<MutationCtx, 'db' | 'runQuery'>,
   program: Doc<'programs'>,
@@ -71,7 +69,6 @@ export async function grantCoachAccess(
   return { link: { inviteId }, grant: { kind: 'invited', email, expiresAt } };
 }
 
-/** What someone still has once they stop coaching a program: that program, as its manager or an owner or admin, something else, or nothing. */
 export const coachKeepsValidator = v.union(
   v.literal('program'),
   v.literal('other'),
@@ -82,7 +79,6 @@ type CoachKeeps = Infer<typeof coachKeepsValidator>;
 type CoachHolder =
   { kind: 'membership'; held: Doc<'memberships'> } | { kind: 'invite'; held: Doc<'invites'> };
 
-/** The membership, or the pending invite, that the coach's place belongs to. */
 async function holderOf(
   ctx: Pick<QueryCtx, 'db'>,
   { userId, inviteId, organizationId }: Doc<'programCoaches'>,
@@ -111,7 +107,6 @@ async function keepsWithoutCoaching(
 
 export type CoachStanding = CoachHolder & { keeps: CoachKeeps };
 
-/** For the owners and admins, who choose the coaches: what gives the coach access, and what is left without it. `null` for a name only. */
 export async function coachStanding(
   ctx: Pick<QueryCtx, 'db'>,
   coach: Doc<'programCoaches'>,
@@ -120,10 +115,6 @@ export async function coachStanding(
   return holder && { ...holder, keeps: await keepsWithoutCoaching(ctx, coach.programId, holder) };
 }
 
-/**
- * Ends the membership or the pending invite that holds nothing but this coach's place, which the caller then takes away.
- * Answers whether the coach had access, or an invite that still worked.
- */
 export async function endCoachAccess(
   ctx: Pick<MutationCtx, 'db'>,
   coach: Doc<'programCoaches'>,

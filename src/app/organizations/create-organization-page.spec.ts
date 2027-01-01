@@ -127,7 +127,6 @@ describe('CreateOrganizationPage', () => {
         true,
         'organization',
       ]);
-      // No maxlength, so an over-long paste shows the error instead of being cut.
       expect(name.hasAttribute('maxlength')).toBe(false);
       expect(name.getAttribute('aria-describedby')).toBe('name-description');
       expect(page.querySelector('#name-description')?.textContent?.trim()).toBe(
@@ -712,7 +711,6 @@ describe('CreateOrganizationPage', () => {
 
     it('a change refused by the adapter before the note appears shows the same alert', async () => {
       await type('name', NAME);
-      // The socket is down, but the 5-second signal has not turned `online` false yet.
       convex.setConnected(false);
       vi.useFakeTimers();
       try {

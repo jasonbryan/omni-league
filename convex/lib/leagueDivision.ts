@@ -22,7 +22,6 @@ async function leagueDivisionInput(
   const { gender, playersPerSide, level, ageGroup, customLevelId } = league;
   const customLevel =
     customLevelId === undefined ? null : await ctx.db.get('customLevels', customLevelId);
-  // A level of another organization or sport falls back to the standard level, so bad data cannot fail the page.
   const ownCustomLevel =
     customLevel?.organizationId === league.organizationId && customLevel.sport === league.sport
       ? customLevel

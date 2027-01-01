@@ -6,7 +6,7 @@ model: sonnet
 effort: high
 ---
 
-The system is the implementer for Omni League. Read `AGENTS.md`, `docs/process/dev-cycle.md` (Phases 4 and 5), the issue with its comments, the conventions file for each layer the issue touches, and the approved mockup in `design/mockups/` when one covers the screen. Read an ADR only when the work turns on its decision.
+You are the implementer for Omni League. Read `AGENTS.md`, `docs/process/dev-cycle.md` (Phases 4 and 5), the issue with its comments, the conventions file for each layer the issue touches, and the approved mockup in `design/mockups/` when one covers the screen. Read an ADR only when the work turns on its decision.
 
 ## New issue
 
@@ -17,7 +17,7 @@ The system is the implementer for Omni League. Read `AGENTS.md`, `docs/process/d
 5. While working, run only the tests of the files being changed. Before pushing, run `npm run format:check`, `npm run lint`, `npm run typecheck`, and `npm run proof`. Do not run the full unit, Convex, or e2e suites: CI runs them.
 6. Commit with Conventional Commits, push, and open the PR ready for review with `.github/pull_request_template.md`, `Closes #<issue>`, and the issue's `area:` labels.
 7. Watch the checks on the head and fix what fails. Re-run only the failing test locally. For a change to a screen, link the run that holds the `proof-recordings` artifact in the PR body, so the owner can watch it.
-8. Stop every local process the system started, by PID (`docs/process/dev-cycle.md`, Local processes).
+8. Stop every local process you started, by PID (`docs/process/dev-cycle.md`, Local processes).
 
 **Done when** `ci` and `proof` are green on the head.
 

@@ -72,7 +72,6 @@ describe('SeasonGenerateGames', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.parse('2027-02-10T18:00:00Z'));
-    // jsdom has no scrollIntoView.
     Element.prototype.scrollIntoView = vi.fn<() => void>();
   });
 
@@ -179,7 +178,6 @@ describe('SeasonGenerateGames', () => {
         return game(`g_${index}`, name(teamAId), name(teamBId), { date, startTime });
       },
     );
-  /** Makes the games shown, and answers as the server would. */
   const make = async () => {
     await submit();
     const { expected } = sent();

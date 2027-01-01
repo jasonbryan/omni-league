@@ -24,7 +24,6 @@ export type RegisterCampState =
   | 'waitlist'
   | 'form';
 
-/** Who the form offers: the guardian cannot register or wait twice for themself, so a held place or a spot on the waitlist leaves only the child. */
 export function registrationOptions(
   answer: NonNullable<CampRegistrationAnswer>,
 ): ('self' | 'minor')[] {
@@ -33,10 +32,6 @@ export function registrationOptions(
   );
 }
 
-/**
- * "Registered" and "waitlisted" come before the rest once nothing else can be asked for, so a person holding a place or a spot
- * still sees it after the deadline or when the session is full. A full session offers the form to join its waitlist.
- */
 export function registerCampState({
   answer,
   signedIn,
@@ -60,7 +55,6 @@ export function registerCampState({
   return session.placesLeft === 0 ? 'waitlist' : 'form';
 }
 
-/** Registration also closes when the session starts, so a deadline on or after the start date is not the day it closed. */
 export function campClosedLine(
   session: Pick<CampSessionAnswer, 'registrationDeadline' | 'startDate'>,
 ): string {

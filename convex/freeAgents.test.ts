@@ -28,7 +28,6 @@ const SUMMER: NewSeason = {
   minimumRosterSize: 4,
 };
 const SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'summer-2030' };
-/** 12:00 UTC on the deadline day, well inside registration. */
 const OPEN_NOW = Date.parse('2030-05-20T12:00:00Z');
 
 async function setup() {
@@ -77,7 +76,6 @@ async function setup() {
       { ...SUMMER, name: 'Draft Season', slug: 'draft-season' },
       'draft',
     );
-    // Seeded past `seasons.create`'s rules: the deadline is after the start date.
     await insertSeason(
       ctx,
       await league('coed-4s'),

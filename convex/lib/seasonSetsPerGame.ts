@@ -2,7 +2,6 @@ import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { SEASON_GAMES_LIMIT } from './leagueGameInput';
 
-/** A score is read by the sets it was entered with, so the first report or result fixes them. */
 export async function setsPerGameLockedFor(
   ctx: Pick<QueryCtx, 'db'>,
   { _id: seasonId }: Doc<'seasons'>,

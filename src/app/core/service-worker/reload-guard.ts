@@ -1,4 +1,3 @@
-// Kept in `sessionStorage`, so a mark lasts for the tab and not for the page. With no usable storage the guard cannot tell a first reload from a repeat, so it allows none.
 const RELOADED_FOR_KEY = 'omni-league:sw-reloaded-for';
 const UNRECOVERABLE_KEY = 'omni-league:sw-unrecoverable-reloaded';
 const MAX_HASHES = 10;

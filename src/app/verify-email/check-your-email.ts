@@ -18,7 +18,6 @@ export const CHECK_EMAIL_MESSAGES = {
     `We sent a link to ${email}. Open it within 1 hour and enter your password to finish creating your account. It can take a minute; check spam. ${UNVERIFIED_REMOVAL_NOTICE}`,
 } as const;
 
-/** A plain click on Sign in is the page's to follow, so it can first look for a session another tab stored; any other click is the browser's. */
 function isPlainClick(event: MouseEvent): boolean {
   return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 }
@@ -68,7 +67,6 @@ export class CheckYourEmail {
   readonly email = input.required<string>();
   readonly sentAt = input<number | null>(null);
   readonly callbackURL = input<string | undefined>(undefined);
-  /** The validated `returnTo` the sign-in link keeps. */
   readonly returnTo = input.required<string>();
   readonly sent = output<number>();
   readonly signIn = output<void>();

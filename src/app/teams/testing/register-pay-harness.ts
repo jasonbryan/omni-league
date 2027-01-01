@@ -18,7 +18,6 @@ import { RegisterTournamentTeamPage } from '../register-tournament-team-page';
 
 type SeasonAnswer = NonNullable<FunctionReturnType<typeof api.seasons.getForRegistration>>;
 type TournamentAnswer = NonNullable<FunctionReturnType<typeof api.tournaments.getForRegistration>>;
-/** What both answers share, so one test can change either. */
 type Prices = Pick<
   TournamentAnswer,
   'teamPayment' | 'playerPayment' | 'payments' | 'isFull' | 'team' | 'waitlist'
@@ -34,7 +33,6 @@ export const FULL = { isFull: true } satisfies Partial<Prices>;
 export const UNAVAILABLE = { payments: 'unavailable' } satisfies Partial<Prices>;
 export const NOT_CONFIGURED = { payments: 'not_configured' } satisfies Partial<Prices>;
 export const NO_PRICE = { teamPayment: null, payments: null } satisfies Partial<Prices>;
-/** What the page's query answers once the press has registered the team, while Checkout opens. */
 export const REGISTERED = {
   team: { teamId: 'team_sharks' as never, name: 'Sand Sharks', isCaptain: true, rosterCount: 1 },
 } satisfies Partial<Prices>;
@@ -85,7 +83,6 @@ interface RegisterPage<Answer> {
   route: string;
   component: Type<unknown>;
   url: string;
-  /** The public page the form came from. */
   parentPath: string;
 }
 
@@ -112,7 +109,6 @@ export const TOURNAMENT: RegisterPage<TournamentAnswer> = {
   parentPath: '/organizations/gulf-coast-sport-social/tournaments/gulf-coast-beach-open',
 };
 
-/** A season with a player price and no team price. */
 export const FREE_AGENT: RegisterPage<SeasonAnswer> = {
   ...SEASON,
   priced: {
@@ -132,7 +128,6 @@ export const FREE_AGENT_ROW = {
   registeredAt: Date.parse('2027-05-01T18:00:00Z'),
 } as const;
 
-/** `replaced` and `loaded` collect the addresses the page leaves for, in place of itself and after itself. */
 export async function openRegister<Answer>(
   { priced, registration, register, route, component, url }: RegisterPage<Answer>,
   first: Partial<Answer> = {},
@@ -160,7 +155,6 @@ export async function openRegister<Answer>(
   await o.flush();
   o.acceptToken();
   await o.flush();
-  /** The page's query answers with the priced season or tournament, changed as given. */
   const answer = async (changes: Partial<Answer> = {}) => {
     o.subscription(registration)!.emit({ ...priced, ...changes });
     await o.flush();
@@ -181,7 +175,6 @@ export async function openRegister<Answer>(
     await o.flush();
   };
   const callsOf = (name: string) => o.convex.calls.filter((call) => call.name === name);
-  /** The server registers the team; the page's own answer comes with it. */
   const registered = async () => {
     o.subscription(registration)!.emit({ ...priced, ...REGISTERED });
     callsOf(register).at(-1)!.resolve({

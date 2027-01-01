@@ -48,15 +48,12 @@ const TOURNAMENT = {
 
 type Opened = Awaited<ReturnType<typeof openAdmin>>;
 
-/** One program type the shared Prices card is on, and its two prices. */
 export interface PricedProgram {
   type: string;
   setPrices: string;
-  /** The first field: its id, its key in the arguments, and its label. */
   first: { id: string; key: string; label: string };
   second: { id: string; key: string; label: string };
   target: Record<string, string>;
-  /** The program with no price. */
   view: Record<string, unknown>;
   freeText: string;
   freeHint: string;
@@ -136,7 +133,6 @@ export const PRICED_PROGRAMS: readonly PricedProgram[] = [
   },
 ];
 
-/** The Prices card of an open page. */
 export function pricesCard(o: Opened) {
   return o.page.querySelector<HTMLElement>('section[aria-labelledby="prices-heading"]')!;
 }

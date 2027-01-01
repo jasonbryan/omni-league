@@ -19,7 +19,6 @@ import { OUTLINE_BUTTON } from '../admin/button-classes';
 import type { StatLinesAnswer } from './stat-lines-draft';
 import { TeamStatLinesView } from './team-stat-lines';
 
-/** Who played in a game with a played result, and their stats. It asks for them only while it is open, because a page can list a season's games. */
 @Component({
   selector: 'app-game-stat-lines',
   imports: [AdminAlert, HlmSkeleton, OfflineLine, TeamStatLinesView],
@@ -73,11 +72,8 @@ import { TeamStatLinesView } from './team-stat-lines';
 })
 export class GameStatLines {
   readonly gameId = input.required<Id<'leagueGames'>>();
-  /** Tells one game's button from another's for a screen reader. */
   readonly name = input.required<string>();
-  /** The page's own path, which Try again opens. */
   readonly path = input.required<string>();
-  /** Takes focus when the game's result goes, and this with it, while focus is in here. */
   readonly section = input.required<HTMLElement>();
 
   protected readonly outlineButton = OUTLINE_BUTTON;
@@ -92,7 +88,6 @@ export class GameStatLines {
   protected readonly sending = computed(() => this.teams().some((team) => team.sending()));
   protected readonly editing = computed(() => this.teams().some((team) => team.editing()));
   protected readonly failed = computed(() => this.query.error() !== undefined);
-  /** The last answer stays when the query fails during an edit, because what was typed lives in the views it feeds. */
   protected readonly answer = linkedSignal<
     { value: StatLinesAnswer | undefined; failed: boolean },
     StatLinesAnswer | undefined

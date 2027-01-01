@@ -2,7 +2,6 @@ import { v, type Infer } from 'convex/values';
 import type { CheckoutFee } from '../payments/fee';
 import type { ParentPrice } from './priced';
 
-/** What a payer is told before they pay. */
 export const shownChargeFields = {
   priceCents: v.number(),
   amountCents: v.number(),

@@ -69,7 +69,6 @@ async function settle(harness: RouterTestingHarness): Promise<void> {
 const host = (harness: RouterTestingHarness) => harness.fixture.nativeElement as HTMLElement;
 const text = (el: Element | null | undefined) =>
   (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
-// The template drops the whitespace between elements, so `textContent` runs a label into its value.
 const spaced = (el: Element | null | undefined) =>
   (el?.innerHTML ?? '')
     .replace(/<[^>]*>/g, ' ')

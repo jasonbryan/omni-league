@@ -40,7 +40,6 @@ type TeamGames = FunctionReturnType<typeof api.leagueGames.forTeam>;
 type SeasonSlugs = FunctionArgs<typeof api.leagueStandings.forSeason>;
 type Game = TeamGames['games'][number];
 
-/** Why the game takes no report now, and what the captain can do about their own team. */
 interface Wait {
   text: string;
   reasons: readonly string[];
@@ -48,7 +47,6 @@ interface Wait {
 
 const ROW = 'px-4 py-3.5 md:px-5';
 
-/** A season team's games: its captain reports their scores here, and everyone else reads them. */
 @Component({
   selector: 'app-team-games-panel',
   imports: [
@@ -84,7 +82,6 @@ const ROW = 'px-4 py-3.5 md:px-5';
             class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 text-sm text-muted-foreground"
           >
             <span class="tabular-nums">{{ place }}</span>
-            <!-- The negative margin keeps a 44px touch target while two lines still fit the header. -->
             <a
               [routerLink]="standingsPath()"
               [fragment]="standingsFragment"
@@ -189,10 +186,8 @@ const ROW = 'px-4 py-3.5 md:px-5';
 })
 export class TeamGamesPanel {
   readonly teamId = input.required<Id<'teams'>>();
-  /** The team page's own path, which Try again opens. */
   readonly path = input.required<string>();
   readonly teamName = input.required<string>();
-  /** The season whose public page has the team's standings. */
   readonly seasonSlugs = input.required<SeasonSlugs | null>();
 
   private readonly reportCall = injectMutation(api.leagueScoreReports.report);
@@ -204,16 +199,13 @@ export class TeamGamesPanel {
     () => this.seasonSlugs() ?? skipToken,
   );
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.query]);
-  /** Nothing below the panel moves any more. */
   readonly settled = computed(
     () => this.query.value() !== undefined || this.query.error() !== undefined || this.offline(),
   );
 
   protected readonly fragment = GAMES_FRAGMENT;
   protected readonly standingsFragment = STANDINGS_FRAGMENT;
-  /** A shortcut to the public table, which has its own states, so with no place to read the panel says nothing. */
   protected readonly place = computed(() => {
-    // A saved copy of the table can be days older than the games beside it.
     if (!this.query.value() || this.standings.savedAt() !== undefined) return null;
     return seasonPlaceText(this.standings.value(), this.teamName());
   });
@@ -286,7 +278,6 @@ export class TeamGamesPanel {
   }
 }
 
-/** Tells one game's controls from another's for a screen reader. */
 const nameOf = ({ teams, date }: Game): string =>
   `${teams[0].name} v ${teams[1].name}, ${formatGameDate(date)}`;
 

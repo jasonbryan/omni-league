@@ -558,7 +558,6 @@ describe('AdminLocations', () => {
         await openAdd();
         await type('name', 'Redfish Flats Fields');
         await type('address', '880 Redfish Flats Ln');
-        // Fake timers only from here: `flush` waits on a real timer.
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
         try {
           o.convex.setConnected(false);

@@ -7,7 +7,6 @@ export const UNSEEN_OPEN_SEASON_COUNT = 2;
 
 export interface OpenSeasonsView {
   readonly slug: string;
-  /** A name, not a key, because an open season's row carries only the name. */
   readonly sport: string | undefined;
   readonly filters: DivisionFilters;
 }
@@ -22,7 +21,6 @@ const viewKey = ({ slug, sport, filters }: OpenSeasonsView): string =>
     filters.ageGroup,
   ]);
 
-/** Kept in memory, never saved, because a saved copy would outlive the seasons it counts. Only the browser records, because a server render shows no skeleton. */
 @Injectable({ providedIn: 'root' })
 export class OpenSeasonsSeen {
   private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
@@ -40,7 +38,6 @@ export class OpenSeasonsSeen {
     this.sportNamesByView.set(viewKey(view), sportNames);
     this.latestCountByOrganization.set(view.slug, sportNames.length);
     this.kindByView.set(viewKey(view), kind);
-    // A view with no card says nothing about the label the next one holds.
     if (sportNames.length > 0) this.latestKindByOrganization.set(view.slug, kind);
   }
 

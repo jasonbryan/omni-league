@@ -23,7 +23,6 @@ import { tournamentProgramFields, modules } from './test.setup';
 
 const BULK = PUBLIC_LIST_MAX_ROWS + 1;
 
-// The first moment of the UTC-12 day 2027-02-01.
 const NOW = Date.UTC(2027, 1, 1, 12, 0, 0);
 const today = () => dateAtUtcMinus12(Date.now());
 const inDays = (days: number) => addCalendarDays(today(), days);
@@ -52,7 +51,6 @@ async function setup() {
   return { t, organizationId };
 }
 
-// Rows as the writers and the cron leave them for a published program whose last day was yesterday.
 async function insertEnded(
   t: Harness,
   organizationId: Id<'organizations'>,
@@ -101,7 +99,6 @@ async function insertEnded(
   });
 }
 
-// Written through the writers, so the program row holds what an organizer's change leaves.
 async function insertUpcoming(
   t: Harness,
   organizationId: Id<'organizations'>,
@@ -229,7 +226,6 @@ describe('search.programs with ended programs', () => {
 describe('at the end of a program’s last day', () => {
   async function endingToday() {
     const s = await setup();
-    // The writers leave `current` true while the last day is today.
     for (const type of ENDED_TYPES) {
       await insertUpcoming(s.t, s.organizationId, type, { name: `Today ${type}`, lastInDays: 0 });
     }

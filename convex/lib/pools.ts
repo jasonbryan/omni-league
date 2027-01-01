@@ -1,8 +1,6 @@
 import { v, type Infer } from 'convex/values';
 import { formatCalendarDate } from './seasonInput';
 
-// Imports only `convex/values` and `convex/lib` files that import nothing from the server, so `convex/schema.ts`, `convex/lib/bracket.ts`, and the app can import it.
-
 export const MIN_POOLS = 2;
 export const MAX_POOLS = 8;
 export const MIN_POOL_SIZE = 3;
@@ -105,7 +103,6 @@ export const POOL_MESSAGES = {
     `${teamName} isn't confirmed, so it can't go in the bracket. See the team list for what it needs, or choose another team from its pool.`,
 } as const;
 
-/** Seeds from 1, in the order the pools take them: one row at a time, each row running the other way from the last. */
 export function snakeSplit(teamCount: number, poolCount: number): number[][] {
   const pools: number[][] = Array.from({ length: poolCount }, () => []);
   for (let index = 0; index < teamCount; index++) {
@@ -146,15 +143,11 @@ export function poolSizesAfterMove(sizes: readonly number[], from: number, to: n
 }
 
 export interface PlannedPoolGame {
-  /** From 1, the round the pool plays it in. */
   round: number;
-  /** From 1, within the round. */
   slot: number;
-  /** Places in the pool's seed order, from 1. */
   entrants: readonly [number, number];
 }
 
-/** The circle method: one place stays and the rest turn, so a team plays once a round and an odd pool rests one team each round. */
 export function planPoolGames(teamCount: number): PlannedPoolGame[] {
   const places: (number | null)[] = Array.from({ length: teamCount }, (_, index) => index + 1);
   if (teamCount % 2 === 1) places.push(null);
@@ -198,7 +191,6 @@ export function gamesMatchPools(
   return true;
 }
 
-/** The pools a restore would leave the confirmed teams in: the first letters in a row, each within the limits. */
 export function restoredPoolsIssue(pools: readonly Pool[]): PoolIssue | null {
   const sizes = POOL_NAMES.map((name) => pools.filter((pool) => pool === name).length);
   const used = sizes.filter((size) => size > 0).length;

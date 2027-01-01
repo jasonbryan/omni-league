@@ -247,7 +247,6 @@ export class StaffInvitePanel {
 
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly organizationSlug = input.required<string>();
-  /** Whether the viewer may invite an owner or an admin. */
   readonly mayManageAdmins = input.required<boolean>();
   readonly programs = input.required<StaffPrograms>();
   readonly done = output();
@@ -305,7 +304,6 @@ export class StaffInvitePanel {
       () => this.leaguesAlertHost()?.nativeElement,
       () => this.section()?.nativeElement,
     );
-    // The panel can open before the lists answer, with no field to focus yet.
     afterNextRender(() => {
       const section = this.section()?.nativeElement;
       if (section && !this.ready()) this.sectionJump.jump(section);

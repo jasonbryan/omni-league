@@ -9,10 +9,8 @@ type Ctx = Pick<QueryCtx, 'db'>;
 export const BILLED_FEE_CAP_CENTS = 10_000;
 
 export const BILLED_FEE_GROUPS_READ = 200;
-/** One bill closes a month, and one more at a disconnect, so this is close to ten years of them. */
 const UNPAID_BILLS_READ = 120;
 
-/** A `void` bill forgives its fees, and a `paid` one ends the cap. */
 const UNPAID_STATUSES = [
   'draft',
   'open',
@@ -22,9 +20,7 @@ const UNPAID_STATUSES = [
 
 interface UnpaidFees {
   pendingCents: number;
-  /** The pending fees and those on a bill that is not paid. */
   owedCents: number;
-  /** Whether more is owed than was read. */
   more: boolean;
 }
 
@@ -42,7 +38,6 @@ async function hasPaidBill(ctx: Ctx, organizationId: Id<'organizations'>): Promi
   return (await billsWith(ctx, organizationId, 'paid').first()) !== null;
 }
 
-/** A bill holds the sum of its groups, so its groups are not read. */
 async function unpaidFees(ctx: Ctx, organizationId: Id<'organizations'>): Promise<UnpaidFees> {
   const pending = await ctx.db
     .query('billedFeeGroups')
@@ -65,7 +60,6 @@ async function unpaidFees(ctx: Ctx, organizationId: Id<'organizations'>): Promis
   };
 }
 
-/** Whether a new fee would take the organization over the cap, which its first paid bill ends. Call it in the transaction that bills the fee, so two at once cannot both pass. */
 export async function passesBilledFeeCap(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
@@ -76,7 +70,6 @@ export async function passesBilledFeeCap(
   return more || owedCents + newFeeCents > BILLED_FEE_CAP_CENTS;
 }
 
-/** Only for someone who may open the Payments page: the caller has checked that. */
 export async function feeLimitOf(ctx: Ctx, organizationId: Id<'organizations'>): Promise<FeeLimit> {
   const lift = await liftOf(ctx, organizationId);
   return { capCents: BILLED_FEE_CAP_CENTS, ...(lift !== null && { lift }) };
@@ -93,7 +86,6 @@ async function liftOf(
   return { by: 'next_bill', sentAt: nextBillRunAt(Date.now()) };
 }
 
-/** Absent once a bill is paid. */
 export async function firstBillLimitField(
   ctx: Ctx,
   organizationId: Id<'organizations'>,

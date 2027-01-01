@@ -19,8 +19,6 @@ const FAILED_SETUP = JSON.stringify({ status: 'failed', failedTests: [] });
 const PASSED = JSON.stringify({ status: 'passed', failedTests: [] });
 const FAILED_IDS = JSON.stringify({ status: 'failed', failedTests: ['new-1'] });
 
-// What the stand-in playwright step does to the last-run file: Playwright clears `outputDir` in
-// its first global-setup task, then `LastRunReporter.onEnd` writes the file.
 const STEP = `
   const { rmSync, mkdirSync, writeFileSync } = require('node:fs');
   const { dirname } = require('node:path');
@@ -218,8 +216,6 @@ describe('a run that records its result', () => {
 });
 
 describe('the last-run file the run reads', () => {
-  // Each case clears the file's own directory and fails with no failed tests, so the earlier file
-  // survives only when the script read the same path Playwright wrote.
   async function survives({ args = [], env = {}, writesTo }) {
     put(writesTo, EARLIER);
     await run({
@@ -309,7 +305,6 @@ describe('the last-run file the run reads', () => {
 });
 
 describe('a run whose last-run file the script cannot know', () => {
-  // The step leaves the empty file Playwright would write; a restore would replace it.
   async function leavesFile({ args = [], env = {} }) {
     put(defaultFile(), EARLIER);
     const code = await run({

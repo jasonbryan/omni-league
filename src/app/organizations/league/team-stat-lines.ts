@@ -31,7 +31,6 @@ import { STAT_LINES_TEXTS } from './stat-lines-text';
 
 const NUMBER_CELL = 'text-center tabular-nums whitespace-nowrap';
 
-/** One team's stat lines of a game, with what its captain or an organizer can do about them now. */
 @Component({
   selector: 'app-team-stat-lines',
   imports: [AdminAlert, AdminOfflineAlert, HlmSpinner, HlmTableImports, NgIcon, StatLinesForm],
@@ -153,12 +152,10 @@ export class TeamStatLinesView {
   protected readonly lockedText = STAT_LINE_MESSAGES.statLinesLocked;
 
   readonly editing = signal(false);
-  /** A save or an Undo that the server has not answered. */
   readonly sending = signal(false);
   protected readonly undoing = signal(false);
   protected readonly status = signal<AlertText | null>(null);
   protected readonly failure = signal<'offline' | { reason: string } | null>(null);
-  /** The last save, which Undo takes back while the team's lines are still the ones it left. */
   private readonly lastSave = signal<SavedStatLines | null>(null);
 
   protected readonly idPrefix = computed(() => `stats-${this.gameId()}-${this.team().teamId}`);
@@ -241,7 +238,6 @@ export class TeamStatLinesView {
     this.focusAfterRender(() => this.failureAlert()?.focus());
   }
 
-  /** The pressed button has gone with the form or the status; a reply that arrives after the user went elsewhere leaves focus there. */
   private showStatus(status: AlertText): void {
     this.status.set(status);
     this.focusAfterRender(() => {

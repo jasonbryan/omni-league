@@ -15,7 +15,6 @@ import { insertMembership } from './lib/memberships';
 import schema from './schema';
 import { modules } from './test.setup';
 
-// Noon UTC on the series deadline, the day before the first class.
 export const NOW = Date.UTC(2027, 1, 1, 12, 0, 0);
 
 export const identity = (authUserId: string) => ({

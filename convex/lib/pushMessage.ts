@@ -1,13 +1,11 @@
 import { v, type Infer } from 'convex/values';
 
-/** One 4,096-byte record minus the encryption header and padding delimiter (`@block65/webcrypto-web-push`). */
 export const MAX_PAYLOAD_BYTES = 3993;
 
 export const pushMessageValidator = v.object({
   title: v.string(),
   body: v.string(),
   path: v.string(),
-  /** The Topic header: a repeat after a retry collapses into one notification. At most 32 URL-safe characters (RFC 8030). */
   topic: v.string(),
   ttlSeconds: v.number(),
 });
@@ -32,7 +30,6 @@ function siteOrigin(siteUrl: string): URL {
   return url;
 }
 
-/** One JSON for Angular's worker and for Safari's Declarative Web Push. */
 export function pushPayload(message: PushMessage, siteUrl: string): string {
   const origin = siteOrigin(siteUrl).origin;
   const navigate = new URL(message.path, origin);

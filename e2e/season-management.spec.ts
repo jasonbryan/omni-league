@@ -72,7 +72,6 @@ interface Season {
 
 const SUMMER_TEAMS = ['Block Party', 'Dig Deep', 'Sand Sharks'];
 
-/** `captains` have signed up in a browser; the other people never sign in, so they are accounts. */
 function summer(captains: TestUser[] = []): Season {
   const all = [
     ...captains,
@@ -113,7 +112,6 @@ async function asOrgAdmin(
   return seedForOrgAdmin(admin, ...extra);
 }
 
-/** `admin` has signed up in a browser. */
 async function seedForOrgAdmin(
   admin: TestUser,
   ...extra: SeedBatch[]
@@ -223,8 +221,6 @@ test.describe('Season management: placing a free agent', () => {
         '2 of 4 players · 2 more needed',
       );
       await expect(page.locator('app-season-management')).toHaveAttribute('inert', '');
-      // The modal holds focus, so the page-wide Tab walk (which expects to leave the page) does not
-      // apply: axe, and a Tab that cycles inside the dialog.
       expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
       await page.keyboard.press(tabKey(page));
       await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();

@@ -39,7 +39,6 @@ export const register = mutation({
   handler: async (ctx, slugs) => {
     const user = await requireUser(ctx);
     const found = await findSeasonBySlugs(ctx, slugs);
-    // A draft answers like an unknown season, as the register page's query does.
     if (found?.league.status !== 'published' || found.season.status !== 'published') {
       throw new ConvexError({ code: SEASON_NOT_FOUND_CODE });
     }
@@ -59,7 +58,6 @@ export const place = mutation({
   args: { freeAgentId: v.id('freeAgents'), teamId: v.id('teams') },
   returns: v.null(),
   handler: async (ctx, { freeAgentId, teamId }) => {
-    // Signed in first, so an unknown free agent and another organization's look alike.
     await requireUser(ctx);
     const freeAgent = await ctx.db.get('freeAgents', freeAgentId);
     if (!freeAgent) throw new Error('Not allowed');
@@ -75,7 +73,7 @@ export const place = mutation({
 
 export const FREE_AGENTS_LIST_MINE_LIMIT = 20;
 
-// eslint-disable-next-line @convex-dev/require-access-control -- the caller's own waiting rows only, found from ctx.auth (getCurrentUser); no argument names a user, and an anonymous caller gets [].
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMine = query({
   args: {},
   returns: v.array(
@@ -87,9 +85,7 @@ export const listMine = query({
       registrationDeadline: v.string(),
       seasonStartDate: v.string(),
       seasonEndDate: v.string(),
-      /** Absent with no player price. */
       payment: v.optional(freeAgentPaymentValidator),
-      /** Set beside a payment once the season has started with them on a team: the organizer decides about a refund. */
       leftTeamAfterStart: v.optional(v.literal(true)),
     }),
   ),
@@ -129,7 +125,6 @@ export const listMine = query({
   },
 });
 
-/** A person has one place in a season at a time, so the newest entry they lost is the last. */
 async function hasLeftTeamAfterStart(
   ctx: QueryCtx,
   season: Doc<'seasons'>,
@@ -153,7 +148,6 @@ async function hasLeftTeamAfterStart(
 
 export const ORGANIZER_FREE_AGENTS_LIMIT = 200;
 
-/** Emails go only to the season's organizers, who contact the players. */
 export const listForOrganizer = query({
   args: seasonSlugsValidator.fields,
   returns: v.union(
@@ -165,12 +159,10 @@ export const listForOrganizer = query({
           name: v.string(),
           email: v.string(),
           registeredAt: v.number(),
-          /** Absent where anyone who waits can be placed. */
           payment: v.optional(organizerFreeAgentPaymentValidator),
         }),
       ),
       hasMore: v.boolean(),
-      /** What is owed on payments whose free agent has deleted their account. */
       unplacedPayments: v.optional(v.array(unplacedPaymentValidator)),
     }),
   ),

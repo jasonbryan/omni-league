@@ -5,7 +5,6 @@ export interface GoogleSignInInput extends GoogleCallbackUrls {
   signUp: boolean;
 }
 
-/** `ok` means Better Auth is sending the browser to Google. */
 export type GoogleSignInResult = { ok: true } | { ok: false; error: 'rate-limited' | 'unexpected' };
 
 export async function requestGoogleSignIn(
@@ -18,21 +17,18 @@ export async function requestGoogleSignIn(
       provider: 'google',
       callbackURL,
       errorCallbackURL,
-      // Only a sign-up may create an account: the server refuses it without the 18+ confirmation.
       ...(signUp ? { requestSignUp: true, additionalData: { adultConfirmed: true } } : {}),
     }));
   } catch {
     return { ok: false, error: 'unexpected' };
   }
   if (!error) return { ok: true };
-  // The per-IP limit answers before any route runs, so its 429 has no code.
   return { ok: false, error: error.status === 429 ? 'rate-limited' : 'unexpected' };
 }
 
 export type GoogleReturnError =
   'no-account' | 'password-account' | 'google-email-not-verified' | 'failed';
 
-/** The `error` query parameter Better Auth adds when it sends a Google sign-in back to the sign-in page. */
 export function googleReturnError(error: string | null): GoogleReturnError | null {
   if (error === null) return null;
   if (error === 'signup_disabled') return 'no-account';

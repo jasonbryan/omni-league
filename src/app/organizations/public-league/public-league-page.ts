@@ -21,10 +21,6 @@ import {
   type PublicLeagueView,
 } from './public-league-path';
 
-/**
- * The page asked for is `?page=N`, read with `parseListPage` from every value of the parameter, so the server and the browser ask for the same page
- * and the server HTML holds only the page number the query result gives.
- */
 @Component({
   selector: 'app-public-league-page',
   imports: [
@@ -98,10 +94,6 @@ export class PublicLeaguePage {
   private readonly online = injectOnline();
   protected readonly now = injectNow();
 
-  /**
-   * Offline, a page that has no saved copy shows nothing, so the not-saved view takes its place: the previous rows would sit under another page's URL,
-   * and the load would never end. Another league's seasons are never kept.
-   */
   private readonly shownSeasons = linkedSignal<
     { key: string; value: PublicLeagueSeasons | undefined; online: boolean },
     { key: string; value: PublicLeagueSeasons } | undefined
@@ -179,7 +171,6 @@ export class PublicLeaguePage {
         ogTitle: league.name,
         ogDescription: `Seasons of ${league.name} from ${organization.name} on Omni League.`,
         ogType: 'website',
-        // The page the query served, never the request's: a page past the last is page 1.
         path: publicLeagueCanonicalPath(organization.slug, league.slug, seasons.page),
       };
     });

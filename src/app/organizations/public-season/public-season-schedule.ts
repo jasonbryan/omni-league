@@ -87,7 +87,6 @@ const TIME = 'w-20 shrink-0 tabular-nums';
               <ng-icon name="lucideCircleAlert" aria-hidden="true" />
               <div hlmAlertTitle>Couldn't load the schedule.</div>
               <div hlmAlertDescription>
-                <!-- A plain link, so it works before hydration. -->
                 <a
                   [href]="retryHref()"
                   class="inline-flex items-center font-medium underline underline-offset-4 pointer-coarse:min-h-11"

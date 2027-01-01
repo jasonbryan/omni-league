@@ -26,7 +26,6 @@ import type { PaymentsViewer } from '../admin/payments-viewer';
 export interface PlaceFreeAgentTarget {
   freeAgentId: Id<'freeAgents'>;
   name: string;
-  /** Whether they got back all they paid. */
   refunded: boolean;
 }
 
@@ -39,7 +38,6 @@ export interface PlaceTeamOption {
 export interface PlaceFreeAgentOutcome {
   freeAgentId: Id<'freeAgents'>;
   name: string;
-  /** `null` when the dialog was cancelled. */
   placedOn: { teamName: string; rosterCount: number } | null;
 }
 
@@ -211,7 +209,6 @@ export class PlaceFreeAgentDialog {
   }
 
   private firstTeamInput(): HTMLInputElement | null {
-    // The dialog's content is in the overlay container, outside this component's element.
     const doc = this.host.nativeElement.ownerDocument;
     return doc.querySelector<HTMLInputElement>(this.firstTeamSelector);
   }

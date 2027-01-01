@@ -26,11 +26,9 @@ export const start = internalMutation({
   },
 });
 
-/** Archives nothing itself, so a program that fails leaves no half of its archive behind. */
 export const findDue = internalMutation({
   args: {
     type: programTypeValidator,
-    // Fixed by the first page: a cursor is only good for the range it came from, and the day can turn during a run.
     lastEndDate: v.string(),
     cursor: v.union(v.string(), v.null()),
   },
@@ -39,7 +37,6 @@ export const findDue = internalMutation({
     const { page, isDone, continueCursor } = await ctx.db
       .query('programs')
       .withIndex('by_status_and_type_and_endDate', (q) =>
-        // The empty lower bound leaves out a camp or training program with no dates.
         q.eq('status', 'published').eq('type', type).gte('endDate', '').lte('endDate', lastEndDate),
       )
       .paginate({ cursor, numItems: AUTO_ARCHIVE_BATCH });
@@ -62,7 +59,6 @@ export const findDue = internalMutation({
   },
 });
 
-/** Checks again, because the program can change after its page was read. */
 export const archiveIfDue = internalMutation({
   args: { programId: v.id('programs') },
   returns: v.null(),

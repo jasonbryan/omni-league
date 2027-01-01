@@ -8,7 +8,6 @@ import {
 import { classParticipantKey } from './trainingRegistration';
 import { waitingClassEntriesOfUser } from './trainingWaitlistReads';
 
-/** The caller has checked access, the rules, and that the series, or the class `classId` names, counts as full. */
 export async function insertTrainingWaitlistEntry(
   ctx: MutationCtx,
   training: Doc<'trainings'>,
@@ -35,10 +34,6 @@ export async function insertTrainingWaitlistEntry(
   });
 }
 
-/**
- * The caller has checked access, that the entry is the first waiting one, and that every class has a place less those in
- * `replaced`, the participant's own single-class rows, which the series takes the place of.
- */
 export async function promoteTrainingWaitlistEntry(
   ctx: MutationCtx,
   entry: Doc<'trainingWaitlistEntries'>,
@@ -65,7 +60,6 @@ export async function promoteTrainingWaitlistEntry(
   return registrationId;
 }
 
-/** The series takes the place of the participant's class entries, as it takes the place of their single-class registrations. */
 export async function deleteWaitingClassEntriesOf(
   ctx: MutationCtx,
   trainingId: Id<'trainings'>,
@@ -79,7 +73,6 @@ export async function deleteWaitingClassEntriesOf(
   }
 }
 
-/** The caller has checked access, that the entry is the first one a place can go to, and that its class has a place. */
 export async function promoteTrainingClassEntry(
   ctx: MutationCtx,
   entry: Doc<'trainingWaitlistEntries'>,

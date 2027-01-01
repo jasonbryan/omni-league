@@ -20,16 +20,13 @@ import { assertTakesPayments, availabilityOf } from './takesPayments';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
-/** The player price, which a free agent pays before they have a team. `null` where the season charges none. */
 export function pricedFreeAgents(ctx: Ctx, season: Doc<'seasons'>): Promise<ParentPrice | null> {
   return parentPrice(ctx, season, 'playerPriceCents');
 }
 
-/** Their payment is the first to pay for their place, whichever team they get. */
 export const freeAgentCharge = (price: ParentPrice): ShownCharge =>
   shownCharge(price, newEntryFee(price, 0));
 
-/** What paid a free agent's price: their own payment, or an organizer's mark. */
 export type FreeAgentPaid =
   { how: 'checkout'; row: Doc<'payments'> } | { how: 'offline'; row: Doc<'offlinePayments'> };
 
@@ -50,7 +47,6 @@ export async function freeAgentPricePaid(
   return (await freeAgentPaid(ctx, freeAgentId))?.how ?? null;
 }
 
-/** The one answer to where a free agent's price stands. */
 async function freeAgentPriceState(
   ctx: Ctx,
   season: Doc<'seasons'>,
@@ -63,13 +59,11 @@ async function freeAgentPriceState(
   );
 }
 
-/** Registering calls this before its first write. The platform's fee rides on their payment, so a past-due bill refuses nothing. */
 export async function assertFreeAgentPayable(ctx: Ctx, season: Doc<'seasons'>): Promise<void> {
   if ((await pricedFreeAgents(ctx, season)) === null) return;
   await assertTakesPayments(ctx, season.organizationId);
 }
 
-/** `null` where nobody waits for the payment: a season with no player price, and an unpaid one on a deployment that could never take it. */
 async function awaitedPriceState(
   ctx: Ctx,
   season: Doc<'seasons'>,
@@ -82,7 +76,6 @@ async function awaitedPriceState(
   return !isPaid && availability === 'not_configured' ? null : state;
 }
 
-/** Whether they must pay before an organizer can place them. */
 export async function awaitsFreeAgentPayment(
   ctx: Ctx,
   season: Doc<'seasons'>,
@@ -93,7 +86,6 @@ export async function awaitsFreeAgentPayment(
   return state === 'due' || state === 'processing';
 }
 
-/** Whether a free agent has something to pay now, which a bank payment that settles is not. */
 export async function freeAgentPaymentDue(
   ctx: Ctx,
   season: Doc<'seasons'>,
@@ -104,14 +96,12 @@ export async function freeAgentPaymentDue(
   return (await awaitedPriceState(ctx, season, availability, _id)) === 'due';
 }
 
-/** The one answer to what the organization owes back: what is left of a paid free agent payment while no team has it. */
 export function refundOwedCents(payment: Doc<'payments'>): number {
   const { status, freeAgentId, teamId } = payment;
   const isUnplaced = status === 'paid' && freeAgentId !== undefined && teamId === undefined;
   return isUnplaced ? refundableCents(payment) : 0;
 }
 
-/** Absent when nothing is owed back. */
 const refundOwedField = { refundableCents: v.optional(v.number()) };
 
 export const freeAgentPaymentValidator = v.object({
@@ -135,7 +125,6 @@ function moneyBackFields(paid: Doc<'payments'>): {
   };
 }
 
-/** What the free agent sees of their own price; `null` where the season charges none. */
 export async function ownFreeAgentPayment(
   ctx: Ctx,
   season: Doc<'seasons'>,
@@ -162,13 +151,11 @@ export const organizerFreeAgentPaymentValidator = v.object({
   ...paidOfflineField,
   ...adjustmentsField,
   ...refundOwedField,
-  /** Refunded in full. A lost dispute is not a refund. */
   refunded: v.optional(v.literal(true)),
 });
 
 export type OrganizerFreeAgentPayment = Infer<typeof organizerFreeAgentPaymentValidator>;
 
-/** What the season's organizers see of it; `null` where nobody waits for it. */
 export async function organizerFreeAgentPayment(
   ctx: Ctx,
   season: Doc<'seasons'>,
@@ -189,16 +176,13 @@ export async function organizerFreeAgentPayment(
 
 export const unplacedPaymentValidator = v.object({
   paymentId: v.id('payments'),
-  /** What is owed back. */
   amountCents: v.number(),
   paidAt: v.number(),
-  /** Finds the payment in the organization's Stripe Dashboard. */
   stripePaymentId: v.optional(v.string()),
 });
 
 export type UnplacedPayment = Infer<typeof unplacedPaymentValidator>;
 
-/** What is owed on payments whose free agent has deleted their account, at most `limit`. `waiting` are the free agents already listed, whose payments are read past. */
 export async function deletedFreeAgentPayments(
   ctx: Ctx,
   seasonId: Id<'seasons'>,

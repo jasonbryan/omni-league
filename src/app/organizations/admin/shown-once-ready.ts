@@ -6,10 +6,6 @@ interface Readiness {
   ready: boolean;
 }
 
-/**
- * Whether a section shows. It waits until the content above has its final height, so it does not show and
- * then move, and stays for an organization, because that content can load again when the connection returns.
- */
 export function shownOnceReady(source: () => Readiness): Signal<boolean> {
   return linkedSignal<Readiness, boolean>({
     source,

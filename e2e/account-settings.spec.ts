@@ -14,11 +14,8 @@ const SESSION_TOKEN = 'better-auth.session_token';
 const OFFLINE_LINE = "Your details show when you're connected.";
 const SOCKET_WAIT_MS = 5_000;
 
-// Rewrites the server's answers to users.me, so the page sees a failed query or a missing users row.
-
 const signOutButton = (page: Page) => page.getByRole('button', { name: /^Sign out|Signing out/ });
 const details = (page: Page) => page.getByRole('region', { name: 'Your details' });
-// The slim bar below 1024px and the sidebar's account row from it: one is hidden at either width.
 const accountLink = (page: Page) => page.getByRole('link', { name: /^Account settings: / });
 
 async function openAccountSettings(page: Page, name: string): Promise<void> {
@@ -94,7 +91,6 @@ test.describe('account settings', () => {
     await signOutButton(page).click();
     await expect(page).toHaveURL(`${baseURL}/`);
 
-    // Client-side navigation from here keeps this document, so the observer sees every state the page shows.
     await page.evaluate(
       ([name, email]) => {
         const win = window as Window & { aliceShown?: boolean };

@@ -19,7 +19,6 @@ const ROLES: Record<StaffRole, { label: string; does: (managed: string) => strin
   },
 };
 
-/** What someone on the staff is, or is invited as. One role to choose from is plain text. */
 @Component({
   selector: 'app-staff-role-choice',
   imports: [HlmFieldImports, HlmFieldSetImports, HlmRadioGroupImports],
@@ -81,9 +80,7 @@ const ROLES: Record<StaffRole, { label: string; does: (managed: string) => strin
 export class StaffRoleChoice {
   readonly roles = input.required<readonly StaffRole[]>();
   readonly role = model.required<StaffRole>();
-  /** What there is to run, such as "leagues and camps". */
   readonly managed = input('leagues and programs');
-  /** Set while nobody can be made a manager. */
   readonly whyNoManager = input<string | null>(null);
   readonly notes = input<readonly string[]>([]);
   readonly idPrefix = input('');

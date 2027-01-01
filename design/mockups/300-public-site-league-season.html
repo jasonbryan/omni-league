@@ -5,9 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Mockup: public league and season pages without the dashboard shell (proposal)</title>
     <style id="outside-kit">
-      /* Styles the app gets from outside the kit, copied here so the mockup matches it: ng-icon's
-         own component style (@ng-icons/core), which the kit cannot see. The tokens and the base
-         layer come from the kit itself (src/styles/tokens.css and base.css). */
       ng-icon {
         display: inline-block;
         width: var(--ng-icon__size, 1em);
@@ -3508,9 +3505,6 @@
       </div></template
     >
     <script>
-      // Mockup viewer only, not app code. With ?state=<id> the page renders that state alone, as the
-      // app would; the frames above load the page that way. Each framed page reports its height so
-      // the frame shows it in full (a scaled frame sets its wrapper's height).
       (() => {
         const params = new URLSearchParams(location.search);
         const state = params.get('state');

@@ -1,4 +1,3 @@
-// Imports only files that import nothing from the server, so the app can import it.
 import { minimumPriceCents } from './price';
 import { checkPrices, samePrices, type PriceRule } from './priceFields';
 import type { SeasonInputError } from './seasonInput';
@@ -30,7 +29,6 @@ export function seasonPriceLimits(
   };
 }
 
-/** `limits` is undefined while the page waits for them. */
 export function seasonPriceRules(
   limits: SeasonPriceLimits | undefined,
 ): readonly PriceRule<TeamPriceField>[] {

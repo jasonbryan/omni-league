@@ -73,7 +73,6 @@ export const AS_ORGANIZER = { ...TRAINING, role: 'manager' };
 
 export const SCHEDULED_AS_ORGANIZER = { ...SCHEDULED_TRAINING, role: 'manager' };
 
-/** As the query answers a coach, without the prices. */
 export const SCHEDULED_AS_COACH = {
   ...SCHEDULED_TRAINING,
   role: 'coach',

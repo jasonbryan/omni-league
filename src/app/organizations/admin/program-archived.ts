@@ -5,7 +5,6 @@ const PROGRAM_ARCHIVED = new InjectionToken<Signal<boolean>>('PROGRAM_ARCHIVED',
   factory: () => signal(false),
 });
 
-/** For a management page, so the panels inside it offer no change to an archived program. */
 export function provideProgramArchived(archived: () => Signal<boolean>): Provider {
   return { provide: PROGRAM_ARCHIVED, useFactory: archived };
 }

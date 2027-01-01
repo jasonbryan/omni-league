@@ -271,4 +271,3 @@ The process is in [dev cycle](process/dev-cycle.md) and [CI](process/ci.md).
 - **Service worker kill switch:** the build option that, when removed, makes every installed app drop its service worker.
 - **Slice:** one issue that covers one user-visible behaviour end to end, small enough for one PR.
 - **Staging:** the public test site built from `main`, reset to the demo data on every merge.
-- **System (the system):** how every agent refers to itself, never "I" or "we".

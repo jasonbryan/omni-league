@@ -15,7 +15,6 @@ describe('TeamGamesLanding', () => {
   const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
 
   beforeEach(() => {
-    // jsdom has no scrollIntoView.
     scrolled = vi.fn<() => void>();
     Element.prototype.scrollIntoView = scrolled;
   });

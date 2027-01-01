@@ -126,7 +126,6 @@ test.describe('Tournaments: pools', () => {
     await split(page, 2);
     await expect(createButton(page)).toHaveText('Create pool games');
 
-    // macOS WebKit does not focus a button on a mouse press, so the press by keyboard lands the focus there.
     await createButton(page).press('Enter');
     await expect(
       panel(page).getByRole('status').filter({ hasText: 'Pool games created' }),
@@ -170,8 +169,6 @@ test.describe('Tournaments: pools', () => {
     await expect(panel(page).locator('[data-slot="stale-note"]')).toHaveCount(0);
     await expect(createButton(page)).toBeFocused();
   });
-
-  // The page turns ready once the waitlist answers, and only then does AdminSidebar subscribe its four counts on the held socket.
 });
 
 const poolGame = (page: Page, label: string) =>
@@ -189,7 +186,6 @@ const savedStatus = (game: Locator, title: string) =>
 const scoreInput = (game: Locator, box: string) => game.locator(`input[id$="-${box}"]`);
 const gameResult = (game: Locator) => game.locator('[data-slot="game-result"]');
 
-/** Six teams in 2 pools: Pool A is Ace, Dune, and Eddy, who play Dune v Eddy, then Ace v Eddy, then Ace v Dune. */
 const ROUND_ONE_OF_A = 'Round 1: Dune v Eddy';
 
 test.describe('Tournaments: pool results', () => {
@@ -226,7 +222,6 @@ test.describe('Tournaments: pool results', () => {
   });
 });
 
-/** Pool A is Ace, Dune, and Eddy, and Pool B is Bay, Cove, and Flow. Ace and Bay win both of their games; Dune and Cove each win one. */
 const FINISH: [readonly [string, string], { a: number; b: number }][] = [
   [['Ace', 'Dune'], { a: 21, b: 10 }],
   [['Ace', 'Eddy'], { a: 21, b: 10 }],
@@ -235,8 +230,6 @@ const FINISH: [readonly [string, string], { a: number; b: number }][] = [
   [['Bay', 'Flow'], { a: 21, b: 19 }],
   [['Cove', 'Flow'], { a: 21, b: 19 }],
 ];
-
-// Pool A is a circle, each team a game up and a game down by 2 points, so only the points scored between Ace, Dune, and Eddy separate them.
 
 async function playPools(tenant: Tenant, results = FINISH) {
   for (const [teams, { a, b }] of results) {

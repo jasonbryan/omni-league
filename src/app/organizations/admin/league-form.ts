@@ -25,7 +25,6 @@ import type { AlertTexts } from './alert-text';
 import { LeagueDivision } from './league-division';
 
 export type { LeagueField };
-// The order of the page, which is the order focus follows to the first invalid field.
 export const LEAGUE_FIELDS: readonly LeagueField[] = [
   'name',
   'slug',
@@ -124,14 +123,10 @@ export class LeagueForm {
     private readonly webAddress: WebAddressCheck = NOT_CHECKED,
   ) {
     this.slugAnswer = new AnswerAtPress(webAddress, () => this.model().slug);
-    // `required` puts the attribute on both inputs; the messages are ours (`leagueInput.ts`), so
-    // the form and `leagues.create` agree.
     this.fields = form(this.model, (path) => {
       required(path.name);
       required(path.slug);
     });
-    // The source is the only location's id, not the list, so a list that emits again with the same
-    // single location does not undo the user's choice.
     const onlyLocation = computed(() => {
       const ids = available();
       return ids.length === 1 ? ids[0] : null;
@@ -153,7 +148,6 @@ export class LeagueForm {
       }),
       slug: computed(() => checkLeagueSlug(this.model().slug)?.message ?? null),
       sport: computed(() => (this.sport() === null ? LEAGUE_MESSAGES.sportEmpty : null)),
-      // Without a sport the Division choices are hidden and Sport carries the error.
       format: computed(() => {
         const sport = this.sport();
         return sport === null
@@ -185,7 +179,6 @@ export class LeagueForm {
     const changed: Record<LeagueField, () => boolean> = {
       name: () => this.fields.name().dirty(),
       slug: slugChanged,
-      // A chosen radio is always valid, so leaving it cannot show an error.
       sport: () => false,
       format: () => false,
       level: () => false,
@@ -265,7 +258,6 @@ export class LeagueForm {
     send: (values: LeagueValues) => Promise<unknown>,
   ): Promise<LeagueSubmitOutcome> {
     this.alert.set(null);
-    // Enter in Name submits before Name is left.
     this.fillDivisionFromName();
     let firstInvalid: LeagueField | null = null;
     for (const field of LEAGUE_FIELDS) {

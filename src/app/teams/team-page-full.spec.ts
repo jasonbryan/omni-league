@@ -99,7 +99,6 @@ describe('TeamPage: maximum roster size', () => {
     let scrolled: ReturnType<typeof vi.fn<() => void>>;
 
     beforeEach(() => {
-      // jsdom has no scrollIntoView.
       scrolled = vi.fn<() => void>();
       Element.prototype.scrollIntoView = scrolled;
     });

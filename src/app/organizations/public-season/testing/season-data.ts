@@ -40,7 +40,6 @@ export const SUMMER_2027: PublicSeasonData = {
   feeShownToPayer: false,
 };
 
-/** Invented names, in the order `sortName` gives. */
 export const TEAM_NAMES = [
   'Block Party',
   'Bump Set Sunburn',
@@ -89,7 +88,6 @@ export const SCHEDULE: PublicSeasonSchedule = [
   },
 ];
 
-/** A played game, a tie, a forfeit, and a game with no result yet. */
 export const PLAYED_SCHEDULE: PublicSeasonSchedule = [
   { ...SCHEDULE[0], score: { kind: 'sets', sets: [{ a: 21, b: 17 }] }, winner: 0 },
   { ...SCHEDULE[1], score: { kind: 'goals', a: 1, b: 1 } },
@@ -104,7 +102,6 @@ export const PLAYED_RESULTS = [
   null,
 ];
 
-/** A season with no published game, which hides the section. */
 export const NO_STANDINGS: PublicLeagueStandings = {
   columns: standingsColumns('beachVolleyball'),
   rows: [],
@@ -112,7 +109,6 @@ export const NO_STANDINGS: PublicLeagueStandings = {
   note: LEAGUE_STANDINGS_NOTES.beachVolleyball,
 };
 
-/** Two teams share second place. */
 export const STANDINGS: PublicLeagueStandings = {
   ...NO_STANDINGS,
   rows: [
@@ -145,7 +141,6 @@ export const SUMMER_2027_VIEW: PublicSeasonView = {
   teams: teamsPage(1),
 };
 
-/** A saved copy made before the field existed lacks it. */
 export function without<T extends object, K extends keyof T>(value: T, key: K): Omit<T, K> {
   return Object.fromEntries(Object.entries(value).filter(([name]) => name !== key)) as Omit<T, K>;
 }

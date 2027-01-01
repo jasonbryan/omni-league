@@ -21,11 +21,6 @@ export type SeasonWaitlist = NonNullable<FunctionReturnType<typeof api.waitlist.
 
 export type SeasonState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 'error';
 
-/**
- * The season, which carries what the page shows of its league, is asked once Convex has accepted the token, so its first answer is the caller's own.
- * The free agents and the waitlist are asked only once it says the caller organizes the season, so a refused caller or an unknown slug
- * requests neither.
- */
 @Injectable()
 export class SeasonContext {
   private readonly auth = inject(AuthService);
@@ -74,7 +69,6 @@ export class SeasonContext {
     return waiting ? 'loading' : 'ready';
   });
 
-  /** Listed only while the page loads: the free agents and the waitlist are skipped, not unanswered, once the season is refused or unknown. */
   readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() =>
     this.state() === 'loading' ? [this.seasonQuery, this.freeAgentsQuery, this.waitlistQuery] : [],
   );
@@ -85,18 +79,15 @@ export class SeasonContext {
 
   readonly league = computed<SeasonLeague | null>(() => this.season()?.league ?? null);
 
-  /** `null` when the list failed: the rest of the page still shows. */
   readonly freeAgents = computed<SeasonFreeAgents | null>(() =>
     this.state() === 'ready' ? (this.freeAgentsQuery.value() ?? null) : null,
   );
 
-  /** `null` when the list failed: the rest of the page still shows. */
   readonly waitlist = computed<SeasonWaitlist | null>(() =>
     this.state() === 'ready' ? (this.waitlistQuery.value() ?? null) : null,
   );
 
   constructor() {
-    // The no-access and not-found views set their own title.
     const pageTitle = inject(PageTitle);
     effect(() => {
       const season = this.season();

@@ -35,7 +35,6 @@ interface ElementClassManager {
 
 let sourceCounter = 0;
 
-/** Adds and removes classes without a `[class]` binding, which may interfere with other class bindings. */
 export function classes(computed: () => ClassValue[] | string, options: ClassesOptions = {}) {
   runInInjectionContext(options.injector ?? inject(Injector), () => {
     const elementRef = options.elementRef ?? inject(ElementRef);
@@ -73,9 +72,6 @@ export function classes(computed: () => ClassValue[] | string, options: ClassesO
       setupGlobalObserver(platformId);
       observedElements.add(element);
 
-      // Suppress transitions until the first effect writes correct classes and
-      // the browser has painted them. This prevents CSS transition animations
-      // during hydration when classes change from SSR state to client state.
       if (isPlatformBrowser(platformId)) {
         manager.previousTransition = element.style.getPropertyValue('transition');
         manager.previousTransitionPriority = element.style.getPropertyPriority('transition');
@@ -96,9 +92,6 @@ export function classes(computed: () => ClassValue[] | string, options: ClassesO
 
       updateElement(manager!);
 
-      // Re-enable transitions after the first effect writes correct classes.
-      // Deferred to next animation frame so the browser paints the class change
-      // with transitions disabled first, then re-enables them.
       if (manager!.transitionsSuppressed) {
         manager!.transitionsSuppressed = false;
         manager!.restoreRafId = requestAnimationFrame(() => {
@@ -128,7 +121,6 @@ export function classes(computed: () => ClassValue[] | string, options: ClassesO
       }
     });
 
-    /** This effect tracks changes to the computed classes. `afterRenderEffect` would be ideal, but it doesn't run in SSR contexts, so a standard effect is used, which works in both browser and SSR. */
     effect(updateClasses);
   });
 }
@@ -202,8 +194,6 @@ function updateElement(manager: ElementClassManager): void {
       source.classes.forEach((className) => allSourceClasses.add(className));
     }
 
-    // Only consider classes as "base" if they're not produced by any source
-    // This prevents SSR-rendered classes from being preserved as base classes
     currentClasses.forEach((className) => {
       if (!allSourceClasses.has(className)) {
         manager.baseClasses.add(className);

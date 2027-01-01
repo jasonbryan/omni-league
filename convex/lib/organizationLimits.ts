@@ -12,7 +12,6 @@ export const CONNECTED_ACCOUNTS_PER_USER = 3;
 const WINDOW_DAYS = 30;
 const WINDOW_MS = WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
-/** The most memberships, and the most created organizations, that one check reads the bills of. At the limit above, creating this many takes over five years. */
 const ORGANIZATIONS_CHECKED = 200;
 
 export type LimitRefusal =
@@ -20,18 +19,15 @@ export type LimitRefusal =
       code: 'organization_limit' | 'connected_account_limit';
       limit: number;
       windowDays: number;
-      /** From this moment the user is under the limit again. */
       retryAt: number;
     }
   | {
       code: 'platform_bill_past_due';
-      /** Only for a user who may open the Payments page there. `mayPay` tells whether they may pay the bill themselves. */
       organization?: { name: string; slug: string; mayPay: boolean };
     };
 
 const refused = (refusal: LimitRefusal) => new ConvexError(refusal);
 
-/** Counts the creator too, so leaving an organization or a role there does not leave its bill behind. */
 async function pastDueOrganizationsOf(
   ctx: Ctx,
   userId: Id<'users'>,
@@ -96,7 +92,6 @@ async function assertOwesNoBill(ctx: Ctx, userId: Id<'users'>): Promise<void> {
   });
 }
 
-/** `newest` holds at most `limit` rows of the window, newest first, so the last one is the first whose end lets the user go on. */
 function assertUnderLimit(
   code: 'organization_limit' | 'connected_account_limit',
   limit: number,
@@ -107,7 +102,6 @@ function assertUnderLimit(
   throw refused({ code, limit, windowDays: WINDOW_DAYS, retryAt: blocking + WINDOW_MS });
 }
 
-/** Runs in the mutation that inserts the organization, so two at once cannot both pass. */
 export async function assertMayCreateOrganization(ctx: Ctx, userId: Id<'users'>): Promise<void> {
   await assertOwesNoBill(ctx, userId);
   const newest = await ctx.db
@@ -120,7 +114,6 @@ export async function assertMayCreateOrganization(ctx: Ctx, userId: Id<'users'>)
   assertUnderLimit('organization_limit', ORGANIZATIONS_PER_USER, newest);
 }
 
-/** Runs in the mutation that inserts the connected account's row, for the same reason. */
 export async function assertMayConnectAccount(ctx: Ctx, userId: Id<'users'>): Promise<void> {
   await assertOwesNoBill(ctx, userId);
   const newest = await ctx.db

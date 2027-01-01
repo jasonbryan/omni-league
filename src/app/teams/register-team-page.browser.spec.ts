@@ -56,7 +56,6 @@ async function paused(open: Open): Promise<Opened> {
   return o;
 }
 
-/** The link back, then the form's field and button, or the card's own link. */
 const STATES = [
   { state: 'pay', show: (open: Open) => open(), stops: 3 },
   { state: 'pay with a shown fee', show: (open: Open) => open(FEE_SHOWN), stops: 3 },

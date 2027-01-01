@@ -14,7 +14,6 @@ export {
   type StripeGatewayErrorCode,
 } from './gatewayError';
 
-// Each stripe minor pins a newer version; the webhook endpoints must use this one too.
 const STRIPE_API_VERSION = '2026-09-30.endive';
 
 export interface IdempotentRequest {
@@ -47,7 +46,6 @@ export interface StripeAccountLink {
   expiresAt: number;
 }
 
-/** Runs the call on a connected account. */
 export interface ConnectedRequest {
   stripeAccount: string;
 }
@@ -68,7 +66,6 @@ export interface StripeCheckoutSessionState {
 
 export interface CreateInvoiceParams {
   platformBillId: string;
-  /** The account to bill. The platform itself is the merchant. */
   stripeAccountId: string;
 }
 
@@ -95,14 +92,11 @@ export interface StripeGateway {
         request: IdempotentRequest & ConnectedRequest,
       ): Promise<StripeCheckoutSession>;
       retrieve(sessionId: string, request: ConnectedRequest): Promise<StripeCheckoutSessionState>;
-      /** Closes an open session. Stripe refuses one that the payer has completed or that has expired. */
       expire(sessionId: string, request: IdempotentRequest & ConnectedRequest): Promise<void>;
     };
   };
   invoices: {
-    /** A draft with no items, which Stripe never finalizes by itself. */
     create(params: CreateInvoiceParams, request: IdempotentRequest): Promise<{ id: string }>;
-    /** The one answer that says whether a payment is processing. */
     retrieve(invoiceId: string): Promise<StripeInvoice>;
     finalize(invoiceId: string, request: IdempotentRequest): Promise<StripeInvoice>;
   };
@@ -226,14 +220,12 @@ class StripeApiGateway implements StripeGateway {
                 product_data: { name },
               },
             })),
-            // Stripe refuses a fee of 0.
             ...(params.applicationFee > 0 && {
               payment_intent_data: { application_fee_amount: params.applicationFee },
             }),
             client_reference_id: params.paymentId,
             metadata: { paymentId: params.paymentId, organizationId: params.organizationId },
             ...(params.customerEmail !== undefined && { customer_email: params.customerEmail }),
-            // The fee was worked out on this amount, in this currency.
             adaptive_pricing: { enabled: false },
             success_url: params.successUrl,
             cancel_url: params.cancelUrl,
@@ -313,7 +305,6 @@ class StripeApiGateway implements StripeGateway {
       stripeInvoiceOf(
         await stripeClient().invoices.finalizeInvoice(
           invoiceId,
-          // Stripe emails the invoice only while it advances by itself.
           { auto_advance: true },
           { idempotencyKey },
         ),

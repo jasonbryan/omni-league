@@ -199,7 +199,6 @@ export class LimitEditForm implements OnInit {
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
 
-  /** Starts from the limit when Edit was pressed, so a live change while the organizer types does not overwrite their text. */
   ngOnInit(): void {
     const current = this.spec().current;
     this.model.set({ value: current === undefined ? '' : String(current) });

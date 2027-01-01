@@ -141,7 +141,7 @@ describe('takeover by several processes', () => {
   async function exitedProcessPid() {
     const child = spawn(process.execPath, ['-e', '']);
     await new Promise((resolve) => child.on('exit', resolve));
-    return /** @type {number} */ (child.pid);
+    return child.pid;
   }
 
   it('leaves a live lock alone when the file it saw as dead has since been replaced', () => {
@@ -203,7 +203,7 @@ describe('processIsAlive', () => {
   it('is true for this process and false for an exited one', async () => {
     assert.equal(processIsAlive(process.pid), true);
     const child = spawn(process.execPath, ['-e', '']);
-    const pid = /** @type {number} */ (child.pid);
+    const pid = child.pid;
     await new Promise((resolve) => child.on('exit', resolve));
     assert.equal(processIsAlive(pid), false);
   });

@@ -14,7 +14,6 @@ export function publishedSeasonsEarliestFirst(seasons: readonly SeasonFormat[]):
     .sort((a, b) => (a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0));
 }
 
-/** A draft season follows a format change and a published season keeps its own, so the hint names the published ones and the format they hold. */
 export function formatHint(
   published: readonly Pick<SeasonFormat, 'name' | 'formatName'>[],
 ): string {

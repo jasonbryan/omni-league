@@ -22,7 +22,6 @@ function eventsOf(
     .take(OUTCOME_READ_CAP);
 }
 
-/** Tells the owner about the Stripe events of the day before that only they can settle. */
 export const send = internalMutation({
   args: {},
   returns: v.null(),

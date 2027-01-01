@@ -11,13 +11,8 @@ export type PageWindowItem =
 
 const ALL_PAGES_UP_TO = 5;
 
-// With 44px touch buttons, Previous, five pages, and Next are wider than 320px.
 const ALL_PAGES_NARROW_UP_TO = 4;
 
-/**
- * Below 640px the list keeps the first, the current, and the last page (`1 … 3 … 6`), so the control fits at 320px.
- * Each gap is placed so that, with the other view's items and gaps hidden, the list reads in order.
- */
 export function pageWindow(page: number, pageCount: number): PageWindowItem[] {
   if (pageCount <= ALL_PAGES_NARROW_UP_TO) {
     return Array.from({ length: pageCount }, (_, i) => ({
@@ -58,10 +53,6 @@ export function rangeText(page: number, total: number, shown?: number): string {
   return `${first}–${last} of ${total}`;
 }
 
-/**
- * Each link is built from the query result's page numbers only, so the server HTML holds no value from the request's query string.
- * It renders only when the list's `total` is more than one page, from the query result and never from the rows on screen.
- */
 @Component({
   selector: 'app-page-control',
   imports: [NgIcon, HlmPaginationImports],
@@ -164,7 +155,6 @@ export class PageControl {
   readonly page = input.required<number>();
   readonly pageCount = input.required<number>();
   readonly total = input.required<number>();
-  /** The rows on screen, when a row can leave the page after the query answered. */
   readonly shown = input<number | undefined>(undefined);
   readonly path = input.required<string>();
   readonly fragment = input.required<string | undefined>();

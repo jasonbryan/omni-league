@@ -200,7 +200,6 @@ async function populate(s: Setup) {
   });
 }
 
-/** Sets the date after the insert, so the expected order does not depend on the test clock. */
 async function addFreeAgent(s: Setup, name: string, at: string) {
   await s.t.run(async (ctx) => {
     const { _id } = await insertFreeAgent(ctx, await season(ctx, s.summerId), s.users[name]._id);

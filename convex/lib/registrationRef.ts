@@ -1,8 +1,6 @@
-// A place one person takes in a camp session, a training series, or one class, with no team.
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 
-/** At most one is set. */
 export const registrationIdFields = {
   campRegistrationId: v.optional(v.id('campRegistrations')),
   trainingRegistrationId: v.optional(v.id('trainingRegistrations')),
@@ -17,7 +15,6 @@ export type RegistrationRef =
   | { campRegistrationId: Id<'campRegistrations'> }
   | { trainingRegistrationId: Id<'trainingRegistrations'> };
 
-/** A training registration with a `classId` is for that class, and one without is for the series. */
 export type RegistrationDoc = Doc<'campRegistrations'> | Doc<'trainingRegistrations'>;
 
 export function isCampRegistration(

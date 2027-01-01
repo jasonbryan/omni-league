@@ -51,10 +51,6 @@ const KINDS = [
   },
 ];
 
-/**
- * @param {string} text
- * @returns {string[]}
- */
 function overlayDefaultProblems(text) {
   const call = text.match(/\bprovideSpartanOverlay\(([^)]*)\)/);
   const passed = new Set((call?.[1] ?? '').split(',').map((name) => name.trim()));

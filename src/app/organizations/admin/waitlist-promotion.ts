@@ -17,9 +17,7 @@ export type PromotionResult =
 interface Promotion<EntryId> {
   entryId: EntryId;
   name: string;
-  /** Why this row cannot be promoted now, which is shown without asking the server. */
   blocked?: string | undefined;
-  /** Read once the place is given, so it names the program as it is then. */
   promotedDescription: () => string;
 }
 
@@ -35,7 +33,6 @@ interface Refusal {
   supportSettles: boolean;
 }
 
-/** Only the message of a refusal worded for the organizer is shown: any other failure's message is server detail. */
 function refusalOf(error: unknown, name: string, codes: readonly string[]): Refusal | null {
   if (!(error instanceof ConvexError)) return null;
   const data: unknown = error.data;
@@ -52,12 +49,10 @@ function refusalOf(error: unknown, name: string, codes: readonly string[]): Refu
     : null;
 }
 
-/** Promote acts at once, with no confirmation: it only gives the person the place they waited for, and the result says what happened. */
 export function injectWaitlistPromotion<EntryId extends string>(options: {
   send: (entryId: EntryId) => Promise<unknown>;
   refusalCodes: readonly string[];
   resultAlert: () => AdminAlert | AdminOfflineAlert | undefined;
-  /** Takes focus when there is no result alert to take it. */
   headingSelector: string;
   paymentsViewer: () => PaymentsViewer;
 }): WaitlistPromotion<EntryId> {
@@ -67,7 +62,6 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
   const promoting = signal<EntryId | null>(null);
   const result = signal<PromotionResult | null>(null);
 
-  /** The result takes focus: after a promotion the row and its button are gone. */
   function show(shown: PromotionResult): void {
     result.set(shown);
     afterNextRender(

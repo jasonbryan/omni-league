@@ -140,7 +140,6 @@ async function expectRosterCountsMatchRecount(s: Setup): Promise<void> {
   }
 }
 
-/** Ids no row holds: a row inserted and deleted again. */
 async function deletedIds(s: Setup) {
   return s.t.run(async (ctx: MutationCtx) => {
     const freeAgentId = await ctx.db.insert('freeAgents', {
@@ -222,7 +221,6 @@ describe('freeAgents.place', () => {
 
   test('refuses a free agent who holds a rostered entry in the season, and writes nothing', async () => {
     const s = await setup();
-    // The writer lets a waiting free agent hold only a placement entry, so one stands in for the rostered entry.
     const otherTeam = await s.t.run(async (ctx) => {
       const id = await insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', s.summer))!, {
         name: 'Sand Sharks',

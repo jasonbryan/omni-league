@@ -35,7 +35,6 @@ const SPLIT = { ...TEAM_ONLY, playerPriceCents: 6_000 } as const;
 const FREE = { teamPriceCents: null, minimumRosterSize: 4 } as const;
 const PLAYER_ONLY = { ...FREE, playerPriceCents: 6_000 } as const;
 
-/** The season and the tournament start on 2030-06-01. */
 const LAST_MOMENT_BEFORE_START = Date.parse('2030-06-01T11:59:59.999Z');
 const FIRST_MOMENT_OF_START = Date.parse('2030-06-01T12:00:00Z');
 
@@ -67,7 +66,6 @@ async function payForTeam(world: PaymentWorld) {
   return payment;
 }
 
-/** A team whose paid team payment carried its 4 players. */
 async function paidWorld(options: Parameters<typeof paymentWorld>[0]) {
   const world = await paymentWorld({ ...options, rostered: 4 });
   const teamPayment = await payForTeam(world);
@@ -422,7 +420,6 @@ describe.each(PARENTS)('the place of a player who leaves before the %s starts', 
       releasedFromAssessmentId: released._id,
     });
 
-    // The place is free from then on, also after the start.
     vi.setSystemTime(FIRST_MOMENT_OF_START);
     const entryId = await accept(world, world.player);
 
@@ -506,7 +503,6 @@ describe.each(PARENTS)('the place of a player who leaves before the %s starts', 
     expect(await rowsOf(world, leaving)).toMatchObject([
       { status: 'carried', releasedAt: FIRST_MOMENT_OF_START },
     ]);
-    // It went to the player who has been on the team longest without a place.
     expect(await rowsOf(world, await rosteredEntry(world, world.captain))).toMatchObject([
       { status: 'prepaid_slot', paymentId: payment._id },
     ]);
@@ -527,7 +523,6 @@ describe.each(PARENTS)('the place of a player who leaves before the %s starts', 
     const leaving = await accept(world, world.player);
     await world.startPlayer(world.player, leaving);
     await deliver(world, checkoutEvent(await newest(world), 'completed'));
-    // The captain's other 3 places are unpaid, so the freed one goes to the captain.
     await remove(world, leaving);
 
     await world.start();
@@ -650,7 +645,6 @@ describe('the place of a player who leaves a season with games before its start 
   const DAY_AFTER = '2030-05-26';
   const AFTER_START = '2030-06-05';
 
-  /** Two confirmed teams beside Sand Sharks play the games, which the league's organizer schedules. */
   async function withSchedule(world: PaymentWorld) {
     const { t, season: seasonId } = world;
     const organizer = world.as(world.leagueOrganizer);
@@ -762,7 +756,6 @@ describe('the place of a player who leaves a season with games before its start 
     await expectPlaceKept(world, () => deleteAccount(world, world.rival));
   });
 
-  /** A player whose own payment, which pays for their place, is pending. */
   async function payingWorld() {
     const world = await paymentWorld({ ...PLAYER_ONLY, rostered: 2 });
     const leaving = await accept(world, world.player);
@@ -921,7 +914,6 @@ describe('the place of a player who leaves a tournament once its games are made'
 });
 
 describe('the place of a player who leaves a tournament whose start date moves', () => {
-  /** A start date cannot come before the registration deadline. */
   const closeRegistrationEarly = (world: PaymentWorld) =>
     world.t.run((ctx) =>
       ctx.db.patch('tournaments', world.gulf, { registrationDeadline: '2030-05-10' }),
@@ -934,7 +926,6 @@ describe('the place of a player who leaves a tournament whose start date moves',
     const organizer = world.as(world.organizer);
     const held = () =>
       world.t.run(async (ctx) => editableOf((await ctx.db.get('tournaments', world.gulf))!));
-    /** As an organizer saves the form. */
     const moveStart = async (startDate: string): Promise<Change> => {
       const expected = await held();
       return organizer.mutation(api.tournaments.updateDetails, {
@@ -950,7 +941,6 @@ describe('the place of a player who leaves a tournament whose start date moves',
         tournamentId: world.gulf,
         ...change,
       });
-    /** One player leaves and another comes, which bills a late addition where the place stays behind. */
     const swap = async (
       leaving: Id<'rosterEntries'> | undefined,
       coming: Person,
@@ -1147,7 +1137,6 @@ describe.each(PARENTS)('who sees which players of a %s team are not active', (pa
   });
 });
 
-/** A small seeded generator, so a failing sequence runs again the same way. */
 function randomFrom(seed: number): (below: number) => number {
   let state = seed;
   return (below) => {
@@ -1158,7 +1147,6 @@ function randomFrom(seed: number): (below: number) => number {
 
 describe('any order of joining, leaving, and paying, on both sides of the start', () => {
   const PRICINGS = { TEAM_ONLY, SPLIT, PLAYER_ONLY, FREE };
-  /** When places stop passing on, halfway through each sequence. */
   const ENDS = [
     { parent: 'season', end: 'the start' },
     { parent: 'tournament', end: 'the start' },
@@ -1238,7 +1226,6 @@ describe('any order of joining, leaving, and paying, on both sides of the start'
         onTeam(async (ctx) => {
           const entry = await anEntry(ctx);
           const user = entry && (await ctx.db.get('users', entry.userId));
-          // The captain stays, so someone can start the team payment.
           if (user && user._id !== world.captain.userId)
             await deleteUserRecord(ctx, user.authUserId);
         }),

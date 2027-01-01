@@ -26,7 +26,6 @@ class Host {
   };
 }
 
-/** A table of `teams` rows with Shore Thing in `place`, shared with the next row when `shared`. */
 function standingsWith(teams: number, place: number, shared: boolean) {
   const rows = Array.from({ length: teams }, (_, index) => {
     const own = index + 1;

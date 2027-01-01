@@ -188,7 +188,6 @@ export const PORT_ARANSAS: PublicOrganizationPage = {
   leagues: [],
 };
 
-/** One page of a list as `listPublicLeagues` and `listPublicLocations` return it. */
 export function listPage<T>(rows: readonly T[], requested: number, total = rows.length) {
   const { page, pageCount } = pageOf(total, requested);
   return {
@@ -203,7 +202,6 @@ const SOCCER_LEAGUE_COUNT = 12;
 const SOCCER_LOCATION_COUNT = 8;
 const twoDigits = (n: number) => String(n).padStart(2, '0');
 
-/** 26 leagues and 14 locations, as Confluence Sport & Social: soccer has 12 leagues and 8 locations, softball the rest. */
 export const PAGED: PublicOrganizationPage = {
   name: 'Confluence Sport & Social',
   slug: 'confluence-sport-social',
@@ -234,7 +232,6 @@ export const PAGED: PublicOrganizationPage = {
   })),
 };
 
-/** The results for one URL: the organization page, or the sport view of `segment`. */
 export function pagedResults(
   page: PublicOrganizationPage,
   pages: {
@@ -317,7 +314,6 @@ const SAND_FACETS = SAND_DIVISIONS.map(([, gender, playersPerSide, level]) => ({
   ageGroup: 'adult' as const,
 }));
 
-/** One sport and seven leagues, as the e2e seed of the filters, with a facet per league in name order. */
 export const SAND: PublicOrganizationPage = {
   name: 'Sand Org',
   slug: 'sand',
@@ -345,7 +341,6 @@ export const SAND: PublicOrganizationPage = {
   facets: SAND_FACETS,
 };
 
-/** The results for one URL of `SAND`, its leagues filtered as the query filters them. */
 export function sandResults(
   args: Partial<DivisionFilters> & { page?: number; locations?: number } = {},
 ): Record<string, unknown> {

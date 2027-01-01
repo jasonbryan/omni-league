@@ -4,7 +4,6 @@ import { FragmentLanding } from '../../core/fragment-landing';
 export const SCHEDULE_FRAGMENT = 'schedule';
 const TRAINING_PATH = /^\/app\/organizations\/[^/]+\/training\/[^/]+$/;
 
-/** Provided by the training page, which renders the form only once `getForManagement` answers. */
 @Injectable()
 export class TrainingScheduleLanding extends FragmentLanding {
   constructor() {

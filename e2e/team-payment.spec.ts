@@ -32,7 +32,6 @@ test('captains pay the team price, from the team page and as they register, a te
   page,
   browser,
 }) => {
-  // The captain also runs the organization, so one account does both halves of the journey.
   const captain = newUser('Captain');
   await signUp(page, captain);
   const tenant = await seedTenant({
@@ -97,7 +96,6 @@ test('captains pay the team price, from the team page and as they register, a te
   ]);
   await payment.getByRole('button', { name: 'Pay $400.00' }).click();
 
-  // The fake Stripe sends the browser straight back.
   await page.waitForURL(/\?payment=\w+$/);
   await expect(payment.getByRole('status')).toHaveText('Payment processing…');
   await expect(payment.getByRole('button')).toHaveCount(0);
@@ -174,7 +172,6 @@ test('captains pay the team price, from the team page and as they register, a te
         fee: 2_000,
       },
     ]);
-    // The finished form and Checkout left no page of their own behind the team page.
     await otherCaptainPage.goBack();
     await expect(otherCaptainPage).toHaveURL(`${baseURL}${seasonPage}`);
   } finally {
@@ -199,7 +196,6 @@ test('captains pay the team price, from the team page and as they register, a te
   } finally {
     await lastPlayerPage.context().close();
   }
-  // The captain's page is still open and was not reloaded.
   await expect(confirmation).toHaveText('Confirmed');
 
   await page.goto(
@@ -216,7 +212,6 @@ test('captains pay the team price, from the team page and as they register, a te
     'Team price due',
   ]);
 
-  // Dig Deep paid the organizer in cash; Block Party's Checkout is still open.
   const digDeep = page.locator('#teams-list > li').filter({ hasText: 'Dig Deep' });
   const markDigDeep = digDeep.getByRole('button', { name: 'Mark paid offline for Dig Deep' });
   await markDigDeep.click();

@@ -122,7 +122,6 @@ async function gamesOfTeamOn(
   return [...asTeamA, ...asTeamB];
 }
 
-/** Every write of a game a caller sends checks here, an undo too, so none can name a team or a location from elsewhere. */
 async function requireValidGame(
   ctx: ReadCtx,
   { season, league }: { season: Doc<'seasons'>; league: Doc<'leagues'> },
@@ -149,7 +148,6 @@ async function requireValidGame(
       restoring,
     }),
   );
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   if (refusal) throw new ConvexError({ ...refusal });
 }
 
@@ -213,7 +211,6 @@ export const undoUpdate = mutation({
     const access = requireNotArchived(await requireLeagueGameOrganizer(ctx, gameId));
     const { game, season } = access;
     if (game.status !== written.status || !holds(game, written)) refuse('changedSince');
-    // Every date a published game has held is on or after this one, so an earlier date is a caller's own value.
     const firstDate = season.earliestPublishedGameDate;
     if (game.status === 'published' && firstDate !== undefined && earlier.date < firstDate) {
       throw new Error('Not allowed');
@@ -253,7 +250,6 @@ export const undoRemove = mutation({
 export const removeDrafts = mutation({
   args: {
     seasonId: v.id('seasons'),
-    /** How many drafts the page showed. A different number now refuses the delete. */
     expected: v.number(),
   },
   returns: v.object({ removed: v.array(leagueGameValuesValidator) }),
@@ -272,7 +268,6 @@ export const undoRemoveDrafts = mutation({
   handler: async (ctx, { seasonId, games }) => {
     const access = requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     if (games.length > SEASON_GAMES_LIMIT) throw new Error('Not allowed');
-    // Counted once: a count before each insert would read more documents than one transaction may.
     await requireRoomForGames(ctx, seasonId, games.length);
     for (const game of games) {
       await requireValidGame(ctx, access, game, { restoring: true });
@@ -284,7 +279,6 @@ export const undoRemoveDrafts = mutation({
 
 const distinct = (values: readonly unknown[]) => new Set(values).size === values.length;
 
-/** A rule the form shows is refused with its words; anything no form sends is not allowed. */
 async function requireRoundRobinSettings(
   ctx: ReadCtx,
   { season, league }: { season: Doc<'seasons'>; league: Doc<'leagues'> },
@@ -333,7 +327,6 @@ export const generate = mutation({
   args: {
     seasonId: v.id('seasons'),
     settings: roundRobinSettingsValidator,
-    /** The games the page showed, so none is made that the organizer has not seen. */
     expected: v.array(leagueGameValuesValidator),
   },
   returns: v.object({ made: v.array(generatedGameValidator) }),
@@ -355,7 +348,6 @@ export const generate = mutation({
   },
 });
 
-/** Keeps a game edited or published since, and passes over one already deleted. */
 export const undoGenerate = mutation({
   args: { seasonId: v.id('seasons'), made: v.array(generatedGameValidator) },
   returns: v.object({ removedIds: v.array(v.id('leagueGames')), keptCount: v.number() }),
@@ -379,13 +371,10 @@ export const undoGenerate = mutation({
   },
 });
 
-/** Keeps the reports, as every result does, so clearing it shows them again. */
 export const confirmResult = mutation({
   args: {
     gameId: v.id('leagueGames'),
-    /** The team whose report the organizer confirms. */
     teamId: v.id('teams'),
-    /** The `reportedAt` the organizer was shown, so a score the team sent since is not confirmed unseen. */
     expected: v.number(),
   },
   returns: changedResultValidator,
@@ -401,7 +390,6 @@ export const confirmResult = mutation({
   },
 });
 
-/** The `resultEnteredAt` the page was shown, absent when the game had no result. */
 const expectedField = { expected: v.optional(v.number()) };
 
 export const enterResult = mutation({
@@ -434,7 +422,6 @@ export const enterForfeit = mutation({
   },
 });
 
-/** Allowed whatever the game's date and its teams' confirmations, because it adds nothing that counts. */
 export const clearResult = mutation({
   args: { gameId: v.id('leagueGames'), expected: v.number() },
   returns: changedResultValidator,
@@ -526,7 +513,6 @@ export const listForOrganizer = query({
       locationName: v.string(),
       status: leagueGameStatusValidator,
       result: v.union(v.null(), leagueResultViewValidator),
-      /** Team A's first, each team's latest. */
       reports: v.array(
         v.object({ teamId: v.id('teams'), score: scoreValidator, reportedAt: v.number() }),
       ),
@@ -568,16 +554,12 @@ const teamGameValidator = v.object({
   gameId: v.id('leagueGames'),
   date: v.string(),
   startTime: v.string(),
-  /** Team A, then team B: one is the team asked about, and the other its opponent. */
   teams: v.array(v.object({ teamId: v.id('teams'), name: v.string() })),
   locationName: v.string(),
   result: v.union(v.null(), leagueResultViewValidator),
-  /** Set for the team's captain alone. */
   captain: v.optional(
     v.object({
-      /** The team's own report; the other team's stays with the organizer. */
       report: v.union(v.null(), v.object({ score: scoreValidator, reportedAt: v.number() })),
-      /** The game has no result and both teams are confirmed. The date is not part of it, because a query is not rerun as time passes. */
       canReport: v.boolean(),
       reportFrom: v.string(),
       opponentConfirmed: v.boolean(),
@@ -588,9 +570,7 @@ const teamGameValidator = v.object({
 const teamGamesValidator = v.object({
   sport: sportValidator,
   setsPerGame: v.number(),
-  /** Set for the team's captain alone: the team's own state, with what it still needs. */
   captain: v.optional(v.object(confirmationFields)),
-  /** Games with no result in date and time order, then games with a result, latest first. */
   games: v.array(teamGameValidator),
 });
 
@@ -627,7 +607,6 @@ export const forTeam = query({
     const season = own?.seasonId && (await ctx.db.get('seasons', own.seasonId));
     if (!own || !league || !season) throw forbidden();
     const { user } = await requireSeasonMemberOrOrganizer(ctx, own);
-    // The captain's part is only for reporting scores, which an archived league does not take.
     const isCaptain = own.captainUserId === user._id && league.status !== 'archived';
     const team = lookup(ctx, 'teams');
     const location = lookup(ctx, 'locations');
@@ -668,13 +647,12 @@ export const forTeam = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published schedule, read by an anonymous public page, with no identity read and no ids returned.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listPublic = query({
   args: seasonSlugsValidator.fields,
   returns: publicSeasonScheduleValidator,
   handler: async (ctx, slugs): Promise<PublicSeasonSchedule> => {
     const found = await findSeasonBySlugs(ctx, slugs);
-    // A draft answers like an unknown season, as the season page's query does.
     if (found?.league.status !== 'published' || found.season.status !== 'published') return [];
     const games = await ctx.db
       .query('leagueGames')

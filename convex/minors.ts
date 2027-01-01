@@ -6,7 +6,7 @@ import { getCurrentUser } from './lib/users';
 
 const savedMinorValidator = v.object({ minorId: v.id('minors'), name: v.string() });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- the caller's own minors only, found from ctx.auth (getCurrentUser); no argument names a user, and an anonymous caller gets [].
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMine = query({
   args: {},
   returns: v.array(savedMinorValidator),

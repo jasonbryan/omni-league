@@ -69,7 +69,6 @@ export const publishedText = (count: number): string => `${gamesText(count)} pub
 export const NOTHING_TO_PUBLISH =
   "No draft game can be published yet: each has a team that isn't confirmed or a date that has passed.";
 
-/** Why Publish schedule does nothing, or `null` when it can publish. */
 export function publishBlockedText(
   seasonPublished: boolean,
   plan: PublishPlan<unknown>,
@@ -102,7 +101,6 @@ export interface NamedGame {
   teamB: { name: string };
 }
 
-/** Tells one row's buttons from another's for a screen reader. */
 export function gameName({ date, startTime, teamA, teamB }: NamedGame): string {
   return `${teamA.name} v ${teamB.name}, ${formatGameDay(date)}, ${formatGameTime(startTime)}`;
 }

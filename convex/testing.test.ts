@@ -8,7 +8,6 @@ import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import * as testing from './testing';
 import { modules } from './test.setup';
 
-// The getter defers the read until `reset` runs, after the assignment below.
 const fixture = vi.hoisted((): { schema: unknown } => ({ schema: undefined }));
 vi.mock('./schema', () => ({
   get default() {

@@ -1,7 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Subject } from 'rxjs';
 
-/** Counts the saves and account requests under way, so the app never reloads between a request and its answer. */
 @Injectable({ providedIn: 'root' })
 export class ChangesInFlight {
   private count = 0;

@@ -145,8 +145,6 @@ const HEADING = '#schedule-heading';
 const editButton = (gameId: Id<'leagueGames'>) => `button[data-edit-game-id="${gameId}"]`;
 const deleteButton = (gameId: Id<'leagueGames'>) => `button[data-delete-game-id="${gameId}"]`;
 
-// A table row ignores padding and a table cell ignores margin, so those need no `xl` counterpart. Every
-// class here adds to the stylesheet of the first load.
 const ROW = 'block py-2 xl:table-row';
 const CELL_BASE = 'block px-4 md:px-5 xl:table-cell xl:align-top';
 const CELL = `${CELL_BASE} py-0.5 xl:p-3`;
@@ -154,10 +152,6 @@ const DATE_CELL = `${CELL_BASE} -mt-2 mb-2 bg-muted py-2.5 text-start whitespace
 const ACTIONS_CELL = `${CELL_BASE} pt-2 xl:p-2`;
 const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
 
-/**
- * One table: below `xl` its rows stack, and a day's date stands above its first game. The roles are
- * written out because a browser drops a table's own when its `display` changes.
- */
 @Component({
   selector: 'app-season-schedule',
   imports: [
@@ -276,7 +270,6 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
         @if (archived() ? null : outcome(); as outcome) {
           <div class="px-4 pt-4 md:px-5">
             <div #statusBox tabindex="-1" [class]="statusClass">
-              <!-- One item, so a long text wraps beside its icon. -->
               <span class="flex items-center gap-3">
                 <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
                 <span class="font-medium">{{ outcome.text }}</span>
@@ -528,7 +521,6 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
         </div>
       }
     </section>
-    <!-- The fragment links are explicit: a bare #add-game would resolve against <base href="/"> to the home page. -->
     <ng-template #addLink let-look="look">
       <a
         data-add-link
@@ -635,7 +627,6 @@ export class SeasonSchedule {
   protected readonly setsPerGame = computed(() => setsPerGameOfSeason(this.season()));
   protected readonly archived = injectProgramArchived();
   protected readonly canAdd = computed(() => this.season().teams.length >= 2 && !this.archived());
-  /** Without the schedule the form would ignore the games already on it. */
   protected readonly canGenerate = computed(
     () =>
       this.answer() !== undefined &&
@@ -643,7 +634,6 @@ export class SeasonSchedule {
       this.canAdd() &&
       this.season().endDate >= this.today(),
   );
-  /** What Generate games opens with after its games, or every draft, were taken back. */
   protected readonly generateDraft = signal<RoundRobinDraft | null>(null);
   protected readonly generateSource = computed<RoundRobinSource>(() => {
     const { startDate, endDate, registrationDeadline, teams } = this.season();
@@ -665,7 +655,6 @@ export class SeasonSchedule {
       ? 'No games yet. Generate a round robin, or add games one at a time. Nobody sees them until you publish the schedule.'
       : "No games yet. Add the first game, then publish the schedule when it's ready.";
   });
-  /** The empty state then holds the buttons. */
   protected readonly empty = computed(() => !this.failed() && this.answer()?.length === 0);
   protected readonly plan = computed(() => planPublish(this.games(), this.today()));
   protected readonly drafts = computed(() =>
@@ -710,7 +699,6 @@ export class SeasonSchedule {
   protected readonly undoNote = signal<string | null>(null);
   protected readonly outcome = signal<Outcome | null>(null);
   protected readonly failure = signal<ConfirmAlertView | null>(null);
-  /** The game whose delete was refused, and why, which its row says while the reason holds. */
   protected readonly refusedDelete = linkedSignal<readonly ScheduleGame[], RefusedDelete | null>({
     source: this.games,
     computation: (games, previous) => {
@@ -819,14 +807,12 @@ export class SeasonSchedule {
     });
   }
 
-  /** With no games to work them out from, the kept settings wait for the next opening. */
   protected generateClosed(): void {
     if (this.games().length > 0) this.generateDraft.set(null);
     this.leaveFormFragment();
     this.focusIfOpenerGone();
   }
 
-  /** So Back or a reload does not open the closed form again. */
   private leaveFormFragment(): void {
     const { fragment } = this.route.snapshot;
     if (fragment !== ADD_GAME_FRAGMENT && fragment !== GENERATE_GAMES_FRAGMENT) return;
@@ -911,11 +897,9 @@ export class SeasonSchedule {
     });
   }
 
-  /** `expected` is the count the organizer agreed to, so the server refuses drafts that changed since. */
   private async removeDrafts(expected: number): Promise<void> {
     if (this.deleting() !== null) return;
     const drafts = this.drafts();
-    // Read before the call, while the games the settings come from are still listed.
     const draft =
       drafts.length === this.games().length ? startingDraft(this.generateSource()) : null;
     this.deleting.set('drafts');
@@ -1015,7 +999,6 @@ export class SeasonSchedule {
     panel.open(opener);
   }
 
-  /** The panel returns focus to its opener, which a change to the schedule can have removed. */
   private focusIfOpenerGone(): void {
     const opened = this.opened;
     if (opened && !opened.opener.isConnected) this.focusFirstOf(...opened.fallbacks);
@@ -1050,7 +1033,6 @@ export class SeasonSchedule {
     this.refusedDelete.set(null);
   }
 
-  /** The control pressed has gone: its row, the dialog, or Undo. */
   private report(outcome: Outcome): void {
     this.outcome.set(outcome);
     this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());

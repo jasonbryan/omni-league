@@ -28,11 +28,9 @@ const classPlacesValidator = v.object({
 });
 
 function refuse(error: TrainingPatternError | TrainingPlacesError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
-/** The series change names the class it would break; a single class's own message needs no date. */
 function refuseBelowRegistered(row: Doc<'trainingClasses'>, places: number): void {
   const refusal = checkTrainingClassPlaces(places, row.registeredCount);
   if (!refusal) return;
@@ -156,7 +154,6 @@ export const restore = mutation({
     );
     if (trainingClass.status === 'scheduled') return null;
     await setTrainingClassStatus(ctx, trainingClass, 'scheduled');
-    // A class cancelled before the series registrations took no place for them, so the restore counts them.
     await ctx.db.patch('trainingClasses', trainingClassId, {
       registeredCount: await heldPlacesIn(ctx, trainingClass),
     });
@@ -178,7 +175,6 @@ export const updatePlaces = mutation({
   },
 });
 
-/** Cancelled classes change too, so a restored class matches the series. */
 export const updateAllPlaces = mutation({
   args: { trainingId: v.id('trainings'), places: v.number() },
   returns: v.object({ classCount: v.number(), previous: v.array(classPlacesValidator) }),

@@ -16,12 +16,9 @@ import { after, describe, it } from 'node:test';
 import { lastRunFile } from './e2e-last-run.mjs';
 
 const root = join(import.meta.dirname, '..');
-// Playwright reports real paths; macOS's tmpdir is behind a symlink.
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'playwright-config-')));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-// Listing still runs the configured reporters, so the run happens in a copy of the config and its
-// imports, never writing to this checkout's test-results/ or playwright-report/.
 function listIn(name, env) {
   const dir = join(scratch, name);
   cpSync(join(root, 'playwright.config.ts'), join(dir, 'playwright.config.ts'));
@@ -42,7 +39,6 @@ function listIn(name, env) {
   return { dir, result };
 }
 
-/** @param {string} path */
 const outputDirs = (path) =>
   new Set(
     JSON.parse(readFileSync(path, 'utf8')).config.projects.map((project) => project.outputDir),
@@ -108,8 +104,6 @@ describe('the Playwright output paths', () => {
 describe('the convex webServer', () => {
   const READY_LINE = '✔ 14:47:03 Convex functions ready! (922.52ms)';
 
-  // The spec imports the config and writes what it holds; a webServer array does not reach a
-  // reporter, and `--list` starts no server.
   let loaded;
   function loadedWebServers() {
     loaded ??= loadWebServers();
@@ -183,7 +177,6 @@ describe('the convex webServer', () => {
 });
 
 describe('the test split', () => {
-  // Only Playwright's loader reads the TypeScript config, so a spec in a copy writes its values out.
   let split;
   function loadSplit() {
     split ??= readSplit();

@@ -9,7 +9,6 @@ import { poolGames } from './tournamentPools';
 type Ctx = Pick<QueryCtx, 'db'>;
 
 export interface ProgramFinish extends ProgramFinishDays {
-  /** False for a tournament that still waits for its bracket or its champion. */
   decided: boolean;
 }
 
@@ -38,7 +37,6 @@ async function tournamentFinish(
   return finishOf(tournament.endDate, latest, decided);
 }
 
-/** When the program finishes by its dates and results so far, or null while it has no dates. A league never finishes: it stays open for its next season. */
 export async function programFinishOf(
   ctx: Ctx,
   program: Doc<'programs'>,
@@ -54,7 +52,6 @@ export async function programFinishOf(
   }
 }
 
-/** What a restore remembers: the finish day the run must not archive the program for again. */
 export async function finishDayToKeep(
   ctx: Ctx,
   program: Doc<'programs'>,
@@ -64,7 +61,6 @@ export async function finishDayToKeep(
   return finish && finish.finishDay <= today ? finish.finishDay : undefined;
 }
 
-/** When the program finishes, while nothing keeps it from being archived by itself a week later. */
 export async function autoArchiveOf(
   ctx: Ctx,
   program: Doc<'programs'>,
@@ -78,9 +74,7 @@ export async function autoArchiveOf(
 }
 
 export const autoArchiveFields = {
-  /** Set while the program will be archived by itself, for a caller who manages it. The page compares it with its own clock, because a query does not run again as time passes. */
   autoArchive: v.optional(v.object({ lastDay: v.string(), finishDay: v.string() })),
-  /** Set on an archived program that nobody archived by hand. */
   archivedAutomatically: v.optional(v.literal(true)),
 };
 

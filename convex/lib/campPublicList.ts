@@ -10,7 +10,6 @@ export const OPEN_CAMPS_READ_LIMIT = 25;
 
 export const OPEN_CAMP_SESSIONS_LIMIT = 30;
 
-// Read here, not passed as an argument, because saved copies and server renders key on the route's arguments alone.
 export function today(): string {
   return dateAtUtcMinus12(Date.now());
 }

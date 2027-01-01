@@ -5,7 +5,6 @@ export interface DemoConnectedAccount {
   account: StripeAccountStatus;
 }
 
-/** Marker ids that Stripe never returns. */
 export const DEMO_CONNECTED_ACCOUNTS: readonly DemoConnectedAccount[] = [
   {
     organizationSlug: 'gulf-coast-sport-social',

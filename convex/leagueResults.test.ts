@@ -34,7 +34,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Shore Thing v Tide Pool, published and dated today, with the calls an organizer's page sends. */
 async function playedToday(options: Parameters<typeof scheduleWorld>[0] = {}) {
   const world = await scheduleWorld(options);
   const { organizer, teams } = world;
@@ -204,7 +203,6 @@ describe('entering, correcting, and clearing a result', () => {
     expect(await refusalOf(world.enter(set(21, 10)))).toEqual(RESULT_EXISTS);
     expect(await refusalOf(world.forfeit('Tide Pool'))).toEqual(RESULT_EXISTS);
 
-    // Another organizer corrects it.
     const latest = (await world.enter(set(21, 19), seen)).resultEnteredAt!;
     for (const stale of [
       () => world.enter(set(21, 10), seen),
@@ -222,7 +220,6 @@ describe('entering, correcting, and clearing a result', () => {
 });
 
 describe('a game that takes no score yet', () => {
-  /** Every result an organizer can add. */
   const adds = (world: Awaited<ReturnType<typeof playedToday>>) => [
     () => world.confirm('Shore Thing', 1),
     () => world.enter(set(21, 18)),
@@ -340,7 +337,6 @@ describe('what a scored game keeps', () => {
     expect((await world.reports()).map((report) => report.gameId)).toEqual([other]);
   });
 
-  /** Shore Thing v Tide Pool with a stat line of Shore Thing's captain, and its result cleared since. */
   async function clearedWithStatLines() {
     const world = await playedToday({ fees: true });
     const { gameId, t, teams, captain } = world;
@@ -420,7 +416,6 @@ describe('what a scored game keeps', () => {
 });
 
 describe('who may decide a result', () => {
-  /** Each organizer call on the game, the first three on a game with no result, the last on one with it. */
   const calls = (world: ScheduleWorld, gameId: Id<'leagueGames'>, teamId: Id<'teams'>) => {
     type Caller = Pick<typeof world.t, 'mutation'>;
     const score = set(21, 18);

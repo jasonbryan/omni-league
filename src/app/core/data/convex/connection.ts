@@ -16,11 +16,9 @@ import { BehaviorSubject, distinctUntilChanged, type Observable } from 'rxjs';
 import { CONVEX_CLIENT } from './client-token';
 
 export const OFFLINE_SIGNAL_DELAY_MS = 5_000;
-/** How long after the socket went down the note waits while a newer version downloads, so the reload can replace it. */
 export const NEWER_VERSION_HOLD_MS = 15_000;
 export const CALL_CONNECTION_WAIT_MS = 3_000;
 
-/** `offline`: the browser is offline, or nothing shows the site answered. `unreachable`: the site answered and the Convex socket is still down. */
 export type OfflineCause = 'offline' | 'unreachable';
 
 @Injectable({ providedIn: 'root' })
@@ -43,7 +41,6 @@ export class ConvexConnection {
     this.browserOnline() && this.siteReached() ? 'unreachable' : 'offline',
   );
   readonly socketDown: Signal<boolean> = this.down.asReadonly();
-  /** Asking the site for a newer version can help only while the browser reports a connection. */
   readonly disconnectedWhileOnline: Observable<boolean> =
     this.disconnectedOnline.pipe(distinctUntilChanged());
 
@@ -64,7 +61,6 @@ export class ConvexConnection {
       });
     }
 
-    // `navigator` is read after the first render, so hydration sees the server's `online` (true).
     const readBrowser = () => {
       this.browserOnline.set(win.navigator.onLine);
       this.publishDisconnectedWhileOnline();

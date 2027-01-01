@@ -15,7 +15,6 @@ import { PaymentCard } from '../payments/payment-card';
 export type PlayerPayments = FunctionReturnType<typeof api.payments.playerPayments>;
 type OwnPayment = NonNullable<PlayerPayments>['own'][number];
 
-/** What the address holds for an entry it names in `entry`. */
 const NAMED_BY_ENTRY: readonly string[] = [CANCELLED, NOT_OPENED, REGISTER_NOT_OPENED];
 
 function notOpened(done: string): string {
@@ -52,7 +51,6 @@ function copyOf({ minorName, active }: OwnPayment, isOnlyEntry: boolean): Checko
   };
 }
 
-/** For anyone with an entry on a team in a season or tournament with a player price: their own, and each of their minors'. */
 @Component({
   selector: 'app-player-price-section',
   imports: [CheckoutPanel, PaymentCard],
@@ -92,14 +90,11 @@ function copyOf({ minorName, active }: OwnPayment, isOnlyEntry: boolean): Checko
   `,
 })
 export class PlayerPriceSection {
-  /** The team page asks, because the roster shows each player's state too. `undefined` while it loads. */
   readonly payments = input.required<PlayerPayments | undefined>();
   readonly failed = input.required<boolean>();
   readonly offline = input.required<boolean>();
   readonly organizationName = input.required<string>();
-  /** Whether the first of the viewer's entries is not active, which the page knows before the payments load. */
   readonly firstEntryInactive = input.required<boolean>();
-  /** An entry added on this page whose Checkout did not open. */
   readonly notOpenedEntry = input.required<OwnPayment['rosterEntryId'] | null>();
 
   private readonly configured = injectQuery(api.payments.configured, {});
@@ -108,14 +103,12 @@ export class PlayerPriceSection {
     () => this.offline() || this.configuredOffline(),
   );
   protected readonly simulated = computed(() => this.configured.value()?.simulated === true);
-  /** Waits until the notice above the prices is known, so they never move down for it. */
   protected readonly loaded = computed(() => {
     const payments = this.payments();
     const noticeKnown =
       this.configured.value() !== undefined || this.configured.error() !== undefined;
     return payments === null || noticeKnown ? payments : undefined;
   });
-  /** Nothing below the section moves any more. */
   readonly settled = computed(
     () => this.loaded() !== undefined || this.failed() || this.offlineWithoutAnswer(),
   );
@@ -145,7 +138,6 @@ export class PlayerPriceSection {
   }));
   protected readonly retryHref = inject(Router).url;
 
-  /** The address names the entry of a Checkout the payer left or that did not open; a payment's id names its own. */
   private returnedTo({ rosterEntryId }: OwnPayment): string | null {
     if (this.notOpenedEntry() === rosterEntryId) return NOT_OPENED;
     const { playerPayment, entry } = this.returned;

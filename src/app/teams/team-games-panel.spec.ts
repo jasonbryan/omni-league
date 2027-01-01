@@ -90,7 +90,6 @@ describe('TeamGamesPanel', () => {
   let o: Awaited<ReturnType<typeof openAdmin>>;
 
   beforeEach(() => {
-    // Standings are a public query, so an answer one test saved would seed the next.
     localStorage.clear();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.parse(`${TODAY}T18:00:00Z`));

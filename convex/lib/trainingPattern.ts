@@ -1,4 +1,3 @@
-// Imports only `convex/values` and `convex/lib` files that import nothing from the server, so the app can import it.
 import { v, type Infer } from 'convex/values';
 import { formatDailyTime, isDailyTime } from './campSessionInput';
 import { addCalendarDays, utcDate } from './registration';
@@ -13,7 +12,6 @@ export const MAX_TRAINING_WEEKS = 52;
 export const MIN_TRAINING_CLASS_PLACES = 1;
 export const MAX_TRAINING_CLASS_PLACES = 200;
 
-/** Sunday is 0, as `Date.getUTCDay` counts. */
 export const WEEKDAY_NAMES = [
   'Sunday',
   'Monday',
@@ -50,7 +48,6 @@ export type TrainingPatternField =
   | 'placesPerClass'
   | 'registrationDeadline';
 
-// The order of the page, which is the order focus follows to the first invalid field.
 export const TRAINING_PATTERN_FIELDS: readonly TrainingPatternField[] = [
   'weekday',
   'startTime',
@@ -125,13 +122,10 @@ export const TRAINING_PATTERN_MESSAGES = {
 } as const;
 
 export interface TrainingPatternValues {
-  /** `undefined` while none is chosen. */
   weekday: number | undefined;
-  /** `HH:MM`, 24-hour, no time zone; empty while none is entered. */
   startTime: string;
   endTime: string;
   firstDate: string;
-  /** `undefined` while none is entered; text that is not a number is `NaN`. */
   weeks: number | undefined;
   placesPerClass: number | undefined;
   registrationDeadline: string;
@@ -139,13 +133,11 @@ export interface TrainingPatternValues {
 
 type Errors = Partial<Record<TrainingPatternField, TrainingPatternError>>;
 
-/** The year a series ends in, counted past 9999 too, which `addCalendarDays` writes as `+010000-…`. */
 function lastClassYear(firstDate: string, weeks: number): number {
   const [year, month, day] = firstDate.split('-').map(Number) as [number, number, number];
   return utcDate(year, month, day + (weeks - 1) * 7).getUTCFullYear();
 }
 
-/** The weekday of a stored calendar date, read as text so a browser in any time zone agrees. */
 export function weekdayOf(date: string): number {
   const [year, month, day] = date.split('-').map(Number) as [number, number, number];
   return utcDate(year, month, day).getUTCDay();
@@ -265,7 +257,6 @@ function countError(
     : { field, code: `${kind}Invalid`, message: TRAINING_PATTERN_MESSAGES[`${kind}Invalid`] };
 }
 
-/** `today` is the caller's clock, as a calendar date: the server's for a refusal, the form's for a message. */
 export function checkTrainingPattern(values: TrainingPatternValues, today: string): Errors {
   const errors: Errors = {};
   if (values.weekday === undefined) {
@@ -352,7 +343,6 @@ function hourAndMinute(time: string): { hour: number; minute: string; meridiem: 
   };
 }
 
-/** Read as text, never as an instant, so a browser in any time zone writes the same hours. */
 export function trainingHours(startTime: string, endTime: string): string {
   const start = hourAndMinute(startTime);
   const end = hourAndMinute(endTime);

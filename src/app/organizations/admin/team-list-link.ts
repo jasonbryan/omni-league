@@ -2,12 +2,10 @@ import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { isPlainClick } from '../../shell/follow-link';
 
-/** Takes the organizer to the Teams section of the same page. */
 @Component({
   selector: 'app-team-list-link',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'inline' },
-  // A bare #teams would resolve against <base href="/"> to the home page.
   template: `<a [href]="href()" [class]="link" (click)="jump($event)">See the team list</a>`,
 })
 export class TeamListLink {

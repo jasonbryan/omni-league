@@ -24,7 +24,6 @@ const showPage = (opened: Opened) => {
 const rows = () => [...card.querySelectorAll('dl > div')].map((row) => [...row.children].map(text));
 const note = () => text(card.querySelector('[data-testid="prices-note"]')) ?? null;
 const panel = () => document.querySelector<HTMLElement>('#prices-form');
-/** The panel's controls while it is open, and the card's otherwise. */
 const front = () => panel() ?? card;
 const button = (label: string) =>
   [...front().querySelectorAll('button')].find((each) => text(each)?.startsWith(label));
@@ -71,7 +70,6 @@ describe.each(PRICED_PROGRAMS)('the Prices card of a $type', (program) => {
   const open = async (view: unknown = priced(8000)) => showPage(await program.open(view));
   const show = (view: unknown) => program.emit(o, view);
 
-  /** Saves $90.00 over $80.00, as the server and the live query answer it. */
   async function saved() {
     await open();
     await press('Edit');

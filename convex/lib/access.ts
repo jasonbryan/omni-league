@@ -42,7 +42,6 @@ export async function membershipOf(
     .unique();
 }
 
-/** Someone with an organization-wide role that allows the action. */
 export async function requireOrgAdmin(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
@@ -109,14 +108,11 @@ async function organizesSeason(
 
 export interface TeamReader {
   user: Doc<'users'>;
-  /** The team the caller plays on in the season, null for a guardian or organizer on no roster. */
   ownTeamId: Id<'teams'> | null;
-  /** Every team of the season with the caller's own entry or a minor's entry under them. */
   rosteredTeamIds: ReadonlySet<Id<'teams'>>;
   organizes: boolean;
 }
 
-/** Teams in a season see each other's rosters (requirements, Payments, rule 6), as do the season's organizers. A guardian of a minor is on the minor's team. */
 export async function requireSeasonMemberOrOrganizer(
   ctx: Ctx,
   team: Doc<'teams'>,
@@ -135,7 +131,6 @@ export async function requireSeasonMemberOrOrganizer(
   };
 }
 
-/** Teams in a tournament see each other's rosters, as do the staff who run it. A guardian of a minor is on the minor's team. */
 export async function requireTournamentTeamMemberOrAdmin(
   ctx: Ctx,
   team: Doc<'teams'>,
@@ -153,7 +148,6 @@ export async function requireTournamentTeamMemberOrAdmin(
   };
 }
 
-/** An owner or admin of the organization, or a manager assigned to the tournament's program. */
 async function organizesTournamentTeam(
   ctx: Ctx,
   userId: Id<'users'>,
@@ -192,7 +186,6 @@ export async function canManageTeamOf(
   return team.captainUserId === userId || (await organizesTeam(ctx, userId, team));
 }
 
-/** An unknown team and another organization's look alike. */
 export async function requireTeamOrganizerOrForbidden(
   ctx: Ctx,
   teamId: Id<'teams'>,
@@ -203,7 +196,6 @@ export async function requireTeamOrganizerOrForbidden(
   return { user, team };
 }
 
-/** For the organizers of the entry's team. */
 export async function requireEntryOrganizerOrForbidden(
   ctx: Ctx,
   rosterEntryId: Id<'rosterEntries'>,
@@ -214,7 +206,6 @@ export async function requireEntryOrganizerOrForbidden(
   return { ...(await requireTeamOrganizerOrForbidden(ctx, entry.teamId)), entry };
 }
 
-/** For the organizers of the season the person waits in. An unknown free agent and another season's look alike. */
 export async function requireFreeAgentOrganizerOrForbidden(
   ctx: Ctx,
   freeAgentId: Id<'freeAgents'>,
@@ -226,7 +217,6 @@ export async function requireFreeAgentOrganizerOrForbidden(
   return { user, freeAgent, season };
 }
 
-/** An unknown team and another organization's look alike. */
 export async function requireCaptainOrForbidden(
   ctx: Ctx,
   teamId: Id<'teams'>,
@@ -237,7 +227,6 @@ export async function requireCaptainOrForbidden(
   return { user, team };
 }
 
-/** The adult themself, or a minor's guardian, whose id the entry carries. An unknown entry and another person's look alike. */
 export async function requireOwnEntryOrForbidden(
   ctx: Ctx,
   rosterEntryId: Id<'rosterEntries'>,
@@ -259,7 +248,6 @@ function registrationOf(
     : ctx.db.get('trainingRegistrations', ref.trainingRegistrationId);
 }
 
-/** The account holder, for themself or their child. An unknown registration and another person's look alike, also to the program's organizers. */
 export async function requireOwnRegistrationOrForbidden(
   ctx: Ctx,
   ref: RegistrationRef,
@@ -270,7 +258,6 @@ export async function requireOwnRegistrationOrForbidden(
   return { user, registration };
 }
 
-/** The free agent alone. An unknown id and another person's look alike, also to the season's organizers. */
 export async function requireOwnFreeAgentOrForbidden(
   ctx: Ctx,
   freeAgentId: Id<'freeAgents'>,
@@ -295,7 +282,6 @@ async function organizerOrForbidden(
 ): Promise<Authorized | null> {
   const user = await getCurrentUser(ctx);
   const membership = user ? await membershipOf(ctx, user._id, organizationId) : null;
-  // A draft answers null to anyone outside the staff, so nobody learns that its slug exists.
   if (isDraft && !membership) return null;
   if (!user || !membership || !mayOrganize(membership)) throw forbidden();
   return { user, membership };
@@ -313,7 +299,6 @@ export async function requireLeagueOrganizerOrForbidden(
   );
 }
 
-/** As `requireLeagueOrganizerOrForbidden`, with a draft season of a published league kept from outsiders too. */
 export async function requireSeasonOrganizerOrForbidden(
   ctx: Ctx,
   league: Doc<'leagues'>,
@@ -344,7 +329,6 @@ export interface SeasonAccess extends Authorized {
   season: Doc<'seasons'>;
 }
 
-/** Signed in first, so a season that does not exist and another organization's look alike. Throws on a draft season too, unlike `requireSeasonOrganizerOrForbidden`. */
 export async function requireSeasonOrganizer(
   ctx: Ctx,
   seasonId: Id<'seasons'>,
@@ -361,7 +345,6 @@ export async function requireSeasonOrganizer(
   return { user, membership, league, season };
 }
 
-/** Signed in first, so a game that does not exist and another organization's look alike. */
 export async function requireLeagueGameOrganizer(
   ctx: Ctx,
   gameId: Id<'leagueGames'>,
@@ -376,7 +359,6 @@ export async function requireLeagueGameOrganizer(
   return { ...access, game };
 }
 
-/** The game team's captain, or the season's organizers. Signed in first, so a game that does not exist, a team that is not in it, and another organization's look alike. */
 export async function requireStatLineEditor(
   ctx: Ctx,
   { gameId, teamId }: { gameId: Id<'leagueGames'>; teamId: Id<'teams'> },
@@ -407,7 +389,6 @@ function mayOrganizeProgram(
   return mayInProgram(programRole(role, programIds.includes(program._id)), 'manage');
 }
 
-/** A league's program is run through `requireLeagueOrganizer`, so a program of the league type is refused here. */
 export async function requireProgramOrganizer(
   ctx: Ctx,
   programId: Id<'programs'>,
@@ -426,7 +407,6 @@ export interface ProgramReader extends Authorized {
   may: (action: ProgramAction) => boolean;
 }
 
-/** Someone who may at least view a camp or training program: its organizers and its coaches. */
 async function programReaderOf(
   ctx: Ctx,
   user: Doc<'users'>,
@@ -442,7 +422,6 @@ async function programReaderOf(
   return { user, membership, program, role, may: (action) => mayInProgram(role, action) };
 }
 
-/** For the organizers and coaches of a camp or training program. `may` says which fields of it to answer with. */
 export async function requireProgramReader(
   ctx: Ctx,
   programId: Id<'programs'>,
@@ -469,7 +448,6 @@ function requireManage<Reader extends ProgramReader>(reader: Reader): Reader {
   return reader;
 }
 
-/** Signed in first, so a camp that does not exist and another organization's look alike. */
 export async function requireCampReader(
   ctx: Ctx,
   campId: Id<'camps'>,
@@ -503,7 +481,6 @@ export async function requireCampSessionOrganizer(ctx: Ctx, campSessionId: Id<'c
   return requireManage(await requireCampSessionReader(ctx, campSessionId));
 }
 
-/** Signed in first, so a training program that does not exist and another organization's look alike. */
 export async function requireTrainingReader(
   ctx: Ctx,
   trainingId: Id<'trainings'>,
@@ -525,7 +502,6 @@ export async function requireTrainingOrganizer(ctx: Ctx, trainingId: Id<'trainin
   return requireManage(await requireTrainingReader(ctx, trainingId));
 }
 
-/** For the owners and admins, who choose the coaches. Signed in first, so a program that does not exist and another organization's look alike. */
 export async function requireCoachesEditor(
   ctx: Ctx,
   programId: Id<'programs'>,
@@ -536,7 +512,6 @@ export async function requireCoachesEditor(
   return { ...(await requireOrgAdmin(ctx, program.organizationId, 'manageStaff')), program };
 }
 
-/** A coach of another program answers like one who was removed. */
 export async function requireCoachEditor(
   ctx: Ctx,
   {
@@ -568,7 +543,6 @@ export async function requireTrainingClassOrganizer(
   return requireManage(await requireTrainingClassReader(ctx, trainingClassId));
 }
 
-/** Signed in first, so a tournament that does not exist and another organization's look alike. */
 export async function requireTournamentOrganizer(
   ctx: Ctx,
   tournamentId: Id<'tournaments'>,
@@ -597,7 +571,6 @@ export async function requireGameOrganizer(
   return { ...access, game };
 }
 
-/** For the organizers of the registration's camp or training program. An unknown registration and another organization's look alike. */
 export async function requireRegistrationOrganizerOrForbidden(
   ctx: Ctx,
   ref: RegistrationRef,

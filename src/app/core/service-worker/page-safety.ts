@@ -3,7 +3,6 @@ import { Subject } from 'rxjs';
 import { ChangesInFlight } from '../changes-in-flight';
 
 const INTERACTION_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
-/** `app-checkbox` is a `<button role="checkbox">`, which fires no `input` or `change` event. */
 const TOGGLE_ROLES = '[role=checkbox], [role=radio], [role=switch]';
 
 @Injectable({ providedIn: 'root' })

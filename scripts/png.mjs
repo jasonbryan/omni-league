@@ -1,4 +1,3 @@
-// Reads only 8-bit, non-interlaced RGB and RGBA PNGs: what Chromium's screenshots are.
 import { createHash } from 'node:crypto';
 import { crc32, inflateSync } from 'node:zlib';
 
@@ -122,7 +121,6 @@ export function decodePng(png) {
   return { width, height, rgba };
 }
 
-// PNG entries in an ICO need Vista or later.
 export function buildIco(pngs) {
   const ICO_TYPE_ICON = 1;
   const COLOUR_PLANES = 1;

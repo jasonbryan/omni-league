@@ -93,7 +93,6 @@ async function seedPrograms(names: { camp?: string; organization?: string } = {}
   return tenant;
 }
 
-/** The shape of the guardian@ demo account: a child registered for Week 1 and waiting for the full Week 4, and a child waiting for a series and for one class. */
 async function seedFamily(tenant: Tenant, user: TestUser) {
   const maya = { kind: 'minor', minorName: 'Maya R.' } as const;
   const sam = { kind: 'minor', minorName: 'Sam R.' } as const;

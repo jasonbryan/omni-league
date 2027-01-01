@@ -10,10 +10,6 @@ const CREATE_FORM_FRAGMENTS: Readonly<Record<string, string>> = {
   training: 'create-training',
 };
 
-/**
- * Provided by the admin area, which renders its pages only once it is ready, so it starts at each arrival
- * and sees a later choice or scroll while the admin area is still loading, before the page with the form exists.
- */
 @Injectable()
 export class CreateFormLanding extends FragmentLanding {
   constructor() {

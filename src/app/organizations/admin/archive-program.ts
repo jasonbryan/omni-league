@@ -36,7 +36,6 @@ export interface ArchivableProgram {
   archivedAutomatically?: true;
 }
 
-/** The Archive button of a program's page and its dialog. Only an owner or admin gets them. */
 @Component({
   selector: 'app-archive-program',
   imports: [ConfirmDialog, NgIcon],
@@ -77,10 +76,8 @@ export interface ArchivableProgram {
 export class ArchiveProgram {
   readonly programType = input.required<ProgramType>();
   readonly program = input.required<ArchivableProgram>();
-  /** Takes focus once the program is archived, because the button that had it is gone. */
   readonly notice = input.required<ArchivedNotice>();
 
-  /** So the page drops what it says about an earlier change. */
   readonly opened = output();
 
   private readonly injector = inject(Injector);

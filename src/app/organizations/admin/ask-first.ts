@@ -16,19 +16,14 @@ export interface RemovalQuestion {
   icon: 'lucideBan' | 'lucideEraser' | 'lucideTrash2';
   heading: string;
   body: string;
-  /** The button that goes ahead. */
   action: string;
-  /** The button that changes nothing, where "Cancel" could be read as the action. */
   keep?: string;
 }
 
 export interface Removal {
   question: RemovalQuestion;
-  /** Passed in, because Safari does not focus a button that is pressed. */
   opener: HTMLElement;
-  /** Shows its own progress, result, and failure on the page. */
   run: () => unknown;
-  /** Moves focus when the question is dismissed after the opener has gone. */
   whenOpenerGone?: () => void;
 }
 
@@ -39,7 +34,6 @@ const NOTHING_ASKED: RemovalQuestion = {
   action: '',
 };
 
-/** Asks before a delete or removal, so one stray press never does it. The dialog closes before the change runs. */
 @Component({
   selector: 'app-ask-first',
   imports: [ConfirmDialog],
@@ -77,7 +71,6 @@ export class AskFirst {
   }
 
   ask(removal: Removal): void {
-    // Offline the change is refused before it is sent, and says so where the page shows it.
     if (!this.online()) {
       removal.run();
       return;
@@ -88,13 +81,11 @@ export class AskFirst {
     this.dialog().open();
   }
 
-  /** For when there is nothing left to ask about. */
   dismiss(): void {
     if (this.isOpen()) this.dialog().close();
   }
 
   protected confirm(): void {
-    // The button stays on the screen while the dialog fades out.
     if (!this.isOpen()) return;
     this.isConfirmed = true;
     this.dialog().close();

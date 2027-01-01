@@ -150,7 +150,6 @@ describe('CoachesLanding', () => {
 
   beforeEach(() => {
     scrolled.mockReset();
-    // jsdom has no scrollIntoView.
     Element.prototype.scrollIntoView = scrolled;
   });
   afterEach(() => {

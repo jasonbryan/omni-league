@@ -82,7 +82,6 @@ interface Tab {
   one: string;
   many: string;
   emptyTitle: string;
-  /** The status of a published program whose dates have all passed. */
   over: 'Ended' | 'Published';
   row: (program: Program) => object;
 }
@@ -114,7 +113,6 @@ const TABS: Tab[] = [
     many: 'tournaments',
     emptyTitle: 'No tournaments yet',
     over: 'Ended',
-    // A tournament always has dates, so a draft has them too.
     row: (program) => ({
       ...base(program),
       tournamentId: program.id,
@@ -179,7 +177,6 @@ async function open(tab: Tab, query = '', programs: Program[] | null = PROGRAMS)
     adminRoutes(AdminArea, [{ path: tab.path, component: tab.component }]),
     urlOf(tab, query),
   );
-  // The testing harness leaves the router deaf to Back.
   TestBed.inject(Router).setUpLocationChangeListener();
   o.acceptToken();
   o.subscription(GET_ADMIN_CONTEXT)!.emit(COASTAL);

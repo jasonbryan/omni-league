@@ -1,6 +1,5 @@
 export const INVITE_TOKEN_BYTES = 32;
 
-// Longer text is refused before it is hashed, so a caller cannot make the server hash a huge string.
 export const MAX_INVITE_TOKEN_LENGTH = 128;
 
 function base64url(bytes: Uint8Array): string {

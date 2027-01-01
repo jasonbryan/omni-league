@@ -1,4 +1,3 @@
-// Imports only `convex/lib` files that import nothing from the server, so the app can import it.
 import {
   HIDDEN_CHARACTER_MESSAGE,
   hasControlOrBidiCharacter,
@@ -22,7 +21,6 @@ export type CampSessionField =
   | 'dailyEndTime'
   | 'places';
 
-// The order of the page, which is the order focus follows to the first invalid field.
 export const CAMP_SESSION_FIELDS: readonly CampSessionField[] = [
   'name',
   'startDate',
@@ -94,10 +92,8 @@ export interface CampSessionValues {
   name: string;
   startDate: string;
   endDate: string;
-  /** `HH:MM`, 24-hour, no time zone; absent when the session has no daily times. */
   dailyStartTime?: string | undefined;
   dailyEndTime?: string | undefined;
-  /** `undefined` while none is entered; text that is not a number is `NaN`. */
   places: number | undefined;
   registrationDeadline: string;
 }
@@ -110,7 +106,6 @@ export function isDailyTime(value: string): boolean {
   return TIME.test(value);
 }
 
-/** Read as text, never as an instant, so a browser in any time zone shows what was stored. */
 export function formatDailyTime(value: string): string {
   const [hours, minutes] = value.split(':').map(Number) as [number, number];
   const hour = hours % 12 === 0 ? 12 : hours % 12;

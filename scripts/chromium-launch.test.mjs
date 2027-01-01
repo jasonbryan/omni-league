@@ -13,7 +13,6 @@ import {
   run,
 } from './chromium-launch.mjs';
 
-// Copied from the output of Playwright 1.65 `validateDependenciesLinux` (packages form).
 const BOXED_PACKAGES = [
   '',
   '╔══════════════════════════════════════════════════════╗',
@@ -30,7 +29,6 @@ const BOXED_PACKAGES = [
   '╚══════════════════════════════════════════════════════╝',
 ].join('\n');
 
-// Copied from the output of Playwright 1.65 `validateDependenciesLinux` (libraries form).
 const BOXED_LIBRARIES = [
   '',
   '╔══════════════════════════════════════════════════════╗',

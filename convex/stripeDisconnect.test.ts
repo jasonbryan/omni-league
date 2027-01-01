@@ -40,7 +40,6 @@ vi.mock('./stripe/gateway', async (importOriginal) => {
   return { ...actual, stripeGateway: vi.fn(actual.stripeGateway) };
 });
 
-/** `toEqual` on it also proves that the refusal holds nothing else. */
 const DISCONNECTED = { code: 'stripe_disconnected' };
 const PAST_DUE = { code: 'platform_bill_past_due' };
 const FREE = { teamPriceCents: null, minimumRosterSize: 2 } as const;
@@ -91,7 +90,6 @@ const runMonth = async (world: PaymentRecords, now: string) => {
 const status = ({ as, a, admin }: Pick<TournamentWorld, 'as' | 'a' | 'admin'>) =>
   as(admin).query(api.stripeConnect.status, { organizationId: a });
 
-/** Organization A owes $12.00 in fees, and its account can take payments. */
 async function owingWorld() {
   const world = await paymentWorld();
   await addFees(world, 900, 300);
@@ -407,7 +405,6 @@ describe.each(PARENTS)('while disconnected, in a free %s', (parent) => {
   });
 });
 
-/** The draft of what Sand Sharks plays in, and who may publish it. */
 async function draftOf({ t, as, parent, season, draft }: PaymentWorld) {
   if (parent === 'tournament') {
     const programOf = async () =>

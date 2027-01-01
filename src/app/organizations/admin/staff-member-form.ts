@@ -56,7 +56,6 @@ import { StickyFooterFocus } from './sticky-footer-focus';
 const NOTHING: ChosenIds = { leagueIds: [], programIds: [] };
 const ASK_AN_OWNER = 'Ask an owner to make them an owner or admin.';
 
-/** What one person on the staff may do, and the one place that changes it. */
 @Component({
   selector: 'app-staff-member-form',
   imports: [
@@ -232,14 +231,11 @@ export class StaffMemberForm {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly focusRecord = inject(MainFocusRecord);
 
-  /** As the list has it now, which is what a save starts from. */
   readonly member = input.required<MemberRow>();
-  /** Why the viewer can only read this, or `null` when they may change it. */
   readonly whyReadOnly = input.required<string | null>();
   readonly mayManageAdmins = input.required<boolean>();
   readonly programs = input.required<StaffPrograms>();
   readonly organizationSlug = input.required<string>();
-  /** The viewer's own change to the staff is on its way. */
   readonly busy = input.required<boolean>();
 
   readonly changed = output<StaffChange>();
@@ -287,7 +283,6 @@ export class StaffMemberForm {
   protected readonly roles = computed<StaffRole[]>(() => [
     ...(this.mayManageAdmins() ? (['owner', 'admin'] as const) : []),
     'assigned',
-    // Kept while it is chosen, so that someone else's change never takes a choice away.
     ...(this.member().coaches || this.role() === 'coach' ? (['coach'] as const) : []),
   ]);
   protected readonly notes = computed(() => (this.mayManageAdmins() ? [] : [ASK_AN_OWNER]));
@@ -322,7 +317,6 @@ export class StaffMemberForm {
 
   constructor() {
     let isFilled = false;
-    // Once, when the lists first answer, so a later answer never undoes the user's own choice.
     effect(() => {
       if (!this.lists() || isFilled) return;
       isFilled = true;
@@ -334,14 +328,11 @@ export class StaffMemberForm {
     });
   }
 
-  /** The change this form asked for did not happen. */
   failed(alert: ConfirmAlertView): void {
     this.saving.set(false);
-    // WebKit does not focus a clicked button, so `document.activeElement` cannot say what the user pressed last.
     this.showAlert(alert, this.focusRecord.lastIsInside(this.host));
   }
 
-  /** For the end of a removal that did not happen. */
   focusRemove(): void {
     const button = this.removeButton()?.nativeElement;
     if (button) button.focus();
@@ -389,7 +380,6 @@ export class StaffMemberForm {
     return leagueIds.length + programIds.length > 0 && sameIds(this.chosen(), this.stored());
   }
 
-  /** The lists stop at 200 each, so what someone runs past that has no check box, and is kept. */
   private chosen(): ChosenIds {
     if (this.role() !== 'assigned') return NOTHING;
     const { leagueIds, programIds } = this.choice.ids();
@@ -411,7 +401,6 @@ export class StaffMemberForm {
     const { leagueIds, programIds } = this.offered();
     const isOnlyOne = leagueIds.length + programIds.length === 1;
     const opensAsManager = staffRoleOf(this.member()) === 'assigned';
-    // The only thing to run is checked for whoever is made a manager here.
     const checked = isOnlyOne && !opensAsManager ? this.offered() : this.stored();
     this.choice.check(checked, this.lists()!);
   }

@@ -12,8 +12,6 @@ import {
   verifyPassword,
 } from './password';
 
-// Each hash takes about 0.4 s in the Convex runtime and longer here, so the cases share hashes.
-
 const FORMAT = /^scrypt\$15\$8\$3\$([0-9a-f]{32})\$([0-9a-f]{64})$/;
 const PASSWORD = 'sandbar sunset spike 2026';
 
@@ -45,7 +43,6 @@ describe('hashPassword', () => {
   }, 60_000);
 
   test('normalises the password with NFKC before hashing', async () => {
-    // "ﬁ" (U+FB01) is "fi" under NFKC; "é" composed and decomposed are the same under NFKC.
     const stored = await hashPassword('ﬁve composed café words');
     await expect(
       verifyPassword({ hash: stored, password: 'five composed café words' }),
@@ -103,7 +100,6 @@ describe('constantTimeEqual', () => {
   });
 
   test('reads every byte whatever the first difference (no early exit)', () => {
-    // Count the element reads of each argument: an early-exit loop would stop at index 0.
     const reads = { a: 0, b: 0 };
     const counting = (bytes: Uint8Array, side: 'a' | 'b') =>
       new Proxy(bytes, {

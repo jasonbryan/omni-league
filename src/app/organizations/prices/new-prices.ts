@@ -7,19 +7,16 @@ type PriceTrees<F extends string> = Record<F, FieldTree<string>>;
 
 interface TypedPrices<F extends string> {
   fields: readonly F[];
-  /** What the form holds, which stays there for when prices are available again. */
   typed: () => Readonly<Record<F, string>>;
   trees: () => PriceTrees<F>;
   unavailable: () => boolean;
   rules: () => readonly PriceRule<F>[];
 }
 
-/** The prices of a create form: blank and disabled while prices are unavailable. */
 export class NewPrices<F extends string> {
   readonly rules: Signal<readonly PriceRule<F>[]>;
   readonly unavailable: Signal<boolean>;
   readonly fields: Signal<PriceTrees<F>>;
-  /** The price texts the program would be created with. */
   readonly texts: Signal<Readonly<Record<F, string>>>;
   readonly errors: Signal<Partial<Record<F, PriceError<F>>>>;
   private readonly cents: Signal<Readonly<Record<`${F}Cents`, number>>>;
@@ -40,7 +37,6 @@ export class NewPrices<F extends string> {
     this.errors = computed(() => checkPrices(this.cents(), this.rules()));
   }
 
-  /** A price is left out for none. */
   values(): Partial<Record<`${F}Cents`, number>> {
     const priced = Object.entries(this.cents()).filter(([, cents]) => cents !== 0);
     return Object.fromEntries(priced) as Partial<Record<`${F}Cents`, number>>;

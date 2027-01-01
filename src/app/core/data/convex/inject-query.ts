@@ -38,12 +38,10 @@ export interface ConvexServerQueries {
   ): Promise<ServerQueryResult>;
 }
 
-/** Provided only by the server config (`provideConvexServerQueries()`), so the browser build never ships the HTTP client. */
 export const CONVEX_SERVER_QUERIES = new InjectionToken<ConvexServerQueries>(
   'CONVEX_SERVER_QUERIES',
 );
 
-// A thrown injector error mid-render leaves an empty 200 page that the CDN may cache, so a missing provider fails each query instead and the page renders its 503 view.
 const MISSING_SERVER_QUERIES: ConvexServerQueries = {
   load: () =>
     Promise.resolve({
@@ -88,7 +86,6 @@ export function injectQuery<Q extends FunctionReference<'query'>>(
     }
 
     const readArgs = (): FunctionArgs<Q> | SkipToken => (isArgsFn(args) ? args() : args);
-    // Equal content keeps the same Request, so there is no resubscribe.
     const request = computed<Request | SkipToken>(
       () => {
         const current = readArgs();
@@ -114,8 +111,6 @@ export function injectQuery<Q extends FunctionReference<'query'>>(
       };
     }
 
-    // The seed is decided once, on the first read of the args: inputs are bound after construction, so the args function must not run here.
-    // Only a ready first read inside the hydration window seeds; later args changes never use transferred entries.
     const transferState = inject(TransferState);
     const hydrationWindow = server ? null : inject(ConvexHydrationWindow);
     let seedDecided = false;
@@ -136,7 +131,6 @@ export function injectQuery<Q extends FunctionReference<'query'>>(
       return req;
     };
 
-    // Read once per request, synchronously, so a page opened offline renders its saved copy on the first render.
     const savedCopies = client ? inject(ConvexSavedCopies) : null;
     const saved = computed<Result | undefined>(() => {
       const req = readRequest();
@@ -147,7 +141,6 @@ export function injectQuery<Q extends FunctionReference<'query'>>(
         : undefined;
     });
 
-    // A result counts only for the request that produced it, so an args change reads as loading.
     const result = signal<Result | undefined>(undefined);
     const current = computed(() => {
       const req = readRequest();

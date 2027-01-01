@@ -105,7 +105,6 @@ interface StorageMetadataWriter {
   patch(table: '_storage', id: Id<'_storage'>, value: { contentType: string }): Promise<void>;
 }
 
-/** convex-test does not record a stored blob's type, so it is written as the backend records it. */
 const upload = (t: T, body: Uint8Array, contentType: string | null = 'image/png') =>
   t.run(async (ctx) => {
     const storageId = await ctx.storage.store(new Blob([body.slice()]));
@@ -123,7 +122,6 @@ async function uploadedAt(t: T, id: Id<'_storage'>): Promise<number> {
   return file._creationTime;
 }
 
-// convex-test gives an insert in an already used millisecond a fractional `_creationTime`.
 const lastAcceptedMs = (creationTime: number) => Math.floor(creationTime) + LOGO_UPLOAD_MAX_AGE_MS;
 
 const storedType = (t: T, id: Id<'_storage'>) =>

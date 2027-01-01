@@ -35,7 +35,6 @@ export const RENAME_MINOR_ALERTS = {
 } as const;
 
 export interface RenameMinorOutcome {
-  /** Null when the form was cancelled. */
   renamed: string | null;
 }
 

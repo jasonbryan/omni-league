@@ -21,12 +21,10 @@ import { PayLink } from './pay-link';
 import { billStatusText, billTitle } from './platform-bill-text';
 import { shownOnceReady } from './shown-once-ready';
 
-/** An answer from before bills had ids has one bill a month. */
 const idOf = ({ platformBillId, period }: PlatformBillView): string => platformBillId ?? period;
 
 const SKELETON_ROWS = [0, 1, 2];
 
-/** Answers for itself, so bills that fail to load leave the rest of the page usable. */
 @Component({
   selector: 'app-platform-bills-section',
   imports: [AdminAlert, HlmCard, HlmSkeleton, OfflineLine, PayLink],
@@ -127,7 +125,6 @@ export class PlatformBillsSection {
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly mayPay = input.required<boolean>();
   readonly retryHref = input.required<string>();
-  /** Whether the content above has its final height, so the section does not show and then move. */
   readonly ready = input.required<boolean>();
 
   protected readonly hasShown = shownOnceReady(() => ({

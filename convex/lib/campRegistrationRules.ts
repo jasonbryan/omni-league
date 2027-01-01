@@ -20,11 +20,9 @@ export function refuseRegistration(
     code: CampRegistrationRefusal['code'] | CampWaitlistCode;
   },
 ): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...refusal });
 }
 
-/** The team minors' name rule, so one name is one key however it was typed. */
 export function checkedParticipant(participant: Participant): Participant {
   if (participant.kind === 'self') return participant;
   const checked = checkMinorName(participant.minorName);
@@ -32,7 +30,6 @@ export function checkedParticipant(participant: Participant): Participant {
   return { kind: 'minor', minorName: checked.name };
 }
 
-/** Whether the session has a place is the caller's to check. */
 export async function checkedRegistrant(
   ctx: Pick<QueryCtx, 'db'>,
   {

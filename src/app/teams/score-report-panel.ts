@@ -28,7 +28,6 @@ export type ReportableGames = NonNullable<
   NonNullable<FunctionReturnType<typeof api.teams.getForMember>>['tournament']
 >['reportableGames'];
 
-/** The text one skeleton block draws, invisibly, so its bars wrap as the loaded text does. */
 interface SkeletonGame {
   label: string;
   boxLabels: readonly [string, string];
@@ -212,12 +211,9 @@ const BLANK_GAME: SkeletonGame = { label: 'Game', boxLabels: ['Name', 'Name'], r
 })
 export class ScoreReportPanel {
   readonly teamId = input.required<Id<'teams'>>();
-  /** The tournament's, known from the team before the game answers, so the skeleton has the form's rows. */
   readonly sport = input<Sport>('beachVolleyball');
   readonly setsPerGame = input(1);
-  /** The games the team page counted, so the skeleton holds the space of that many forms when it has no list. */
   readonly gameCount = input(1);
-  /** The games the team page listed, so the skeleton draws each one's text and takes the height it loads at. */
   readonly reportableGames = input<ReportableGames>();
 
   protected readonly query = injectQuery(api.scoreReports.forTeam, () => ({
@@ -267,7 +263,6 @@ export class ScoreReportPanel {
     });
   });
 
-  /** In a list so a new game gets a new form with empty boxes. */
   protected readonly games = computed(() => {
     const teamId = this.teamId();
     return (this.query.value()?.games ?? []).map(({ gameId, stage, roundName, teams, report }) => {

@@ -32,7 +32,6 @@ const rosterRow = (rosterEntryId: string, name: string, more: object = {}) => ({
   ...more,
 });
 
-/** Read by a player who is also the guardian of Leo R. */
 export const PLAYER_TEAM = {
   ...SHARKS,
   hasTeamPayment: undefined,
@@ -59,10 +58,8 @@ export const TOURNAMENT_TEAM = {
 };
 export const MANAGED_TEAM = { ...PLAYER_TEAM, viewerCanManage: true, viewerOnTeam: false };
 
-/** `PLAYER_TEAM` once its team price is paid, with the player and Leo R. added past the places it paid for. */
 export const LATE_TEAM = { ...PLAYER_TEAM, inactiveEntryIds: [OWN_ENTRY, MINOR_ENTRY] };
 
-/** `MANAGED_TEAM` as an organizer of the league reads it, with these entries' player price due. */
 export const organizedTeam = (...dueEntryIds: Id<'rosterEntries'>[]) => ({
   ...MANAGED_TEAM,
   roster: MANAGED_TEAM.roster.map((row) => ({
@@ -87,7 +84,6 @@ export const PROCESSING: OwnPayment = { ...PENDING, state: 'processing' };
 export const UNCONFIRMED: OwnPayment = { ...PENDING, unconfirmed: true };
 export const PAID: OwnPayment = { ...PENDING, state: 'paid' };
 export const PAID_OFFLINE: OwnPayment = { ...PAID, paymentId: null, paidOffline: true };
-/** The most a payment can say: a refund and a dispute, after an earlier payment with both too. */
 export const ADJUSTMENTS = [
   'Partly refunded ($20.00) · Disputed',
   'Earlier payment: Refunded · Dispute lost',
@@ -137,7 +133,6 @@ export const answerOf = (
   ...more,
 });
 
-/** Opens the page with the player payments unanswered. `opened` collects the addresses it leaves for. */
 export async function openLoadingPlayerPrice(query = '', team: object = PLAYER_TEAM) {
   const opened: string[] = [];
   TestBed.configureTestingModule({
@@ -174,7 +169,6 @@ export async function openPlayerPrice(
   return o;
 }
 
-/** Presses the page's Add a minor button, which opens the panel over the page. */
 export async function openMinorPanel(o: Awaited<ReturnType<typeof openLoadingPlayerPrice>>) {
   [...o.page.querySelectorAll('button')]
     .find((button) => button.textContent.trim() === 'Add a minor')!

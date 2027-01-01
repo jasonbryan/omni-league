@@ -43,7 +43,6 @@ export const OTHER_ACCOUNT = 'acct_org_b';
 export const CONNECT_SECRET = 'connect-signing-secret';
 export const PLATFORM_SECRET = 'platform-signing-secret';
 
-/** The environment of a test deployment, where the fake gateway answers. */
 export function stubPaymentEnv(): void {
   vi.stubEnv('IS_TEST', 'true');
   vi.stubEnv('SITE_URL', SITE_URL);
@@ -53,17 +52,13 @@ export function stubPaymentEnv(): void {
   vi.stubEnv('STRIPE_WEBHOOK_SECRET', PLATFORM_SECRET);
 }
 
-/** What a team plays in. */
 export const PARENTS = ['season', 'tournament'] as const;
 
 export interface PaymentWorldOptions {
-  /** What Sand Sharks plays in and pays. */
   parent?: (typeof PARENTS)[number];
-  /** `null` for no team price. */
   teamPriceCents?: number | null;
   playerPriceCents?: number;
   feeShownToPayer?: boolean;
-  /** The floor the season or tournament copied when it was published. */
   feeFloorCents?: number;
   minimumRosterSize?: number;
   rostered?: number;
@@ -76,7 +71,6 @@ type ParentPatch = Partial<
   >
 >;
 
-/** Gives the organization a Stripe account, active unless `status` says otherwise, so it takes payments and can publish. */
 export async function connectAccount(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -103,7 +97,6 @@ export async function connectAccounts(
   await connectAccount(ctx, b, OTHER_ACCOUNT);
 }
 
-/** Reads and changes every world with payments shares, whoever pays for what. */
 export function paymentRecords({ t, a }: Pick<TournamentWorld, 't' | 'a'>) {
   const payments = () => t.run((ctx) => ctx.db.query('payments').collect());
   return {
@@ -113,7 +106,6 @@ export function paymentRecords({ t, a }: Pick<TournamentWorld, 't' | 'a'>) {
       if (rows.length !== 1) throw new Error(`Expected one payment, found ${rows.length}`);
       return rows[0];
     },
-    /** `status` and whether the row names a roster entry, sorted. */
     places: (paymentId?: Id<'payments'>) =>
       t.run(async (ctx) =>
         (await ctx.db.query('feeAssessments').collect())
@@ -121,7 +113,6 @@ export function paymentRecords({ t, a }: Pick<TournamentWorld, 't' | 'a'>) {
           .map((row) => `${row.rosterEntryId === undefined ? 'slot' : 'entry'} ${row.status}`)
           .sort(),
       ),
-    /** What the organizations owe that no payment carries, in the order it was billed. */
     billed: () =>
       t.run(async (ctx) => ({
         fees: await ctx.db.query('billedFees').collect(),
@@ -141,7 +132,6 @@ export function paymentRecords({ t, a }: Pick<TournamentWorld, 't' | 'a'>) {
   };
 }
 
-/** Sand Sharks, of `captain`, in a priced season or tournament of organization A, whose Stripe account is active. */
 export async function paymentWorld({
   parent = 'season',
   teamPriceCents = 40_000,
@@ -199,13 +189,11 @@ export async function paymentWorld({
     ...paymentRecords(world),
     parent,
     teamId,
-    /** What names the season or tournament on every payment and fee row. */
     parentFields: parent === 'season' ? { seasonId: season } : { tournamentId: gulf },
     parentName: parent === 'season' ? 'Summer 2030' : 'Gulf Coast Beach Open',
     getParent,
     getFirstGameAt: () =>
       t.run(async (ctx) => (await ctx.db.get('tournaments', gulf))!.firstGameAt),
-    /** Runs what Sand Sharks plays in, and nothing else. */
     organizer: parent === 'season' ? world.leagueOrganizer : world.assignedOrganizer,
     patchParent: (fields: ParentPatch) => t.run((ctx) => patchParent(ctx, fields)),
     start: (who: Pick<Person, 'authUserId' | 'name'> = captain) =>
@@ -216,10 +204,8 @@ export async function paymentWorld({
       as(who).action(api.payments.start, { kind: 'player', rosterEntryId }),
     playerPayments: (who: Pick<Person, 'authUserId' | 'name'>) =>
       as(who).query(api.payments.playerPayments, { teamId }),
-    /** Another team in what Sand Sharks plays in. */
     addTeam: (who: Pick<Person, 'userId'>, name: string): Promise<Id<'teams'>> =>
       t.run((ctx) => insertTeam(ctx, { name, captainUserId: who.userId })),
-    /** The tournament's pool games or bracket, of Sand Sharks against itself, in place of the ones it has. */
     makeGames: (stage: 'pool' | 'bracket') =>
       t.run(async (ctx) => {
         const tournament = (await ctx.db.get('tournaments', gulf))!;
@@ -229,7 +215,6 @@ export async function paymentWorld({
           await replacePoolGames(ctx, gulf, new Map([['A', [team, team]]]), games);
         else await replaceBracket(ctx, tournament, [team, team], games);
       }),
-    /** Adds the person, or a minor under them, to the team. */
     join: (who: Pick<Person, 'userId'>, minorName?: string) =>
       t.run(async (ctx) => {
         const team = (await ctx.db.get('teams', teamId))!;
@@ -248,7 +233,6 @@ export async function paymentWorld({
 
 export type PaymentWorld = Awaited<ReturnType<typeof paymentWorld>>;
 
-/** What every world with payments offers, whoever pays for what. */
 export type PaymentRecords = Pick<TournamentWorld, 't' | 'a'> & ReturnType<typeof paymentRecords>;
 
 export const SEASON_SLUGS = {
@@ -289,14 +273,12 @@ export const accept = (
 export const addMinor = ({ as, teamId }: PaymentWorld, who: Person, minorName = 'Leo Ray') =>
   as(who).mutation(api.rosterEntries.addMinor, { teamId, minorName });
 
-/** Only a season has free agents. */
 export const freeAgentOf = ({ t, season }: PaymentWorld, who: Person): Promise<Id<'freeAgents'>> =>
   t.run(
     async (ctx) =>
       (await insertFreeAgent(ctx, (await ctx.db.get('seasons', season))!, who.userId))._id,
   );
 
-/** Presses Pay as the free agent, or as someone else. */
 export const startFreeAgent = (
   { as }: PaymentWorld,
   who: Person,
@@ -304,7 +286,6 @@ export const startFreeAgent = (
 ): Promise<{ url: string }> =>
   as(who).action(api.payments.start, { kind: 'free_agent', freeAgentId });
 
-/** A waiting free agent whose player price is paid. */
 export async function paidFreeAgent(world: PaymentWorld, who: Person) {
   const freeAgentId = await freeAgentOf(world, who);
   await startFreeAgent(world, who, freeAgentId);
@@ -322,21 +303,18 @@ export const place = (
   onTeamId = teamId,
 ) => as(who).mutation(api.freeAgents.place, { freeAgentId, teamId: onTeamId });
 
-/** What Home shows of the free agent's player price. */
 export const homePayment = async ({ as }: PaymentWorld, who: Person) =>
   (await as(who).query(api.freeAgents.listMine, {}))[0]?.payment;
 
 export const organizerRows = async ({ as, leagueOrganizer }: PaymentWorld) =>
   (await as(leagueOrganizer).query(api.freeAgents.listForOrganizer, SEASON_SLUGS))!.rows;
 
-/** What the season page shows of the first waiting free agent's. */
 export const organizerPayment = async (world: PaymentWorld) =>
   (await organizerRows(world))[0]?.payment;
 
 export const assessments = ({ t }: PaymentWorld) =>
   t.run((ctx) => ctx.db.query('feeAssessments').collect());
 
-/** The places of a team that are paid for and that nobody has taken. */
 export const freePlaces = async (world: PaymentWorld, teamId = world.teamId) =>
   (await assessments(world)).filter(
     (row) => row.teamId === teamId && row.rosterEntryId === undefined,
@@ -359,7 +337,6 @@ export const removeFromTeam = async (world: PaymentWorld, who: Person) => {
 export const deleteAccount = ({ t }: Pick<PaymentWorld, 't'>, who: Person) =>
   t.run((ctx) => deleteUserRecord(ctx, who.authUserId));
 
-/** Every row that joining, adding, registering, placing, promoting, or marking paid offline writes. */
 export const written = ({ t }: PaymentWorld) =>
   t.run(async (ctx) => ({
     teams: await ctx.db.query('teams').collect(),
@@ -376,7 +353,6 @@ export const written = ({ t }: PaymentWorld) =>
     feeAssessments: await ctx.db.query('feeAssessments').collect(),
   }));
 
-/** What the server tells the caller: a refusal's data, or any other error as it is. */
 export async function refusal(call: Promise<unknown>): Promise<unknown> {
   const failure: unknown = await call.then(
     () => 'no refusal',
@@ -385,7 +361,6 @@ export async function refusal(call: Promise<unknown>): Promise<unknown> {
   return failure instanceof ConvexError ? failure.data : failure;
 }
 
-/** Registers a team in what Sand Sharks plays in. */
 export const registerTeam = ({ as, parent }: PaymentWorld, who: Person, name = 'Net Results') =>
   parent === 'season'
     ? as(who).mutation(api.teams.register, { ...SEASON_SLUGS, name })
@@ -407,7 +382,6 @@ export const setMaxTeams = ({ t, season, gulf, parent }: PaymentWorld, maximum: 
       : ctx.db.patch('tournaments', gulf, { maximumTeams: maximum }),
   );
 
-/** The rival's team waits for a place, and there is then room for up to `maximum` teams. */
 export async function waitingWithRoom(
   world: PaymentWorld,
   { name = 'Net Results', maximum = 2 }: { name?: string; maximum?: number } = {},
@@ -443,11 +417,9 @@ type SessionEvent = 'completed' | 'async_payment_succeeded' | 'async_payment_fai
 interface CheckoutEventOptions {
   id?: string;
   account?: string;
-  /** Replaces fields of the payment's own session. */
   session?: Record<string, unknown>;
 }
 
-/** A signed event about the payment's Checkout Session, as Stripe would send it. */
 export function checkoutEvent(
   payment: Doc<'payments'>,
   type: SessionEvent,
@@ -479,7 +451,6 @@ export function checkoutEvent(
 interface AdjustmentEventOptions {
   id?: string;
   account?: string;
-  /** The event's own `created`, in seconds. */
   created?: number;
 }
 
@@ -505,7 +476,6 @@ export type ChargeFields = Partial<
   Pick<Stripe.Charge, 'amount' | 'amount_refunded' | 'currency' | 'payment_intent'>
 >;
 
-/** A `charge.refunded` about the payment's own charge; `amount_refunded` is the total so far. */
 export function refundEvent(
   payment: Doc<'payments'>,
   charge: ChargeFields,
@@ -578,7 +548,6 @@ export async function deliver(
   return { status: response.status, text: await response.text() };
 }
 
-/** Stripe tells the system that the organization has disconnected its account. */
 export function disconnect(
   { t }: Pick<PaymentWorld, 't'>,
   { account = ACCOUNT, id }: { account?: string; id?: string } = {},
@@ -596,7 +565,6 @@ export function disconnect(
 
 type OwnerWorld = Pick<TournamentWorld, 't' | 'a' | 'as' | 'owner'>;
 
-/** An owner connects another Stripe account, which can take payments. Answers its id. */
 export async function connectAgain({ t, as, a, owner }: OwnerWorld): Promise<string> {
   await as(owner).action(api.stripeConnect.startOnboarding, { organizationId: a });
   return t.run(async (ctx) => {
@@ -608,7 +576,6 @@ export async function connectAgain({ t, as, a, owner }: OwnerWorld): Promise<str
   });
 }
 
-/** Runs everything that is due now, and all it schedules for now, but no retry or later check. */
 export async function runDue({ t }: Pick<PaymentWorld, 't'>): Promise<void> {
   const isDue = () =>
     t.run(async (ctx) =>
@@ -622,7 +589,6 @@ export async function runDue({ t }: Pick<PaymentWorld, 't'>): Promise<void> {
   } while (await isDue());
 }
 
-/** The Checkout checks still waiting to run, by time. */
 export const waitingChecks = ({ t }: Pick<PaymentWorld, 't'>): Promise<number[]> =>
   t.run(async (ctx) =>
     (await ctx.db.system.query('_scheduled_functions').collect())
@@ -630,7 +596,6 @@ export const waitingChecks = ({ t }: Pick<PaymentWorld, 't'>): Promise<number[]>
       .map(({ scheduledTime }) => scheduledTime),
   );
 
-/** Gives an organization a platform bill, past due unless `fields` say otherwise. */
 export const addPlatformBill = (
   { t, a }: Pick<PaymentWorld, 't' | 'a'>,
   fields: Partial<Doc<'platformBills'>> = {},
@@ -643,7 +608,6 @@ export const addPlatformBill = (
     }),
   );
 
-/** Sends Stripe's signed event about the bill's invoice, and answers what the route did with it. */
 export async function sendBillEvent(
   world: Pick<PaymentWorld, 't'>,
   platformBillId: Id<'platformBills'>,

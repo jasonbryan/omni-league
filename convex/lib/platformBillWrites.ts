@@ -1,4 +1,3 @@
-// The only writer of `platformBills`. A bill only moves forward, whether Stripe's answer or its event comes first.
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { closeFeeGroup } from './feeAssessmentWrites';
@@ -28,7 +27,6 @@ export function insertDraftBill(
   return ctx.db.insert('platformBills', { ...bill, status: 'draft' });
 }
 
-/** Closes the organization's pending fees onto one bill. `null` when they are too few to bill, and the groups past the limit stay `pending` for the next bill. */
 export async function closePendingFees(
   ctx: MutationCtx,
   bill: NewBill,
@@ -49,7 +47,6 @@ export async function closePendingFees(
   return platformBillId;
 }
 
-/** A name that is gone is left out, so one group never holds up the organization's bill. */
 async function itemDescriptionOf(
   ctx: Pick<QueryCtx, 'db'>,
   group: Doc<'billedFeeGroups'>,
@@ -61,7 +58,6 @@ async function itemDescriptionOf(
   return [...names, reason].filter((part) => part !== undefined).join(' · ');
 }
 
-/** Answers the bill's one invoice: the first id stored, when two runs created one each. */
 export async function storeInvoiceId(
   ctx: Ctx,
   platformBillId: Id<'platformBills'>,
@@ -74,7 +70,6 @@ export async function storeInvoiceId(
   return stripeInvoiceId;
 }
 
-/** `paid` and `void` are final. An uncollectible bill can still be paid or voided. */
 const STEP: Record<PlatformBillStatus, number> = {
   draft: 0,
   open: 1,
@@ -114,7 +109,6 @@ export async function applyInvoice(
   return 'applied';
 }
 
-/** The bill stays `uncollectible`, and can still be paid or voided. */
 export async function clearBillRestriction(
   ctx: Ctx,
   platformBillId: Id<'platformBills'>,
@@ -126,7 +120,6 @@ export async function clearBillRestriction(
   await ctx.db.patch('platformBills', platformBillId, { restrictionClearedAt: Date.now() });
 }
 
-/** Applies what Stripe answered about an unpaid bill, then marks it past due if it is still open. */
 export async function applyCheckedInvoice(
   ctx: Ctx,
   platformBillId: Id<'platformBills'>,

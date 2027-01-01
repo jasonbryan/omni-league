@@ -13,7 +13,6 @@ export const MINUTE = 60 * SECOND;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 
-// Marker values: a test fails if any of them shows up in a log line.
 export const TO = 'marker-player-71c4@example.com';
 export const OWNER = 'marker-owner-3e9a@example.com';
 export const API_KEY = 're_marker_key_5d2a';
@@ -37,7 +36,6 @@ export interface Stubs {
 export function stubSender(): Stubs {
   vi.useFakeTimers({ now: NOW });
   vi.stubEnv('IS_TEST', undefined);
-  // `convex/http.ts` builds the Better Auth routes on load, which warns without these.
   vi.stubEnv('CONVEX_SITE_URL', 'http://127.0.0.1:3211');
   vi.stubEnv('SITE_URL', 'http://localhost:4200');
   vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-0123456789abcdef0123456789');
@@ -90,7 +88,6 @@ export async function enqueue(
   return row;
 }
 
-// The component calls Resend, here the mocked fetch, only from its scheduled batch.
 export async function sendAuthEmail(
   t: T,
   stubs: Stubs,
@@ -210,7 +207,6 @@ export async function postWebhook(
   return t.fetch('/resend-webhook', { method: 'POST', headers, body });
 }
 
-// The component runs `onEmailEvent` from its callback queue, after the request has returned.
 export async function deliverEvent(t: T, payload: Record<string, unknown>): Promise<Response> {
   const response = await postWebhook(t, payload);
   await runScheduled(t);

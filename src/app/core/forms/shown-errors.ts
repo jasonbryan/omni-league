@@ -8,7 +8,6 @@ export class ShownUntilValid {
   constructor(
     private readonly invalid: () => boolean,
     private readonly changed: () => boolean,
-    /** Another field this one's rule depends on: changing it shows the error it causes here. */
     private readonly rule: () => unknown = () => null,
   ) {
     this.state = linkedSignal<{ invalid: boolean; rule: unknown }, boolean>({
@@ -32,14 +31,11 @@ export class ShownUntilValid {
   }
 }
 
-/** For a field the signal form does not hold, such as a group of checkboxes; a text field uses the signal form's own `dirty()`, which only the user's typing sets. */
 export function changedSince(value: () => unknown): WritableSignal<boolean> {
   const changed = linkedSignal<unknown, boolean>({
     source: value,
     computation: (_value, previous) => previous !== undefined,
   });
-  // A linked signal computes on first read. Read it now, so the first value it sees is the
-  // initial one and every later change counts.
   changed();
   return changed;
 }

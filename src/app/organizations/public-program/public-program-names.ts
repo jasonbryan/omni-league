@@ -32,10 +32,6 @@ function readNamed(value: unknown): Named | undefined {
   return isText(slug) && isText(name) ? { slug, name } : undefined;
 }
 
-/**
- * Navigation state is whatever the history entry holds, so the names are used only when each field is
- * text and the slugs are the route's: a stale or edited entry falls back to the plain skeleton.
- */
 export function readPublicProgramNames(
   type: PublicProgramType,
   state: unknown,

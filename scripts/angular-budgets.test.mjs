@@ -12,8 +12,6 @@ const configurations = Object.values(angularJson.projects)
 
 const budget = (type) => configurations.production.budgets.find((entry) => entry.type === type);
 
-// An error budget makes `ng build` exit non-zero, which fails `ci`, the local build, and every
-// Netlify deploy; a warning alone passes silently.
 describe('angular.json production budgets', () => {
   it('fails the build when the initial bundle passes 500 kB and warns from 490 kB', () => {
     assert.deepEqual(budget('initial'), {

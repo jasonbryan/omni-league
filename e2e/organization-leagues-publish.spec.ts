@@ -103,8 +103,6 @@ test.describe('Leagues: publishing a draft', () => {
       expect(scrim.background).toBe(sheetScrim);
       expect(['none', '']).toContain(scrim.filter);
       await screenshot(page, testInfo, '69-publish-confirm');
-      // The modal holds focus, so the page-wide Tab walk (which expects to leave the page) does not
-      // apply: axe, and a Tab that cycles inside the dialog.
       expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
       await page.keyboard.press(tabKey(page));
       await expect(dialog(page).getByRole('button', { name: 'Publish league' })).toBeFocused();

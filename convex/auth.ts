@@ -50,11 +50,8 @@ export const authComponent = createClient<DataModel>(components.betterAuth, {
   authFunctions,
   triggers: {
     user: {
-      // Runs inside the component's create mutation, so a throw here also undoes the auth user.
       onCreate: async (ctx, authUser) => {
         await insertUserRecord(ctx, { authUserId: authUser._id, name: authUser.name });
-        // The trigger cannot see the provider, so an unverified Google user is scheduled too, and
-        // the job spares it.
         if (!authUser.emailVerified && authEmailMode(env.AUTH_EMAIL_DISABLED) === 'enabled') {
           await ctx.scheduler.runAfter(
             UNVERIFIED_ACCOUNT_LIFETIME_MS,
@@ -63,7 +60,6 @@ export const authComponent = createClient<DataModel>(components.betterAuth, {
           );
         }
       },
-      // Runs inside the component's update mutation, so the two names change together.
       onUpdate: async (ctx, newUser, oldUser) => {
         if (newUser.name === oldUser.name) return;
         await renameUserRecord(ctx, { authUserId: newUser._id, name: newUser.name });
@@ -95,8 +91,6 @@ export const SIGN_IN_LOCKED = {
   message: 'Password sign-in is locked for this email address.',
 } as const;
 
-// Better Auth would otherwise sign with its public default secret. The request guard refuses every
-// request while the secret is unset, so nothing is signed with this value.
 function placeholderSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -108,8 +102,6 @@ function emailOf(body: unknown): string | null {
   return typeof email === 'string' ? email : null;
 }
 
-// Sign-in and sign-up are served by an HTTP action, whose context can run a mutation. A query
-// context cannot, and neither the throttle nor the per-IP limit may be skipped.
 function mutationRunner(ctx: GenericCtx<DataModel>): GenericActionCtx<DataModel> {
   if (!('runMutation' in ctx)) {
     throw new Error('Sign-in and sign-up need a context with runMutation');
@@ -133,8 +125,6 @@ export const VERIFICATION_LINK_SECONDS = HOUR_SECONDS;
 
 export const RESET_LINK_SECONDS = HOUR_SECONDS;
 
-// The first matching key wins, so every other auth path is exempt: a shared address must never make
-// a signed-in user look signed out. `/sign-up/email` comes before `/sign-up/*` for the same reason.
 type RateLimitRules = NonNullable<NonNullable<BetterAuthOptions['rateLimit']>['customRules']>;
 
 function ipLimitRules(sendingOn: boolean): RateLimitRules {
@@ -160,7 +150,6 @@ function ipLimitStorage(ctx: GenericCtx<DataModel>): RateLimitStorage {
           ...rule,
         });
       } catch (error) {
-        // Fails closed, and as a 429 Response, which keeps the CORS headers a thrown error loses.
         console.error('The per-IP limit could not be counted, so the request is refused', error);
         return { allowed: false, retryAfter: rule.window };
       }
@@ -202,7 +191,7 @@ function googleCredentials(): { clientId: string; clientSecret: string } | null 
   return { clientId, clientSecret };
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: signed-out sign-in and sign-up pages read it, and it returns one boolean about the deployment.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const googleSignInEnabled = query({
   args: {},
   returns: v.boolean(),
@@ -217,10 +206,6 @@ function hasAdultConfirmation(data: unknown): boolean {
   );
 }
 
-/**
- * `additionalData` is the client's; only the before hook may write the server context, which the
- * state carries through Google to the callback that creates the user.
- */
 async function confirmAdultForSocialSignUp(fields: Record<string, unknown>): Promise<void> {
   if (fields['requestSignUp'] !== true) return;
   if (!hasAdultConfirmation(fields['additionalData'])) {
@@ -229,11 +214,6 @@ async function confirmAdultForSocialSignUp(fields: Record<string, unknown>): Pro
   await addOAuthServerContext({ [ADULT_CONFIRMATION_FIELD]: true });
 }
 
-/**
- * Every request path but email sign-up, whose request guard checks the body, creates a user only
- * through Google, so the flow must carry the before hook's confirmation and a verified address.
- * An unverified Google address would hold the address with no password and no removal.
- */
 async function checkUserCreation(
   user: { emailVerified: boolean },
   path: string | undefined,
@@ -246,10 +226,8 @@ async function checkUserCreation(
   if (!user.emailVerified) throw APIError.from('BAD_REQUEST', GOOGLE_EMAIL_NOT_VERIFIED);
 }
 
-// Better Auth's own answer for a used or expired link, so a refused link reads the same.
 const INVALID_TOKEN = { code: 'INVALID_TOKEN', message: 'Invalid token' } as const;
 
-// The reset is served by an HTTP action, which can run a query; the check may not be skipped.
 function queryRunner(ctx: GenericCtx<DataModel>): GenericActionCtx<DataModel> {
   if (!('runQuery' in ctx)) {
     throw new Error('A password reset needs a context with runQuery');
@@ -265,12 +243,11 @@ function fieldOf(value: unknown, name: string): unknown {
 
 type GuardContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
-/** Better Auth 1.7 consumes only the link used, so links sent before a reset are refused here. */
 async function refuseResetLinkFromBeforeReset(
   fnCtx: GenericCtx<DataModel>,
   ctx: GuardContext,
 ): Promise<void> {
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- the endpoint's own expression: an empty body token falls through to the query there too.
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
   const token = fieldOf(ctx.body, 'token') || fieldOf(ctx.query, 'token');
   if (typeof token !== 'string' || token === '') return;
   const link = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${token}`);
@@ -278,7 +255,6 @@ async function refuseResetLinkFromBeforeReset(
   const changedAt = await queryRunner(fnCtx).runQuery(internal.passwordReset.changedAt, {
     authUserId: link.value,
   });
-  // Typed as a Date, but the component's adapter returns the stored number.
   if (changedAt !== null && new Date(link.createdAt).getTime() <= changedAt) {
     throw APIError.from('BAD_REQUEST', INVALID_TOKEN);
   }
@@ -287,12 +263,9 @@ async function refuseResetLinkFromBeforeReset(
 function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
   return createAuthMiddleware((ctx) => {
     if (!configured) {
-      // The response does not name the variable; only the log does.
       console.error('BETTER_AUTH_SECRET is not set');
       return Promise.reject(APIError.from('SERVICE_UNAVAILABLE', AUTH_NOT_CONFIGURED));
     }
-    // Read here, per request: `registerRoutes` calls `createAuth` at module load, where a throw
-    // would take down every HTTP route.
     if (authEmailMode(env.AUTH_EMAIL_DISABLED) === 'invalid') {
       console.error('AUTH_EMAIL_DISABLED must be unset or exactly "true"');
       return Promise.reject(APIError.from('SERVICE_UNAVAILABLE', AUTH_NOT_CONFIGURED));
@@ -313,7 +286,6 @@ function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
     if (!checkUserName(nameField(fields)).ok) {
       return Promise.reject(APIError.from('BAD_REQUEST', NAME_INVALID));
     }
-    // Better Auth ignores this field itself.
     if (fields[ADULT_CONFIRMATION_FIELD] !== true) {
       return Promise.reject(APIError.from('BAD_REQUEST', ADULT_CONFIRMATION_REQUIRED));
     }
@@ -321,7 +293,6 @@ function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
   });
 }
 
-// Better Auth checks the password before it refuses an unverified account.
 function passwordWasRight(returned: unknown): boolean {
   if (isAPIError(returned)) return returned.body?.code === 'EMAIL_NOT_VERIFIED';
   return typeof returned === 'object' && returned !== null && !(returned instanceof Error);
@@ -337,16 +308,11 @@ function afterSignIn(fnCtx: GenericCtx<DataModel>) {
       const key = await throttleKey(email);
       await mutationRunner(fnCtx).runMutation(internal.signInThrottle.clear, { key });
     } catch {
-      // A stale count only makes the next failures count from where they were.
       console.error('The sign-in throttle could not clear a failure row');
     }
   });
 }
 
-/**
- * A link alone never verifies or signs in: the app page sends the token only after the account's
- * password gets `EMAIL_NOT_VERIFIED`, and the session then comes from a second sign-in.
- */
 function emailVerification(fnCtx: GenericCtx<DataModel>, siteUrl: string) {
   return {
     sendOnSignUp: true,
@@ -357,7 +323,6 @@ function emailVerification(fnCtx: GenericCtx<DataModel>, siteUrl: string) {
       { user, token, url }: { user: { email: string }; token: string; url: string },
       request?: Request,
     ) => {
-      // Only the seeds sign up from server code, with no request, and they mark the user verified.
       if (request === undefined) return;
       if (siteUrl === '') {
         console.error('SITE_URL is not set, so no verification link can be built');
@@ -398,14 +363,11 @@ async function onPasswordReset(
   });
 }
 
-// `registerRoutes` also calls this once at module load with an empty context, to read the static
-// options.
 export function createAuth(ctx: GenericCtx<DataModel>) {
   const siteUrl = env.SITE_URL ?? '';
   const secret = env.BETTER_AUTH_SECRET;
   const configured = secret !== undefined && secret !== '';
   const isTest = env.IS_TEST === 'true';
-  // An invalid value is refused per request by the request guard, so it never reaches a route.
   const sendingOn = authEmailMode(env.AUTH_EMAIL_DISABLED) === 'enabled';
   const google = googleCredentials();
   return betterAuth({
@@ -426,7 +388,6 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
       password: { hash: hashPassword, verify: verifyPassword },
       resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
       revokeSessionsOnPasswordReset: true,
-      // Without it, `/request-password-reset` answers `400 RESET_PASSWORD_DISABLED`.
       ...(sendingOn
         ? {
             sendResetPassword: (data: { user: { email: string }; token: string; url: string }) =>
@@ -443,40 +404,30 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
             google: {
               ...google,
               disableImplicitSignUp: true,
-              // The ID-token branch never reads the OAuth state that holds the 18+ confirmation.
               disableIdTokenSignIn: true,
             },
           },
         }
       : {}),
     rateLimit: {
-      // Off under IS_TEST, because local e2e has no client address.
       enabled: !isTest,
       customStorage: ipLimitStorage(ctx),
       customRules: ipLimitRules(sendingOn),
     },
     advanced: {
       ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
-      // Explicit, because Better Auth skips the origin check by default whenever NODE_ENV is
-      // "test" or TEST is set; no environment variable may turn it off on a deployment.
       disableOriginCheck: false,
     },
     hooks: { before: requestGuard(configured, ctx), after: afterSignIn(ctx) },
     databaseHooks: {
       user: {
-        // A before hook cannot change the body (the plugins' before hooks return the original
-        // context), so the name is trimmed here, before the `user.onCreate` trigger copies it.
         create: {
-          // Better Auth answers a duplicate sign-up with a made-up user whose optional fields are
-          // `null`; storing them as `null` gives a new sign-up's answer the same keys.
           before: async (user, context) => {
             await checkUserCreation(user, context?.path);
             const name = nameForNewAccount(user.name, user.email);
             return { data: { ...user, name, image: user.image ?? null, userId: null } };
           },
         },
-        // `/update-user` passes `name: undefined` when the body has no name key, so `undefined` is
-        // absent here and `'name' in data` would refuse every image-only update.
         update: {
           before: (data) => {
             if (data.name === undefined) return Promise.resolve({ data });
@@ -488,8 +439,6 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
       },
     },
     plugins: [
-      // Fails closed: an unreachable API refuses the sign-up. Off under IS_TEST, so e2e makes no
-      // outside call.
       haveIBeenPwned({
         enabled: !isTest,
         customPasswordCompromisedMessage: PASSWORD_COMPROMISED_MESSAGE,

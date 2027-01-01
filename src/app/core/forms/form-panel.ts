@@ -21,18 +21,11 @@ import { HlmSheet, HlmSheetContent, HlmSheetPortal } from '../../ui/sheet';
 import { holdPage, releasePage } from './page-hold';
 
 export interface PanelClose {
-  /** Runs once the page is no longer hidden from a screen reader, so a status set here is announced. */
   onClosed?: () => void;
-  /** `false` when the page moves focus somewhere else itself. */
   returnFocus?: boolean;
-  /** Moves focus when the save has taken the opener off the page. */
   whenOpenerGone?: () => void;
 }
 
-/**
- * A form that slides over the page from the end side: full width on a phone, a column on a wider screen.
- * A press outside does not close it, so a stray press never loses what was typed. Escape is handled here, because the brain dialog reads `disableClose` only when it opens.
- */
 @Component({
   selector: 'app-form-panel',
   imports: [HlmSheet, HlmSheetContent, HlmSheetPortal, NgIcon, NgTemplateOutlet],
@@ -83,7 +76,6 @@ export interface PanelClose {
             <ng-container [ngTemplateOutlet]="body()" />
           </div>
         </section>
-        <!-- After the form, so the first Tab stop of the panel is the form's. -->
         <button
           type="button"
           data-slot="button"
@@ -104,15 +96,11 @@ export class FormPanel {
 
   readonly panelId = input.required<string>();
   readonly heading = input.required<string>();
-  /** One line under the heading, which takes focus as the panel opens. */
   readonly description = input<string>();
-  /** A save is running, so the panel stays open until it can show how the save ended. */
   readonly busy = input(false, { transform: booleanAttribute });
 
-  /** The panel has gone and the page behind it scrolls again. */
   readonly closed = output();
 
-  // `[data-autofocus]` lets a form that is still loading take focus in place of the Close button.
   protected readonly firstControl =
     ':is(input, textarea, select, button):enabled, a[href], [data-autofocus]';
   protected readonly body = contentChild.required(TemplateRef);
@@ -131,7 +119,6 @@ export class FormPanel {
     this.destroyRef.onDestroy(() => releasePage(this));
   }
 
-  /** Focus goes back to `opener` on close. It is passed in, because Safari does not focus a button that is pressed. */
   open(opener: HTMLElement): void {
     this.opener = opener;
     this.closing = {};
@@ -141,17 +128,14 @@ export class FormPanel {
   }
 
   close(closing: PanelClose = {}): void {
-    // A press on Close while the panel slides out must not drop what the save asked for.
     if (!this.isOpen()) return;
     this.closing = closing;
-    // The form stays on the screen while the panel slides out, and a second Enter would save twice.
     this.refusePresses(true);
     this.sheet().close();
   }
 
   protected async sheetClosed(): Promise<void> {
     releasePage(this);
-    // The dialog shows the page to a screen reader again right after it reports the close.
     await Promise.resolve();
     if (this.destroyRef.destroyed) return;
     const { onClosed, returnFocus = true, whenOpenerGone } = this.closing;
@@ -172,8 +156,6 @@ export class FormPanel {
   }
 
   protected escape(event: Event): void {
-    // A select keeps focus on its trigger and closes its list from a document handler, which runs
-    // after this one.
     const closesAList = (event.target as Element).matches(
       '[role="combobox"][aria-expanded="true"]',
     );

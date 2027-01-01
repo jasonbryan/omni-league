@@ -31,7 +31,6 @@ async function expectUnchanged(
   expect(await world.places()).toEqual(reserved);
 }
 
-/** Better Auth also warns, once a test file, when the first request arrives. */
 const eventWarnings = () =>
   vi
     .mocked(console.warn)

@@ -1,8 +1,6 @@
 import { v, type Infer } from 'convex/values';
 import { DEFAULT_SETS_PER_GAME, setsPerGameValidator, type SetsPerGame } from './sports';
 
-// Imports only `convex/values` and other `convex/lib` files that do the same, so `convex/schema.ts` and the app can import it.
-
 export const structureValidator = v.union(v.literal('bracket'), v.literal('pools'));
 
 export type Structure = Infer<typeof structureValidator>;
@@ -15,7 +13,6 @@ export type BracketType = Infer<typeof bracketTypeValidator>;
 
 export const DEFAULT_BRACKET_TYPE: BracketType = 'single';
 
-/** `ifNecessary` plays a second grand final game when the losers' bracket team wins the first; `single` lets the first game decide. */
 export const grandFinalValidator = v.union(v.literal('ifNecessary'), v.literal('single'));
 
 export type GrandFinal = Infer<typeof grandFinalValidator>;
@@ -31,9 +28,7 @@ export const tournamentEditableValidator = v.object({
   registrationDeadline: v.string(),
   maximumTeams: v.number(),
   setsPerGame: setsPerGameValidator,
-  // Optional: the previous release's form sends and reads no structure.
   structure: v.optional(structureValidator),
-  // Optional: the previous release's form sends and reads neither.
   bracketType: v.optional(bracketTypeValidator),
   grandFinal: v.optional(grandFinalValidator),
 });
@@ -62,12 +57,10 @@ export function editableOf(tournament: {
   };
 }
 
-/** Details sent without a structure, as the previous release's form sends them, leave it as it is. */
 export function sameStructure(a: TournamentEditable, b: TournamentEditable): boolean {
   return a.structure === undefined || b.structure === undefined || a.structure === b.structure;
 }
 
-/** The same holds for the bracket type and the grand final. */
 function sameBracket(a: TournamentEditable, b: TournamentEditable): boolean {
   return (
     (a.bracketType === undefined ||

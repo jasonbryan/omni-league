@@ -86,8 +86,6 @@ function inputErrorOf(failure: unknown): OrganizationInputError | null {
   return { field, code: code as OrganizationInputError['code'], message };
 }
 
-// Class strings are the approved mockup's, written as static attributes so Angular sets them before the element is inserted; the buttons carry unmerged `buttonVariants` output.
-
 @Component({
   selector: 'app-create-organization-page',
   imports: [
@@ -320,8 +318,6 @@ export class CreateOrganizationPage {
   protected readonly offlineTitle = injectOfflineTitle();
 
   private readonly model = signal<CreateModel>({ name: '', cityState: '', slug: '' });
-  // `required` puts the attribute on both inputs; the messages are ours (checkOrganizationName and
-  // checkOrganizationSlug), so the page and `organizations.create` agree.
   protected readonly fields = form(this.model, (path) => {
     required(path.name);
     required(path.slug);
@@ -416,7 +412,6 @@ export class CreateOrganizationPage {
 
   protected nameTyped(event: Event): void {
     if (this.slugEdited()) return;
-    // Read from the event, so the order of this handler and the form field's does not matter.
     const name = (event.target as HTMLInputElement).value;
     this.model.update((m) => ({ ...m, name, slug: name.trim() === '' ? '' : slugify(name) }));
   }

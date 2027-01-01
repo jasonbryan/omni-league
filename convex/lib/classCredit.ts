@@ -6,11 +6,9 @@ import { newestRegistrationPayment } from './payments';
 export interface ClassCredit {
   creditCents: number;
   payments: readonly Doc<'payments'>[];
-  /** The classes an organizer marked paid offline. */
   marks: readonly Doc<'offlinePayments'>[];
 }
 
-/** The class price alone: a platform fee added on top of it bought no class. */
 function keptCents({
   base,
   refundedAmount = 0,
@@ -21,11 +19,8 @@ function keptCents({
   return Math.max(0, base - takenBack);
 }
 
-/** What one participant's single-class registrations have settled of the series that would replace them. */
 export interface ReplacedClasses {
-  /** `null` where none is paid. */
   credit: ClassCredit | null;
-  /** Whether a payment, a mark, or a billed fee has taken this person's floor. A refund gives none of it back. */
   floorCovered: boolean;
 }
 

@@ -98,7 +98,6 @@ async function addSeasons(
   const league = await leagueOf(t, orgSlug, leagueSlug);
   await t.run(async (ctx) => {
     for (let n = from; n <= to; n++) {
-      // Re-read: the writer moves the league's counter on each published insert.
       const current = (await ctx.db.get('leagues', league._id))!;
       await insertSeason(ctx, current, season(n, overrides), status);
     }

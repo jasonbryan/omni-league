@@ -36,7 +36,6 @@ import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
 import { ResetTokenStore } from './reset-token-store';
 
-// Counted as the server counts (`String.length`), as on sign-up.
 const MIN_PASSWORD = 15;
 const MAX_PASSWORD = 128;
 
@@ -65,7 +64,6 @@ type FormAlert = 'check-unavailable' | 'unexpected' | 'offline';
 
 type View = 'form' | 'changed' | 'unusable';
 
-/** The token goes to the server only in the body of the reset request, after the user has chosen a password. */
 @Component({
   selector: 'app-reset-password-page',
   imports: [
@@ -147,12 +145,10 @@ type View = 'form' | 'changed' | 'unusable';
                     [attr.data-invalid]="passwordError() ? 'true' : null"
                   >
                     <label hlmFieldLabel for="password">New password</label>
-                    <!-- Password and Show are one group: the check waits until focus leaves both, so tabbing or clicking to Show does not talk over its status. -->
                     <div
                       class="flex items-center gap-2"
                       (focusout)="focusLeftGroup($event) && shown.left()"
                     >
-                      <!-- No maxlength: a long paste is never cut silently (WCAG 3.3.8). -->
                       <input
                         hlmInput
                         #password
@@ -308,7 +304,6 @@ export class ResetPasswordPage {
     source: this.store.captured,
     computation: () => this.store.read(),
   });
-  // Keyed on each capture, not the token: the same link opened again on this page must show the form again.
   private readonly outcome = linkedSignal<number, 'changed' | 'unusable' | null>({
     source: this.store.captured,
     computation: () => null,

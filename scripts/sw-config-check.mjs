@@ -1,4 +1,3 @@
-// Enforces that the service worker never caches Convex, auth, or signed-in data.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -7,10 +6,6 @@ const INDEX = '/index.csr.html';
 const STRATEGY = 'performance';
 const FORBIDDEN = ['/api/', 'convex.cloud', 'convex.site'];
 
-/**
- * @param {any} angularJson
- * @returns {boolean}
- */
 export function serviceWorkerOptionSet(angularJson) {
   return Object.values(angularJson?.projects ?? {}).some((project) => {
     const build = project?.architect?.build;
@@ -19,24 +14,12 @@ export function serviceWorkerOptionSet(angularJson) {
   });
 }
 
-/**
- * The option is the kill switch's single setting: without it the build writes no worker and the app
- * registers none, so no client requests the missing `ngsw-worker.js`.
- * @param {any} angularJson
- * @returns {string}
- */
 export function serviceWorkerDefine(angularJson) {
   return `--define=__SERVICE_WORKER__=${String(serviceWorkerOptionSet(angularJson))}`;
 }
 
-// Lazily loaded chunks too, so a feature that imports one works offline before its first use online.
 const PREFETCHED_BUILD_FILE = /^(?:(?:main|chunk|polyfills)-[^/]+\.js|styles-[^/]+\.css)$/;
 
-/**
- * @param {any} manifest
- * @param {string[]} browserFiles
- * @returns {string[]}
- */
 export function unprefetchedBuildFiles(manifest, browserFiles) {
   const prefetched = new Set(
     (manifest?.assetGroups ?? [])
@@ -55,7 +38,6 @@ export function unprefetchedBuildFiles(manifest, browserFiles) {
 
 function urlProblems(url) {
   const problems = [];
-  // One leading slash and then no slash or backslash: `//host` and `/\host` name another host.
   if (typeof url !== 'string' || !/^\/(?![/\\])/.test(url))
     problems.push('is not a same-origin path');
   const lower = String(url).toLowerCase();
@@ -63,10 +45,6 @@ function urlProblems(url) {
   return problems;
 }
 
-/**
- * @param {any} manifest
- * @returns {string[]}
- */
 export function checkNgswManifest(manifest) {
   const problems = [];
   if (manifest?.index !== INDEX) {
@@ -93,7 +71,6 @@ export function checkNgswManifest(manifest) {
         problems.push(`asset group ${name}: URL ${JSON.stringify(url)} ${reasons.join('; ')}`);
       }
     }
-    // Patterns come only from `resources.urls`, which can match any origin.
     for (const pattern of group?.patterns ?? []) {
       problems.push(
         `asset group ${name}: URL pattern ${JSON.stringify(pattern)} ` +
@@ -104,10 +81,6 @@ export function checkNgswManifest(manifest) {
   return problems;
 }
 
-/**
- * @param {{ angularJsonPath: string, browserDir: string }} paths
- * @returns {Promise<{ status: 'PASS' | 'SKIP' | 'FAIL', lines: string[] }>}
- */
 export async function swConfigCheck({ angularJsonPath, browserDir }) {
   const optionSet = serviceWorkerOptionSet(JSON.parse(await readFile(angularJsonPath, 'utf8')));
   let text;

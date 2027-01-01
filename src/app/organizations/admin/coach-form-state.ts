@@ -13,23 +13,19 @@ import { ConvexOfflineError, type api } from '../../core/data/convex';
 import { ShownUntilValid } from '../../core/forms/shown-errors';
 import type { AlertText, AlertTexts } from './alert-text';
 
-/** `add` takes a name and may take an address, `rename` takes a name, and `access` takes an address. */
 export type CoachFormMode = 'add' | 'rename' | 'access';
 export type CoachField = 'name' | 'email';
 
-/** An empty address is an address not given. */
 export interface CoachValues {
   name: string;
   email: string;
 }
 
-/** What the address got. The token of a new invite is answered this once. */
 export type CoachGrant = FunctionReturnType<typeof api.programCoaches.giveAccess>;
 export type CoachInvitation = Exclude<CoachGrant, { kind: 'linked' }>;
 
 export interface CoachSaved {
   values: CoachValues;
-  /** `undefined` when no address was sent. */
   grant: CoachGrant | undefined;
 }
 
@@ -57,7 +53,6 @@ export type CoachFormAlert =
 export type CoachSubmitOutcome =
   { sent: true; saved: CoachSaved } | { sent: false; focus: CoachField | 'alert' };
 
-/** What the server said: the message for one field, or for the whole form. */
 export function coachRefusalOf(
   failure: unknown,
 ): { field: CoachField | null; message: string } | null {
@@ -69,10 +64,8 @@ export function coachRefusalOf(
   return { field: field === 'name' || field === 'email' ? field : null, message };
 }
 
-/** The rules and messages are `convex/lib/coachInput.ts`, which `programCoaches` applies again. */
 export class CoachFormState {
   readonly model = signal<CoachValues>({ name: '', email: '' });
-  // `required` puts the attribute on the input; the message comes from the shared rules.
   readonly fields = form(this.model, (path) => {
     required(path.name);
     required(path.email, { when: () => this.mode() === 'access' });
@@ -87,7 +80,6 @@ export class CoachFormState {
 
   constructor(
     private readonly mode: () => CoachFormMode,
-    /** The names of the program's other coaches. */
     private readonly others: () => readonly string[],
   ) {}
 
@@ -133,7 +125,6 @@ export class CoachFormState {
   }
 
   private fieldErrors(field: CoachField, message: () => string | null) {
-    // The list already holds a name that was just added, which is no repeat.
     const client = computed(() => (this.submitting() || this.saved() ? null : message()));
     const server = linkedSignal<string, string | null>({
       source: () => this.model()[field],

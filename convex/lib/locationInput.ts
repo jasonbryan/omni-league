@@ -1,5 +1,3 @@
-// Imports nothing, so the app can import it.
-
 export const MAX_LOCATION_NAME_LENGTH = 100;
 export const MAX_LOCATION_ADDRESS_LENGTH = 200;
 

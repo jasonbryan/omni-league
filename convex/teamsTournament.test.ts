@@ -26,7 +26,6 @@ const identity = (authUserId: string) => ({
 });
 
 const SLUGS = { orgSlug: 'org-a', tournamentSlug: 'gulf-coast-beach-open' };
-/** 12:00 UTC on the deadline day, well inside registration. */
 const OPEN_NOW = Date.parse('2030-05-20T12:00:00Z');
 
 const NEW_TOURNAMENT = {

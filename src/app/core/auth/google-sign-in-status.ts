@@ -6,6 +6,5 @@ import { injectQuery } from '../data/convex/inject-query';
 export class GoogleSignInStatus {
   private readonly result = injectQuery(api.auth.googleSignInEnabled, {});
 
-  /** `undefined` until the deployment answers. */
   readonly enabled: Signal<boolean | undefined> = computed(() => this.result.value());
 }

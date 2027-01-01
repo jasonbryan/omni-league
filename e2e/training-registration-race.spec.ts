@@ -24,7 +24,7 @@ test.describe('two accounts register for the last place at once', () => {
   test('exactly one takes it, and the other leaves no place taken in any class', async ({
     browser,
   }) => {
-    test.slow(); // two sign-ups, two page loads each, then a read of the result: over 30 s on a loaded runner
+    test.slow();
     const token = randomBytes(3).toString('hex');
     const tenant = await seedTenant({
       name: 'E2E Training Race',
@@ -49,7 +49,6 @@ test.describe('two accounts register for the last place at once', () => {
     const lastClass = dateFromToday(FIRST_IN_DAYS + 2 * WEEK_DAYS);
     await setTrainingClassRegistered(tenant, `race-clinic-${token}`, lastClass, PLACES - 1);
 
-    // Both accounts use their own contexts, which the console guard does not watch: the account that loses logs the server's refusal as a console error, and which one loses is not fixed.
     const first = await otherUser(browser, newUser('First'));
     const second = await otherUser(browser, newUser('Second'));
     try {
@@ -61,7 +60,6 @@ test.describe('two accounts register for the last place at once', () => {
         await racer.goto(registerPath);
         await expect(racer.getByRole('button', { name: 'Register', exact: true })).toBeVisible();
       }
-      // Each page keeps its form until both presses are sent, so the second press always reaches the server and is refused there.
       for (const hold of held) hold.holdNextAnswer();
       await Promise.all(
         racers.map((racer) => racer.getByRole('button', { name: 'Register', exact: true }).click()),
@@ -114,7 +112,7 @@ test.describe('two accounts register for the last place of one class at once', (
   test('exactly one takes it, and the class and the others keep their counts', async ({
     browser,
   }) => {
-    test.slow(); // two sign-ups, two page loads each, then a read of the result: over 30 s on a loaded runner
+    test.slow();
     const token = randomBytes(3).toString('hex');
     const tenant = await seedTenant({
       name: 'E2E Training Class Race',

@@ -35,7 +35,6 @@ import { MinorForm, type SavedMinor } from './minor-form';
 
 const TRY_AGAIN = 'Check your connection and try again.';
 
-/** The minors the signed-in guardian has saved on their account. */
 @Component({
   selector: 'app-saved-minors',
   imports: [
@@ -215,7 +214,6 @@ export class SavedMinors {
   protected readonly placeholders = [1, 2];
   protected readonly tryAgain = TRY_AGAIN;
 
-  /** The minor in the panel, or `null` while it adds one. */
   protected readonly editing = signal<SavedMinor | null>(null);
   protected readonly removingId = signal<string | null>(null);
   protected readonly notice = signal<SavedChange | null>(null);
@@ -277,7 +275,6 @@ export class SavedMinors {
       if (!this.online()) throw new ConvexOfflineError(this.cause());
       await this.removeCall.run({ minorId });
       this.notice.set({ saved: `${name} removed.` });
-      // The Remove button that had focus goes with its row.
       this.focusAfterRender(() => this.listNotice().focus());
     } catch (failure) {
       this.failure.set(this.removeFailure(name, failure));
@@ -307,7 +304,6 @@ export class SavedMinors {
     this.failure.set(null);
   }
 
-  /** Focus stays in a panel that was opened while the removal ran. */
   private focusAfterRender(focus: () => void): void {
     afterNextRender(
       () => {

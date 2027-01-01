@@ -1,12 +1,3 @@
-// Development builds register no worker, so this spec runs only with E2E_BASE_URL set, against a
-// production build: locally `npm run build`, `npm run serve:ssr`, then
-// `E2E_BASE_URL=http://localhost:4000 npx playwright test e2e/pwa.spec.ts` (not `npm run e2e`,
-// which rebuilds dist/ in development mode), or a preview with the Netlify Drawer off. A local
-// build has no Convex URL, so the offline note follows `navigator.onLine` (docs/process/hosting.md,
-// Service worker). A preview has one; its Convex sockets are routed (`routeConvexSockets`). The
-// saved-copy tests need page data: a build against a backend seeded by `seed:demo` (a preview, or
-// the local sequence in docs/process/hosting.md, Service worker). Without it they are skipped with
-// that reason.
 import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import { DEMO } from '../convex/seed';
 import { expectAccessible } from './support/a11y';
@@ -38,13 +29,6 @@ function socketHttpOrigin(socketUrl: string): string {
   return `${url.protocol === 'wss:' ? 'https:' : 'http:'}//${url.host}`;
 }
 
-/**
- * Offline, Chromium logs every socket that fails to connect as a console error
- * (`net::ERR_INTERNET_DISCONNECTED`), which the console fixture reports. So while `setOffline` has
- * the context offline, or in field-wifi mode, the route closes the Convex sockets at once and never
- * calls `connectToServer()` (Playwright would otherwise open a mocked socket, which the client
- * counts as connected).
- */
 async function routeConvexSockets(
   context: BrowserContext,
   { localOnly = false }: { localOnly?: boolean } = {},
@@ -81,7 +65,6 @@ async function installWorker(page: Page): Promise<NgswManifest> {
   const shell = manifest.assetGroups.find((group) => group.name === 'shell');
   expect(shell?.urls.length).toBeGreaterThan(0);
   await page.goto('/');
-  // registerWhenStable:30000 registers once the app is stable, at the latest after 30 s.
   await expect
     .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
       timeout: 45_000,
@@ -113,7 +96,6 @@ test.describe('service worker (production build)', () => {
     remoteBaseUrl === undefined,
     'needs E2E_BASE_URL and a production build (docs/process/hosting.md, Service worker)',
   );
-  // Registration can take up to 30 s (registerWhenStable:30000), then the shell prefetch.
   test.describe.configure({ timeout: 120_000 });
   test.beforeEach(async ({ context }) => {
     await routeConvexSockets(context);
@@ -207,7 +189,6 @@ test.describe('saved copies (production build with seed:demo data)', () => {
     'needs E2E_BASE_URL and a production build (docs/process/hosting.md, Service worker)',
   );
   test.describe.configure({ timeout: 120_000 });
-  // The saved-copy note shows the time in the device's locale and time zone: fix both.
   test.use({ locale: 'en-US', timezoneId: 'America/Chicago' });
   test.beforeEach(async ({ context, request }) => {
     const status = (await request.get(SAVED_PATH)).status();
@@ -220,7 +201,6 @@ test.describe('saved copies (production build with seed:demo data)', () => {
   });
 
   test.describe('on the demo organization with a logo', () => {
-    // A route would turn off the context's HTTP cache; a user's browser has no route and keeps the logo.
     test.use({ netlifyDrawerStub: false });
 
     test('a page opened online opens offline from its saved copy with the note; the live result replaces it on reconnect', async ({
@@ -328,17 +308,12 @@ async function scriptsContaining(page: Page, urls: string[], text: string): Prom
   return found;
 }
 
-/** `scripts/ng-convex.mjs` compiles the origin into the bundle as the `__CONVEX_URL__` string. */
 async function buildConvexUrl(page: Page, manifest: NgswManifest): Promise<string | undefined> {
   if (firstSocketOrigin !== undefined) return firstSocketOrigin;
   const compiled = await scriptsContaining(page, shellScripts(manifest), LOCAL_CONVEX_URL);
   return compiled.length > 0 ? LOCAL_CONVEX_URL : undefined;
 }
 
-/**
- * The tests create an account, so each check skips the test with its reason before any request to
- * `/sign-up`.
- */
 async function signUpOnLocalBuild(page: Page): Promise<{ manifest: NgswManifest; user: TestUser }> {
   test.skip(
     !LOCAL_HOSTS.has(new URL(baseURL).hostname),
@@ -406,7 +381,6 @@ test.describe('offline navigation inside the app (production build against the l
   );
   test.describe.configure({ timeout: 120_000 });
   test.beforeEach(async ({ context }) => {
-    // The test creates an account, so no socket may reach a deployment other than the local one.
     await routeConvexSockets(context, { localOnly: true });
   });
 
@@ -418,7 +392,6 @@ test.describe('offline navigation inside the app (production build against the l
     await expect(accountRowName(page, user)).toBeVisible();
 
     await setOffline(context, true);
-    // Chromium's offline emulation can hand a leaving document an `online` event, and Better Auth refetches on it, so the requests are counted from a page that loaded offline and never asked.
     await page.goto('/app');
     await expect(page.locator('app-account-page')).toBeAttached();
     await expect(offlineNote(page)).toHaveText(OFFLINE_NOTE);

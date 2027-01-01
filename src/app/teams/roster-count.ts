@@ -7,7 +7,6 @@ export interface RosterCount {
 
 const players = (count: number) => `${count} ${count === 1 ? 'player' : 'players'}`;
 
-/** `maximum` is `undefined` when the season has no limit. */
 export function rosterCount(rostered: number, minimum: number, maximum?: number): RosterCount {
   const met = rostered >= minimum;
   const full = maximum !== undefined && rostered >= maximum;

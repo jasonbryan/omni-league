@@ -174,7 +174,6 @@ test.describe('League management: league details', () => {
         await screenshot(page, testInfo, '322-league-details-changed');
         await expectPanelAccessible(page);
 
-        // A save resolves only once the held league query catches up.
         held.release();
         await save(page).click();
         await expect(status(page)).toContainText('League details saved.');

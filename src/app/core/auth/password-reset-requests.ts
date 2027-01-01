@@ -32,7 +32,6 @@ async function errorOf(response: Response): Promise<{ code?: string; message?: s
   }
 }
 
-/** Both requests go without this browser's session: neither needs one, and the auth client would add it. */
 @Injectable({ providedIn: 'root' })
 export class PasswordResetRequests {
   private readonly baseURL = inject(AUTH_BASE_URL);
@@ -46,14 +45,12 @@ export class PasswordResetRequests {
     if (response === null) return 'failed';
     if (response.ok) return 'sent';
     const { code, message } = await errorOf(response);
-    // The per-IP limit answers before any route runs, so its 429 has no code.
     if (response.status === 429) return code === undefined ? 'rate-limited' : 'failed';
     if (code === 'RESET_PASSWORD_DISABLED') return 'unavailable';
     if (code === 'VALIDATION_ERROR' && message?.startsWith('[body.email] ')) return 'invalid-email';
     return 'failed';
   }
 
-  /** The token goes in the body, never in a URL. */
   async reset(token: string, newPassword: string): Promise<ResetResult> {
     const response = await this.post('/reset-password', { token, newPassword });
     if (response === null) return 'failed';
@@ -61,7 +58,6 @@ export class PasswordResetRequests {
     const { code, message } = await errorOf(response);
     const failure = code === undefined ? undefined : RESET_FAILURE_BY_CODE[code];
     if (failure) return failure;
-    // The breached-password check fails closed with a 500 whose message starts this way.
     if (response.status === 500 && message?.startsWith('Failed to check password')) {
       return 'check-unavailable';
     }

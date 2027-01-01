@@ -62,7 +62,6 @@ type Step = 'start' | 'check';
 interface Failure {
   step: Step;
   offline: boolean;
-  /** Why no Stripe account can be connected now, which trying again does not change. */
   limit?: AlertText | null;
 }
 
@@ -305,7 +304,6 @@ function statusText(
                 </div>
               }
             </div>
-            <!-- As tall as the longest status with its button, so the card keeps its height when the answer arrives. -->
             <div class="invisible col-start-1 row-start-1 min-w-0" aria-hidden="true">
               <p>{{ longestStatus }}</p>
               <div class="mt-4 h-9 pointer-coarse:h-11"></div>
@@ -375,7 +373,6 @@ export class AdminPayments {
   );
   protected readonly notConfigured = computed(() => this.configured.value()?.configured === false);
   protected readonly simulated = computed(() => this.configured.value()?.simulated === true);
-  /** A restricted or disconnected account still has its Dashboard. */
   protected readonly paidOnStripe = computed(() => !this.notConfigured() && !this.simulated());
   protected readonly hasDashboard = computed(
     () => this.loaded()?.status === 'active' && !this.simulated(),
@@ -431,7 +428,6 @@ export class AdminPayments {
     void (step === 'start' ? this.start({ pressed: true }) : this.check({ pressed: true }));
   }
 
-  /** Back from Stripe can restore this page as it was left, with its button still pending. */
   protected pageShown({ persisted }: PageTransitionEvent): void {
     if (persisted) this.opening.set(false);
   }
@@ -465,7 +461,6 @@ export class AdminPayments {
     if (pressed) afterNextRender(() => this.alert()?.focus(), { injector: this.injector });
   }
 
-  /** Waits for both answers, so a reload before then still acts on the address. */
   private whenBackFromStripe(): void {
     const outcome = this.route.snapshot.queryParamMap.get('stripe');
     if (outcome === null) return;

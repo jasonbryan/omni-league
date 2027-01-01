@@ -1,6 +1,4 @@
 /// <reference types="vite/client" />
-// Sending on: AUTH_EMAIL_DISABLED unset. IS_TEST is on unless a test needs the per-IP limit or the
-// per-recipient email limits, both of which are off under IS_TEST.
 import betterAuthTest from '@convex-dev/better-auth/test';
 import resendTest from '@convex-dev/resend/test';
 import { convexTest } from 'convex-test';
@@ -14,7 +12,6 @@ import { modules } from './test.setup';
 const TIMEOUT = 30_000;
 const CHEAP_SCRYPT_N = 2 ** 4;
 
-// Pure-JavaScript scrypt at the app's cost takes about a quarter of a second a hash.
 vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@noble/hashes/scrypt.js')>();
   return {
