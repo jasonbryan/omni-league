@@ -26,8 +26,4 @@ function referenceAt(path: readonly string[]): object {
   );
 }
 
-/**
- * The app's Convex function references, built here because importing `convex/_generated/api`
- * or `convex/server` at runtime puts Convex's server code (its schema builder) in the bundle.
- */
 export const api = referenceAt([]) as typeof generatedApi;

@@ -54,7 +54,6 @@ import {
 export const join = mutation({
   args: {
     trainingId: v.id('trainings'),
-    /** Set to wait for one full class; absent for the series. */
     classId: v.optional(v.id('trainingClasses')),
     participant: participantValidator,
     ageConfirmed: v.boolean(),
@@ -110,7 +109,6 @@ export const join = mutation({
         asked,
         ageConfirmed,
       });
-      // The series takes the place of the participant's single-class rows, so a class they fill alone is not full to them.
       const full =
         !everyClassHasPlace(classes, replaced) ||
         (await seriesEntryWaits(ctx, training._id)) ||
@@ -138,7 +136,6 @@ export const promote = mutation({
   args: { trainingWaitlistEntryId: v.id('trainingWaitlistEntries') },
   returns: v.object({ registrationId: v.id('trainingRegistrations') }),
   handler: async (ctx, { trainingWaitlistEntryId }) => {
-    // Signed in first, so an unknown entry and another organization's look alike.
     await requireUser(ctx);
     const entry = await ctx.db.get('trainingWaitlistEntries', trainingWaitlistEntryId);
     if (!entry) throw new Error('Not allowed');
@@ -222,12 +219,9 @@ export const listForTraining = query({
       guardian: v.optional(guardianValidator),
       requestedAt: v.number(),
       canPromote: v.boolean(),
-      /** Whether the places the entry needs are free, whatever its turn. */
       hasPlace: v.boolean(),
-      /** Set for an entry that waits for one class; absent for the series. */
       classId: v.optional(v.id('trainingClasses')),
       classDate: v.optional(v.string()),
-      /** Why Promote skips the entry whatever its places: no account, or the place is already held. */
       skipped: v.optional(v.union(v.literal('accountGone'), v.literal('alreadyRegistered'))),
     }),
   ),
@@ -252,7 +246,7 @@ export const listForTraining = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, and a signed-out caller gets an empty list.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMineForTraining = query({
   args: { orgSlug: v.string(), trainingSlug: v.string() },
   returns: v.array(v.object({ participant: participantValidator, position: v.number() })),
@@ -264,7 +258,7 @@ export const listMineForTraining = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, and a signed-out caller gets an empty list.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMineForClasses = query({
   args: { orgSlug: v.string(), trainingSlug: v.string() },
   returns: v.array(

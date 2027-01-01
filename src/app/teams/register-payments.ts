@@ -34,7 +34,6 @@ interface Registered {
 
 type Checkout = Parameters<ReturnType<typeof injectCheckoutAfterForm>>;
 
-/** The Checkout of the team price, or of the captain's own player price; `null` with no entry to pay for. */
 export function registerCheckout(
   { teamId, rosterEntryId }: Registered,
   price: 'team' | 'player',
@@ -56,14 +55,12 @@ export function injectRegisterPayments(payments: Signal<Payments>) {
     available,
     configured,
     simulated: computed(() => configured.value()?.simulated === true),
-    /** The form waits for the notice above its button, so the button never moves down for it. */
     noticePending: computed(
       () => available() && configured.value() === undefined && configured.error() === undefined,
     ),
   };
 }
 
-/** What a refused press shows, until the page is for another season or tournament, or its organization takes payments again. */
 export function registerRefusal<Refusal extends string>(
   slugs: Signal<unknown>,
   payments: Signal<Payments>,

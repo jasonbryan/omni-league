@@ -15,7 +15,6 @@ import {
 
 describe('recipientHash', () => {
   test('is the hex SHA-256 of the trimmed, lower-cased address', async () => {
-    // printf 'player@example.com' | shasum -a 256
     const expected = '46b06dcd1ce7d8bdf29ce2677575bd21fd7b3879416d5b810dcc78b77e932b02';
     expect(await recipientHash('player@example.com')).toBe(expected);
     expect(await recipientHash(' Player@Example.COM ')).toBe(expected);

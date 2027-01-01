@@ -1,10 +1,7 @@
-// Imports only `convex/values`, so the app can tell it from a failed query without the server code.
-// Convex shows a client only a `ConvexError`'s data, never a plain error's message.
 import { ConvexError } from 'convex/values';
 
 export const FORBIDDEN_CODE = 'FORBIDDEN';
 
-/** Names the kind of team a refused reader asked for, so the page can say who may see it. */
 export const TOURNAMENT_TEAM_KIND = 'tournament';
 
 export function forbidden(): ConvexError<{ code: typeof FORBIDDEN_CODE }> {

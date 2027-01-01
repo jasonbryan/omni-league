@@ -2,13 +2,11 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import type { ProgramOffers } from './inviteInput';
 
-/** What a stored membership or invite gives a manager to run. */
 export interface StoredAssignments {
   leagueIds: readonly Id<'leagues'>[];
   programIds?: readonly Id<'programs'>[];
 }
 
-/** A foreign id is dropped like a deleted one, so neither its name nor its existence leaks. */
 export async function assignableLeagues(
   ctx: Pick<QueryCtx, 'db'>,
   organizationId: Id<'organizations'>,
@@ -22,7 +20,6 @@ export async function assignableLeagues(
   return leagues;
 }
 
-/** The ids of the leagues and programs that are still there to run. */
 export async function liveAssignmentIds(
   ctx: Pick<QueryCtx, 'db'>,
   organizationId: Id<'organizations'>,
@@ -36,7 +33,6 @@ export async function liveAssignmentIds(
   ]);
 }
 
-/** A league's program is assigned through `leagueIds`, so it never qualifies here. */
 export async function assignablePrograms(
   ctx: Pick<QueryCtx, 'db'>,
   organizationId: Id<'organizations'>,

@@ -16,11 +16,6 @@ const BUTTON =
 const RELOAD_BUTTON = `${BUTTON} bg-primary text-primary-foreground [a]:hover:bg-primary/90`;
 const LATER_BUTTON = `${BUTTON} hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground`;
 
-/**
- * While a card shows, the page gets bottom padding and `scroll-padding-bottom` equal to the card's height plus its gap to the window edge, so a focused control is never hidden under it (WCAG 2.4.11).
- * The button classes are those of hlmBtn (default, and ghost for Later), written out as in the shell's menu button, so the prompt needs none of the helm button code.
- * The icons are Lucide's, drawn inline: `@ng-icons/lucide` here would bring every icon the app uses into the prompt's chunk.
- */
 @Component({
   selector: 'app-update-prompt',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -174,7 +169,6 @@ export class UpdatePrompt {
         body.style.paddingBottom = space;
       };
       write();
-      // Every supported browser has ResizeObserver; jsdom (unit tests) does not.
       const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(write);
       observer?.observe(card);
       onCleanup(() => {
@@ -191,7 +185,6 @@ export class UpdatePrompt {
     if (cardHadFocus) this.focusMain();
   }
 
-  /** Focus must not fall to `<body>`, so the next Tab starts in the page content. */
   private focusMain(): void {
     this.document.getElementById('main')?.focus({ preventScroll: true });
   }

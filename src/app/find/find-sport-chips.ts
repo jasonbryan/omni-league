@@ -12,10 +12,6 @@ import { FIND_PATH, findQuery } from './find-path';
 
 const SPORTS = Object.keys(SPORT_NAMES) as Sport[];
 
-/**
- * Links, not buttons: the page filters before hydration, a chosen sport has a URL to share, and Back returns to the previous one.
- * A link keeps the search, the type, and the filters that mean something in its sport, so a format or level of another sport never reaches it.
- */
 @Component({
   selector: 'app-find-sport-chips',
   imports: [RouterLink],
@@ -40,7 +36,6 @@ const SPORTS = Object.keys(SPORT_NAMES) as Sport[];
   `,
 })
 export class FindSportChips {
-  /** The parsed search; empty for none. */
   readonly query = input.required<string>();
   readonly type = input<ProgramType | undefined>(undefined);
   readonly sport = input<Sport | undefined>(undefined);
@@ -55,7 +50,6 @@ export class FindSportChips {
     ];
     return choices.map(({ name, sport }) => {
       const current = sport === this.sport();
-      // With no search and no type, All sports is the organizations list, which no filter applies to.
       const scoped =
         sport === undefined && this.type() === undefined && this.query() === ''
           ? NO_DIVISION_FILTERS

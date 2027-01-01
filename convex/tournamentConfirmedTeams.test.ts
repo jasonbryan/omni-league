@@ -14,7 +14,6 @@ import {
 } from './paymentWorld.setup';
 import { TOURNAMENT_SLUGS } from './tournamentWorld.setup';
 
-/** The day after the Gulf Coast Beach Open's registration deadline, 2030-05-20. */
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
 beforeEach(() => {
@@ -34,7 +33,6 @@ const TEAM_PRICE = { teamPriceCents: 8_000 } as const;
 const PLAYER_PRICE = { teamPriceCents: null, playerPriceCents: 4_000 } as const;
 
 interface Options {
-  /** Sand Sharks and the teams from "Team 2" up. */
   teamCount: number;
   structure?: 'bracket' | 'pools';
   prices?: typeof TEAM_PRICE | typeof PLAYER_PRICE;
@@ -42,7 +40,6 @@ interface Options {
 
 type World = Awaited<ReturnType<typeof world>>;
 
-/** Teams of two in registration order, each with every price due. */
 async function world({ teamCount, structure = 'pools', prices = TEAM_PRICE }: Options) {
   const base = await paymentWorld({ parent: 'tournament', ...prices, rostered: 2 });
   await setMaxTeams(base, 16);
@@ -72,7 +69,6 @@ async function world({ teamCount, structure = 'pools', prices = TEAM_PRICE }: Op
 
 const admin = (w: World) => w.as(w.admin);
 
-/** The organizer marks every price of the team that is still due paid offline. */
 async function confirm(w: World, teamId: Id<'teams'>) {
   if (w.prices.teamPriceCents !== null) {
     await admin(w).mutation(api.payments.markOffline, { teamId });
@@ -84,14 +80,12 @@ async function confirm(w: World, teamId: Id<'teams'>) {
   }
 }
 
-/** Every team confirmed, in a tournament with a player price, so a late addition can leave one unpaid. */
 async function confirmedWorld(options: Omit<Options, 'prices'>) {
   const w = await world({ ...options, prices: PLAYER_PRICE });
   for (const teamId of w.teamIds) await confirm(w, teamId);
   return w;
 }
 
-/** A player joins Sand Sharks and does not pay, so the team stops being confirmed. */
 const joinUnpaid = (w: World) => w.join(w.player);
 
 const split = (w: World, poolCount = 2) =>
@@ -126,7 +120,6 @@ const teamsInGames = async (w: World) => (await games(w)).flatMap((game) => game
 const teamRow = async (w: World, teamId = w.sharks) =>
   (await stored(w)).teams.find(({ _id }) => _id === teamId)!;
 
-/** Sand Sharks are seed 1 of 8, so they are in Pool A with Team 4, Team 5, and Team 8. */
 async function playingPools(poolCount = 2, teamCount = 8) {
   const w = await confirmedWorld({ teamCount });
   await split(w, poolCount);
@@ -134,7 +127,6 @@ async function playingPools(poolCount = 2, teamCount = 8) {
   return w;
 }
 
-/** The team registered first wins every game that has no result yet. */
 async function playEveryGame(w: World) {
   for (const game of await games(w)) {
     if (gameHasResult(game)) continue;
@@ -238,7 +230,6 @@ describe('a team in a created pool game that stops being confirmed', () => {
     ]);
     expect(after).toMatchObject({ confirmedCount: 7, unconfirmedCount: 0 });
     expect(after.seeds.map(({ name }) => name)).not.toContain('Sand Sharks');
-    // The public learns nothing of the team's fees.
     expect(await publicPage(w)).toEqual(before.page);
     expect(await games(w)).toEqual(before.stored);
   });
@@ -301,7 +292,6 @@ describe('a team in a created pool game that stops being confirmed', () => {
       code: 'notConfirmed',
       message: "Sand Sharks isn't confirmed, so it can't move to another pool.",
     });
-    // Three confirmed teams are left in the pool, so none of them can leave it.
     expect(await move(w.teamIds[3])).toMatchObject({ code: 'poolSize' });
     expect(await stored(w)).toEqual(before);
   });

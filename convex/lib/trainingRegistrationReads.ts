@@ -11,7 +11,6 @@ import { MAX_TRAINING_CLASS_PLACES, MAX_TRAINING_WEEKS } from './trainingPattern
 import { publishedTrainingProgramOf } from './trainingPublicList';
 import { CLASS_KEY_END, CLASS_KEY_PREFIX, classParticipantKey } from './trainingRegistration';
 
-/** A draft program, or one with no classes scheduled, answers like an unknown one, so nothing says whether it exists. */
 export async function publishedTrainingOf(
   ctx: Pick<QueryCtx, 'db'>,
   trainingId: Id<'trainings'>,
@@ -37,7 +36,6 @@ export async function classesToAttend(
   return classes.filter((row) => row.status === 'scheduled');
 }
 
-// Each registration of one kind holds a place in the class, and a class takes at most as many as it has places.
 export const REGISTRATIONS_OF_ONE_KIND_LIMIT = MAX_TRAINING_CLASS_PLACES * 2;
 
 async function seriesRegistrationCount(
@@ -116,7 +114,6 @@ export async function minorSeriesRegistrationsOf(
     .take(MAX_MINORS_PER_SESSION);
 }
 
-// Each of the account holder and 20 children holds at most one registration of each class.
 const SINGLE_CLASS_REGISTRATIONS_LIMIT = (MAX_MINORS_PER_SESSION + 1) * MAX_TRAINING_WEEKS;
 
 export function singleClassRegistrationsOf(

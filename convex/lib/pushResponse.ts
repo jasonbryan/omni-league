@@ -7,7 +7,6 @@ export const MAX_RETRY_AFTER_SECONDS = 60 * 60;
 
 const DEFAULT_RETRY_AFTER_SECONDS = 60;
 
-// `Date.parse` also reads "-5" and "1.5" as years, so only the day-name form counts as a date.
 const HTTP_DATE = /^[A-Za-z]{3}, /;
 
 export const FAILURES_BEFORE_DELETE = 5;

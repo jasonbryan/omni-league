@@ -95,7 +95,6 @@ describe('TeamPage: invites', () => {
     o = await openAdmin(ROUTES, url);
     o.convex.answerEvery(TEAM_GAMES, NO_TEAM_GAMES);
     if (timeoutsFaked) {
-      // The harness flush waits on a real setTimeout, which a faked one never fires.
       o.flush = async () => {
         await o.harness.fixture.whenStable();
         await vi.advanceTimersByTimeAsync(0);

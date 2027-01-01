@@ -2,11 +2,9 @@ import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { feeParentFieldsOf, type StoredFeeParent } from './parent';
 
-/** What a billed fee group or a payment is for. A row that is gone is `null`. */
 export type FeeGroupParent =
   | { kind: 'season'; league: Doc<'leagues'> | null; season: Doc<'seasons'> | null }
   | { kind: 'tournament'; program: Doc<'programs'> | null; tournament: Doc<'tournaments'> | null }
-  /** A camp or a training program. */
   | { kind: 'program'; program: Doc<'programs'> | null };
 
 export async function feeGroupParent(

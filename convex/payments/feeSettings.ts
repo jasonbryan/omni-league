@@ -20,7 +20,6 @@ export type FeeSettingsVariable =
 
 export type FeeSettingsErrorCode = 'fee_settings_unset' | 'fee_settings_invalid';
 
-// Names the variable and never the value, so no value reaches a log.
 export class FeeSettingsError extends Error {
   constructor(
     readonly code: FeeSettingsErrorCode,
@@ -49,7 +48,6 @@ export function feeSettings(env: FeeSettingsEnv): FeeSettings {
 }
 
 function settingReader(env: FeeSettingsEnv) {
-  // The same guard as `seed:demo`: production and cloud dev deployments must set all three.
   const testValuesAllowed =
     env.IS_TEST === 'true' || env.PREVIEW_ORIGIN_PATTERN === PREVIEW_ORIGIN_PATTERN;
   return <T>(

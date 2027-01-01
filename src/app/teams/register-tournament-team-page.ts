@@ -103,12 +103,10 @@ export const REGISTER_TOURNAMENT_MESSAGES = {
     `${organization} isn't taking payments right now, so teams can't register for this tournament.`,
 } as const;
 
-/** What the page shows after a refused submit, before the query catches up. */
 type Refusal = 'closed' | 'onTeam' | 'waitlisted' | 'paymentsUnavailable';
 
 type PageState = RegisterTournamentState | 'payments-unavailable' | 'error';
 
-/** The form's two states, one of which a press holds until it ends. */
 type FormState = Extract<PageState, 'form' | 'full'>;
 
 type FormAlert = 'offline' | 'failed' | 'paused';
@@ -442,8 +440,6 @@ export class RegisterTournamentTeamPage {
 
   private readonly sessionKnown = signal(false);
 
-  // Asked signed out as well, so an unknown tournament shows the not-found view before any sign-in. Signed in, it waits until Convex has
-  // accepted the token, so its first answer holds the caller's own team.
   private readonly registration = injectQuery(api.tournaments.getForRegistration, () => {
     if (!this.sessionKnown()) return skipToken;
     if (this.auth.signedIn() && !this.auth.convexAuthenticated()) return skipToken;
@@ -472,9 +468,7 @@ export class RegisterTournamentTeamPage {
     }),
   );
 
-  /** Signed out, the page stays on its skeleton while it sends the visitor to sign in. */
   protected readonly state = computed<PageState>(() => {
-    // The press itself gives the tournament the caller's team, which must not take the form away while Checkout opens.
     const pressed = this.pressed();
     if (pressed) return pressed;
     if (this.registration.error()) return 'error';
@@ -493,7 +487,6 @@ export class RegisterTournamentTeamPage {
 
   protected readonly joinsWaitlist = computed(() => this.state() === 'full');
 
-  /** What the press pays; `null` when it pays nothing. */
   protected readonly payment = computed(() => {
     const tournament = this.tournament();
     if (!tournament || !this.payments.available() || this.joinsWaitlist()) return null;
@@ -506,7 +499,6 @@ export class RegisterTournamentTeamPage {
     return waitlistPriceLine(tournament.teamPayment);
   });
 
-  /** The mutation's answer, shown until the query holds the new entry. */
   private readonly joinedWaitlist = linkedSignal<unknown, WaitlistPlace | null>({
     source: this.slugs,
     computation: () => null,
@@ -577,7 +569,6 @@ export class RegisterTournamentTeamPage {
         replaceUrl: true,
       });
     });
-    // The not-found and server-error views set their own title.
     effect(() => {
       const tournament = this.tournament();
       if (tournament) this.pageTitle.set(['Register a team', tournament.name]);
@@ -608,7 +599,6 @@ export class RegisterTournamentTeamPage {
       this.showAlert('offline');
       return;
     }
-    // The button's own words at the press decide whether it pays, whatever the tournament becomes since.
     const price = this.payment() && (this.tournament()?.teamPayment ? 'team' : 'player');
     this.pressed.set(this.joinsWaitlist() ? 'full' : 'form');
     let result: Awaited<ReturnType<typeof this.registerTeam.run>>;
@@ -637,7 +627,6 @@ export class RegisterTournamentTeamPage {
       this.pressed.set(null);
       return;
     }
-    // A finished one-time form is replaced in history, so Back returns to the tournament page.
     await this.router.navigateByUrl(teamPath(result.teamId), {
       replaceUrl: true,
       state: { registered: true },
@@ -660,7 +649,6 @@ export class RegisterTournamentTeamPage {
     }
     const data = refusalData(failure);
     const nameRefusal = data && nameRefusalOf(data);
-    // The name is taken by the caller's own team when the same press was sent before.
     if (nameRefusal && this.tournament()?.team) {
       this.refuse('onTeam');
       return;
@@ -687,7 +675,6 @@ export class RegisterTournamentTeamPage {
     this.showAlert('failed');
   }
 
-  /** The query answers with the caller's team or waitlist place, or the closed tournament, soon after; the card's alert takes focus once it shows. */
   private refuse(refusal: Refusal): void {
     this.refusal.set(refusal);
     this.focusCardAlert.set(true);

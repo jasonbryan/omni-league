@@ -36,7 +36,6 @@ export const PAID = { ...PENDING, state: 'paid' } satisfies CampPayment;
 export const PAID_OFFLINE = { ...DUE, state: 'paid', paidOffline: true } satisfies CampPayment;
 export const FAILED = { ...DUE, state: 'failed' } satisfies CampPayment;
 
-/** Sam R., the account holder's child, in Week 1 of a camp. */
 export const CAMP_ROW: HomeCampRow = {
   rowId: 'camp_reg_1',
   status: 'registered',
@@ -53,7 +52,6 @@ export const CAMP_ROW: HomeCampRow = {
   locations: ['Alpha Beach'],
 };
 
-/** The account holder, in a training series that has a price of its own. */
 export const SERIES_ROW: HomeTrainingRow = {
   rowId: 'training_reg_1',
   kind: 'series',
@@ -83,10 +81,8 @@ const seriesWith = (
 });
 const CREDITED = { priceCents: 12_000, creditCents: 2_000, amountCents: 10_000 };
 
-/** The series after one $20.00 class the account holder had paid for. */
 export const CREDITED_DUE = seriesWith({ ...DUE, ...CREDITED });
 export const CREDITED_PAID = seriesWith({ ...PAID, ...CREDITED });
-/** The series after classes that cost as much as it does. */
 export const COVERED = seriesWith({
   ...{ ...DUE, state: 'paid' },
   ...{ priceCents: 12_000, creditCents: 12_000, amountCents: 0 },
@@ -104,7 +100,6 @@ export const FREE_AGENT_DUE = {
   availability: 'available',
 } satisfies FreeAgentPayment;
 
-/** The account holder, waiting for a team in a season with a player price. */
 export const freeAgentWith = (
   payment: Partial<FreeAgentPayment> = {},
   row: Partial<HomeFreeAgent> = {},
@@ -126,11 +121,9 @@ interface HomeAnswers {
   freeAgents?: HomeFreeAgent[];
   camps?: HomeCampRow[];
   trainings?: HomeTrainingRow[];
-  /** `null` leaves the question of simulated payments unanswered. */
   payments?: Partial<Payments> | null;
 }
 
-/** Home at `query`, answered. `opened` collects the addresses it leaves for. */
 export async function openHomePayments(
   { freeAgents = [], camps = [campWith(DUE)], trainings = [], payments = {} }: HomeAnswers = {},
   query = '',

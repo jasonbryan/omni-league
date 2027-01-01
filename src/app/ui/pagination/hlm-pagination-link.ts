@@ -3,7 +3,6 @@ import { Directive, booleanAttribute, computed, input, output } from '@angular/c
 import { RouterLink } from '@angular/router';
 import { BUTTON_BASE } from '../button/button-classes';
 
-// Constants, not `buttonVariants()` calls, so the public page's chunk loads no class-merging code. The spec checks them against `buttonVariants`, so a change to the helm button shows up there.
 const GHOST =
   'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground';
 
@@ -45,7 +44,6 @@ export class HlmPaginationLink {
   readonly size = input<'icon' | 'default'>('icon');
   readonly link = input<RouterLink['routerLink']>();
 
-  // The template lint rules reject a `(click)` on an `a` that has no `href` attribute of its own.
   readonly activated = output<MouseEvent>();
 
   protected readonly classes = computed(() =>

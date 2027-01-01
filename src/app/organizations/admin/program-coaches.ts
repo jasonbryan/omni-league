@@ -71,7 +71,6 @@ type Removed = FunctionReturnType<typeof api.programCoaches.remove>;
 
 interface ShownInvitation {
   name: string;
-  /** `null` for a coach who was just added. */
   programCoachId: string | null;
   invitation: CoachInvitation;
 }
@@ -81,7 +80,6 @@ const TRY_AGAIN = 'Check your connection and try again.';
 type ListedCoach = CoachRow &
   ({ isInvited: true; invite: NonNullable<CoachRow['invite']> } | { isInvited: false });
 
-/** The invite of a listed coach can have expired, which leaves them with no access until it is revoked. */
 function withInviteState(row: CoachRow, now: number): ListedCoach {
   const { invite } = row;
   return invite && invite.expiresAt > now
@@ -89,7 +87,6 @@ function withInviteState(row: CoachRow, now: number): ListedCoach {
     : { ...row, isInvited: false };
 }
 
-/** The coaches of a camp or training program, by name. Only an owner or admin sees who has access or an invite, and gets the buttons. */
 @Component({
   selector: 'app-program-coaches',
   imports: [
@@ -411,7 +408,6 @@ export class ProgramCoaches {
   readonly programId = input.required<Id<'programs'>>();
   readonly programType = input.required<PlacesProgramType>();
   readonly role = input.required<string>();
-  /** `false` while a section above still has to take its room, so the landing would scroll past. */
   readonly aboveSettled = input.required<boolean>();
 
   protected readonly archived = injectProgramArchived();
@@ -463,7 +459,6 @@ export class ProgramCoaches {
   private readonly removeId = signal<string | null>(null);
   protected readonly askedToRemove = heldRow(this.rows, (row) => row.programCoachId, this.removeId);
 
-  /** Holds the only copy of a new invite's token, until the panel that shows it closes. */
   protected readonly shownInvitation = linkedSignal<string, ShownInvitation | null>({
     source: this.programId,
     computation: () => null,
@@ -511,7 +506,6 @@ export class ProgramCoaches {
     return changed?.id === programCoachId ? changed.change : null;
   }
 
-  /** Waits for a running Undo, whose failure would otherwise be told to no one. */
   private clearMessages(): boolean {
     if (this.notices().some((notice) => notice.undoing())) return false;
     this.notice.set(null);
@@ -561,12 +555,10 @@ export class ProgramCoaches {
     const change = { saved: `${name} can see this ${this.noun()} now.` };
     this.accessPanel()?.close({
       onClosed: () => this.changedRow.set({ id, change }),
-      // The Give access button goes once the coach has it.
       whenOpenerGone: () => this.focusNoticeOf(change),
     });
   }
 
-  /** After Done, Close, or Escape. The opener takes focus if it is still there: a Give access button goes with the invite. */
   protected invitationClosed(): void {
     const shown = this.shownInvitation();
     if (!shown) return;
@@ -640,7 +632,6 @@ export class ProgramCoaches {
     try {
       const removed = await this.removeCall.run({ programId, programCoachId });
       this.notice.set(this.removal(programId, removed));
-      // The Remove button that had focus goes with its row.
       this.focusAfterRender(() => this.listNotice().focus());
     } catch (failure) {
       this.failure.set(this.removeFailure(name, failure));
@@ -654,7 +645,6 @@ export class ProgramCoaches {
     programId: Id<'programs'>,
     { name, position, endedAccess }: Removed,
   ): SavedChange {
-    // Someone else gave the coach access after the page read the list.
     if (endedAccess) return { saved: `${name} removed.` };
     return {
       saved: `${name} removed.`,

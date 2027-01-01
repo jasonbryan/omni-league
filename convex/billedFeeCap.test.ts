@@ -39,14 +39,11 @@ import type { Person, TournamentWorld } from './tournamentWorld.setup';
 import { waysToJoin, waysToTakeAPlace } from './waysToBill.setup';
 
 const FLOOR = 200;
-/** `toEqual` on it also proves that the refusal holds nothing else. */
 const OVER = { code: 'billed_fee_cap' };
 const PAST_DUE = { code: 'platform_bill_past_due' };
-/** The first of the next month, at 06:07 UTC. */
 const NEXT_RUN = Date.parse('2030-06-01T06:07:00Z');
 
 const FREE = { teamPriceCents: null, minimumRosterSize: 2 } as const;
-/** Its team payment pays for the captain and one place. */
 const TEAM_ONLY = { teamPriceCents: 40_000, minimumRosterSize: 2 } as const;
 
 beforeEach(() => {
@@ -76,7 +73,6 @@ const addPendingGroup = ({ t, a, season }: AnyWorld, amountCents: number) =>
     }),
   );
 
-/** Adds fees until the organization has this much waiting for its next bill. */
 async function owe(world: AnyWorld, cents: number): Promise<void> {
   await addPendingGroup(world, cents - (await pendingCents(world)));
 }
@@ -101,7 +97,6 @@ const limitOf = (lift?: object) => ({
 });
 const NEXT_BILL = { by: 'next_bill', sentAt: NEXT_RUN };
 
-/** Who presses is an admin where an organizer acts, and a player everywhere else. */
 const refusalOfWay = (way: string) => (way.startsWith('an organizer') ? limitOf(NEXT_BILL) : OVER);
 
 describe.each(PARENTS)('in a free %s of an organization with no paid bill', (parent) => {
@@ -176,7 +171,6 @@ describe.each(REGISTRATIONS)('a free %s', (kind) => {
     expect(await rows(world)).toEqual(before);
   });
 
-  /** Puts the camp and the training program in the organizer's care. */
   const assign = (world: RegistrationWorld, { userId }: Person) =>
     world.t.run(async (ctx) => {
       const membership = (await ctx.db.query('memberships').collect()).find(
@@ -191,7 +185,6 @@ describe.each(REGISTRATIONS)('a free %s', (kind) => {
 });
 
 describe('a mark paid offline', () => {
-  /** Its mark owes 20.00. */
   const marking = async (options: Parameters<typeof paymentWorld>[0] = {}) => {
     const world = await paymentWorld({ minimumRosterSize: 4, ...options });
     const target = { teamId: world.teamId };

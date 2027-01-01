@@ -17,10 +17,8 @@ const TRAINING = 'trainings:listPublic';
 const ORG = '/organizations/gulf-coast-sport-social';
 const SERVING_PATH = `${ORG}/training/tuesday-serving-clinic`;
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 const at = (date: string) => Date.parse(`${date}T18:00:00Z`);
 
-// 2027-02-02 is a Tuesday.
 const SERVING: PublicTrainingRows[number] = {
   name: 'Tuesday Serving Clinic',
   slug: 'tuesday-serving-clinic',

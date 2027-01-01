@@ -1,7 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { LOCAL_CONVEX_SITE_URL } from './env';
 
-/** Set by `e2e/global-setup.ts` on local runs; `scripts/e2e-convex.mjs setup` reads the same names. */
 export const STRIPE_WEBHOOK_SECRET_VARIABLES = [
   'E2E_STRIPE_WEBHOOK_SECRET',
   'E2E_STRIPE_CONNECT_WEBHOOK_SECRET',
@@ -66,7 +65,6 @@ export async function postStripeEvent(
   event: object,
   signature: (body: string) => string,
 ): Promise<{ status: number; text: string }> {
-  // Stripe sends the body pretty-printed with two spaces.
   const body = JSON.stringify(event, null, 2);
   const response = await fetch(`${LOCAL_CONVEX_SITE_URL}${route.path}`, {
     method: 'POST',
@@ -79,7 +77,6 @@ export async function postStripeEvent(
   return { status: response.status, text: await response.text() };
 }
 
-/** Posts the event as Stripe does, signed with the route's secret. */
 export function deliverStripeEvent(
   route: StripeWebhookRoute,
   event: object,

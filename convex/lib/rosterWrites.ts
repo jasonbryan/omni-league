@@ -1,7 +1,3 @@
-// The only writer of `teams`, `rosterEntries`, `teamInvites`, `freeAgents`, `waitlistEntries`, `teams.rosterCount`,
-// `teams.pendingInviteCount`, `seasons.teamCount`, `seasons.waitlistCount`, `seasons.maxTeams`, `seasons.maxRosterSize`,
-// `tournaments.teamCount`, and `tournaments.waitlistCount` once the season or tournament exists, so the counters, the team and roster limits, the
-// one-place-per-season-or-tournament rule, and one pending invite per address hold for every way onto a roster.
 import { ConvexError } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
@@ -64,10 +60,8 @@ type ReadCtx = Pick<QueryCtx, 'db'>;
 
 export const BACKFILL_TEAM_COUNT_SCAN_LIMIT = 1000;
 
-/** Reads one person's newest adult entries in a tournament, removed ones included; a rostered one is the newest. */
 export const TOURNAMENT_ENTRIES_READ_LIMIT = 100;
 
-// Season rules and counters have no meaning for a tournament team, so a season-only caller that reaches one refuses.
 function seasonIdOf(row: { seasonId?: Id<'seasons'> | undefined }): Id<'seasons'> {
   if (row.seasonId === undefined) throw new Error('Not allowed');
   return row.seasonId;
@@ -77,7 +71,6 @@ export function isMinorEntry(entry: Doc<'rosterEntries'>): boolean {
   return entry.minorName !== undefined;
 }
 
-/** A minor's entry carries the guardian's user id, so only an entry without `minorName` places the person themself. */
 export async function adultEntryInSeason(
   ctx: ReadCtx,
   seasonId: Id<'seasons'>,
@@ -110,7 +103,6 @@ export async function adultEntryInTournament(
   return entries.find((entry) => entry.status === 'rostered') ?? null;
 }
 
-/** Removed ones included; `addMinorEntry` keeps them within `MAX_MINORS_PER_GUARDIAN_IN_SEASON`, and no adult entry a re-invited guardian piles up can push one out of the read. */
 async function minorEntriesInTournament(
   ctx: ReadCtx,
   tournamentId: Id<'tournaments'>,
@@ -155,7 +147,6 @@ export async function rosteredEntriesInTeamParent(
     : rosteredEntriesInSeason(ctx, seasonIdOf(team), userId);
 }
 
-/** Removed ones included; `addMinorEntry` keeps them within `MAX_MINORS_PER_GUARDIAN_IN_SEASON`. */
 async function minorEntriesInSeason(
   ctx: ReadCtx,
   seasonId: Id<'seasons'>,
@@ -217,7 +208,6 @@ export async function freeAgentInSeason(
     .unique();
 }
 
-/** Every way onto a roster or a waitlist refuses a waiting captain, so a waiting entry, when there is one, is the caller's newest. */
 export async function waitingEntryInSeason(
   ctx: ReadCtx,
   seasonId: Id<'seasons'>,
@@ -271,7 +261,6 @@ async function waitingEntriesUpTo(
     .take(WAITLIST_READ_LIMIT);
 }
 
-/** 1 plus the waiting entries requested before this one; past the read limit it is the limit plus 1. */
 export async function waitlistPosition(
   ctx: ReadCtx,
   entry: Doc<'waitlistEntries'>,
@@ -332,7 +321,6 @@ type Refusal =
   | NothingChosenRefusal;
 
 function refuse(refusal: Refusal): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...refusal });
 }
 
@@ -386,7 +374,6 @@ async function assertNotWaitingFreeAgent(
   refuse({ code: 'waitingFreeAgent', message: TEAM_MESSAGES.waitingFreeAgent });
 }
 
-/** Only the promotion of the entry passes, because it marks the entry promoted first; so a waiting entry never belongs to someone on a team. */
 async function assertNotWaitlisted(
   ctx: ReadCtx,
   seasonId: Id<'seasons'>,
@@ -417,11 +404,9 @@ async function assertNotWaitlistedInTournament(
   });
 }
 
-/** Read fresh: within one mutation an earlier entry has already raised the count, and concurrent writers conflict on this read and retry. */
 async function assertTeamHasRoom(ctx: ReadCtx, teamId: Id<'teams'>): Promise<void> {
   const team = await ctx.db.get('teams', teamId);
   if (!team) throw new Error('No team has this id');
-  // A tournament sets no roster maximum.
   if (team.seasonId === undefined) return;
   const season = await ctx.db.get('seasons', team.seasonId);
   if (!season) throw new Error('No season has this id');
@@ -431,12 +416,10 @@ async function assertTeamHasRoom(ctx: ReadCtx, teamId: Id<'teams'>): Promise<voi
 }
 
 export interface NewTeam {
-  /** Already checked with `checkTeamName`. */
   name: string;
   captainUserId: Id<'users'>;
 }
 
-/** `promotedEntryId` is the waiting entry being promoted, whose own name does not refuse it. */
 async function assertTeamNameFree(
   ctx: ReadCtx,
   seasonId: Id<'seasons'>,
@@ -451,7 +434,6 @@ async function assertTeamNameFree(
   }
 }
 
-/** The checks a captain's own entry gets, run before a team or a waiting entry is written so a refusal writes nothing. */
 async function assertCaptainHasNoPlace(
   ctx: ReadCtx,
   seasonId: Id<'seasons'>,
@@ -462,7 +444,6 @@ async function assertCaptainHasNoPlace(
   await assertNotWaitlisted(ctx, seasonId, captainUserId);
 }
 
-// Read fresh: a caller's `Doc` may predate teams and waiting entries inserted since. Concurrent writers conflict on this read and retry.
 async function currentSeason(ctx: ReadCtx, seasonId: Id<'seasons'>): Promise<Doc<'seasons'>> {
   const season = await ctx.db.get('seasons', seasonId);
   if (!season) throw new Error('No season has this id');
@@ -471,7 +452,6 @@ async function currentSeason(ctx: ReadCtx, seasonId: Id<'seasons'>): Promise<Doc
 
 interface InsertedTeam {
   teamId: Id<'teams'>;
-  /** The captain's own entry. */
   rosterEntryId: Id<'rosterEntries'>;
 }
 
@@ -502,7 +482,6 @@ async function insertTeam(
   return { teamId, rosterEntryId };
 }
 
-/** A full season refuses; `registerTeamOrJoinWaitlist` puts the team on the waitlist instead. */
 export async function insertTeamWithCaptain(
   ctx: MutationCtx,
   season: Doc<'seasons'>,
@@ -541,7 +520,6 @@ async function insertTournamentTeam(
   return { teamId, rosterEntryId };
 }
 
-// Read fresh: a caller's `Doc` may predate teams inserted since. Concurrent writers conflict on this read and the patch of `teamCount`, and retry.
 async function currentTournament(
   ctx: ReadCtx,
   tournamentId: Id<'tournaments'>,
@@ -551,7 +529,6 @@ async function currentTournament(
   return tournament;
 }
 
-/** `promotedEntryId` is the waiting entry being promoted, whose own name does not refuse it. */
 async function assertTournamentTeamNameFree(
   ctx: ReadCtx,
   tournamentId: Id<'tournaments'>,
@@ -575,7 +552,6 @@ async function assertTournamentTeamNameFree(
   }
 }
 
-/** The checks a captain's own entry gets, run before a team or a waiting entry is written so a refusal writes nothing. */
 async function assertTournamentCaptainHasNoPlace(
   ctx: ReadCtx,
   tournamentId: Id<'tournaments'>,
@@ -585,7 +561,6 @@ async function assertTournamentCaptainHasNoPlace(
   await assertNotWaitlistedInTournament(ctx, tournamentId, captainUserId);
 }
 
-/** A full tournament refuses; `registerTournamentTeamOrJoinWaitlist` puts the team on the waitlist instead. The registration window is the caller's to check. */
 export async function insertTournamentTeamWithCaptain(
   ctx: MutationCtx,
   tournament: Doc<'tournaments'>,
@@ -608,7 +583,6 @@ interface Waitlisted {
 
 export type Registration = ({ status: 'registered' } & InsertedTeam) | Waitlisted;
 
-/** The registration window is the caller's to check. */
 export async function registerTournamentTeamOrJoinWaitlist(
   ctx: MutationCtx,
   tournament: Doc<'tournaments'>,
@@ -663,7 +637,6 @@ export async function registerTeamOrJoinWaitlist(
   return { status: 'waitlisted', position: await waitlistPosition(ctx, entry) };
 }
 
-/** The registration deadline does not apply: promotion is an organizer's action. */
 export async function promoteWaitlistEntry(
   ctx: MutationCtx,
   entryId: Id<'waitlistEntries'>,
@@ -680,7 +653,6 @@ export async function promoteWaitlistEntry(
   await assertTeamNameFree(ctx, season._id, entry.teamName, entry._id);
   await assertNotRostered(ctx, season._id, entry.userId, null);
   const promotedAt = Date.now();
-  // Promoted before the team is written, so the writer's waitlist check passes for this entry only.
   await ctx.db.patch('waitlistEntries', entry._id, {
     status: 'promoted',
     promotedAt,
@@ -696,7 +668,6 @@ export async function promoteWaitlistEntry(
   return { teamId, teamCount: after.teamCount, maxTeams: after.maxTeams };
 }
 
-/** The registration deadline does not apply: promotion is an organizer's action. */
 export async function promoteTournamentWaitlistEntry(
   ctx: MutationCtx,
   entryId: Id<'waitlistEntries'>,
@@ -717,7 +688,6 @@ export async function promoteTournamentWaitlistEntry(
   }
   await assertTournamentTeamNameFree(ctx, tournament._id, entry.teamName, entry._id);
   await assertNotRosteredInTournament(ctx, tournament._id, entry.userId, null);
-  // Promoted before the team is written, so the writer's waitlist check passes for this entry only.
   await ctx.db.patch('waitlistEntries', entry._id, {
     status: 'promoted',
     promotedAt: Date.now(),
@@ -749,7 +719,6 @@ export async function addRosterEntry(
   return entryId;
 }
 
-/** The caller refreshes the team's confirmation, once everything that pays for the entry is written. */
 async function insertRosterEntry(
   ctx: MutationCtx,
   team: Doc<'teams'>,
@@ -761,7 +730,6 @@ async function insertRosterEntry(
   } else {
     const seasonId = seasonIdOf(team);
     await assertNotRostered(ctx, seasonId, entry.userId, team._id);
-    // Placement is how a waiting free agent gets onto a roster.
     if (entry.source !== 'placement') {
       await assertNotWaitingFreeAgent(ctx, seasonId, entry.userId);
     }
@@ -784,13 +752,11 @@ async function insertRosterEntry(
 
 export interface NewMinorEntry {
   guardianUserId: Id<'users'>;
-  /** Already checked with `checkMinorName`. */
   minorName: string;
   source: RosterEntrySource;
   addedByUserId: Id<'users'>;
 }
 
-// A minor has no identity beyond its guardian and name, so the check cannot match minors across guardians.
 async function assertMinorNotIn(
   ctx: ReadCtx,
   scope: MinorScope,
@@ -819,7 +785,6 @@ async function assertMinorNotIn(
   });
 }
 
-/** The one-team and free-agent rules cover the guardian's own entry only, so neither applies here. */
 export async function addMinorEntry(
   ctx: MutationCtx,
   team: Doc<'teams'>,
@@ -834,7 +799,6 @@ export async function addMinorEntry(
   const minors = await minorEntriesIn(ctx, parent, entry.guardianUserId);
   const scope = scopeOf(team);
   await assertMinorNotIn(ctx, scope, minors, entry.minorName, null);
-  // Removed entries count too, so adding and removing cannot grow a guardian's entries past the read window.
   if (minors.length >= MAX_MINORS_PER_GUARDIAN_IN_SEASON) {
     refuse({ field: 'minorName', code: 'minorLimit', message: minorLimitMessage(scope) });
   }
@@ -858,7 +822,6 @@ export async function addMinorEntry(
 export async function renameMinorEntry(
   ctx: MutationCtx,
   entry: Doc<'rosterEntries'>,
-  /** Already checked with `checkMinorName`. */
   minorName: string,
 ): Promise<void> {
   if (!isMinorEntry(entry) || entry.status !== 'rostered') {
@@ -869,7 +832,6 @@ export async function renameMinorEntry(
   await ctx.db.patch('rosterEntries', entry._id, { minorName });
 }
 
-/** The registration window is the caller's to check. */
 export async function registerFreeAgent(
   ctx: MutationCtx,
   season: Doc<'seasons'>,
@@ -880,7 +842,6 @@ export async function registerFreeAgent(
   return writeFreeAgent(ctx, season, userId);
 }
 
-/** Whether the organization can take the player price is not checked; `registerFreeAgent` does. */
 export async function insertFreeAgent(
   ctx: MutationCtx,
   season: Doc<'seasons'>,
@@ -919,7 +880,6 @@ async function writeFreeAgent(
   return freeAgent;
 }
 
-/** A free agent already placed on `team`: the roster entry is written first, because the writer refuses a waiting free agent any other. */
 export async function insertPlacedFreeAgent(
   ctx: MutationCtx,
   team: Doc<'teams'>,
@@ -946,7 +906,6 @@ export async function insertPlacedFreeAgent(
   });
 }
 
-/** What they paid, online or offline, goes to the entry, so nothing about it is left to charge or to bill. */
 export async function placeFreeAgent(
   ctx: MutationCtx,
   freeAgent: Doc<'freeAgents'>,
@@ -991,7 +950,6 @@ function detachPaid(ctx: MutationCtx, paid: FreeAgentPaid, place: EntryPlace): P
     : detachFreeAgentPayment(ctx, paid.row, place);
 }
 
-/** A free agent placed on the entry's team waits again, and keeps what they paid, so an organizer can place them on another. */
 export async function removeRosterEntry(
   ctx: MutationCtx,
   entry: Doc<'rosterEntries'>,
@@ -1020,7 +978,6 @@ export async function removeRosterEntry(
   else await detachPaid(ctx, paid, { teamId: entry.teamId, rosterEntryId: entry._id });
 }
 
-/** The free agent an entry on the team placed, and what they paid that leaves the team with them. */
 export async function placementOf(
   ctx: ReadCtx,
   entry: Doc<'rosterEntries'>,
@@ -1035,8 +992,6 @@ async function placedFreeAgentOf(
   ctx: ReadCtx,
   entry: Doc<'rosterEntries'>,
 ): Promise<Doc<'freeAgents'> | null> {
-  // A minor's entry carries the guardian's id, and the guardian's own placement is not the minor's.
-  // A tournament has no free agents.
   if (isMinorEntry(entry) || entry.seasonId === undefined) return null;
   const freeAgent = await freeAgentInSeason(ctx, entry.seasonId, entry.userId);
   return freeAgent?.status === 'placed' && freeAgent.placedTeamId === entry.teamId
@@ -1044,7 +999,6 @@ async function placedFreeAgentOf(
     : null;
 }
 
-/** At most one invite to an address is pending, and it is the newest, since no other could be made after it. */
 export async function pendingTeamInvite(
   ctx: ReadCtx,
   teamId: Id<'teams'>,
@@ -1059,14 +1013,12 @@ export async function pendingTeamInvite(
 }
 
 export interface NewTeamInvite {
-  /** Already checked with `checkTeamInviteEmail`. */
   email: string;
   tokenHash: string;
   expiresAt: number;
   invitedByUserId: Id<'users'>;
 }
 
-/** An expired invite still counts as pending, so it blocks the address until it is revoked. Pending invites take no place on a full team's roster, so accepting one can still be refused. */
 export async function insertTeamInvite(
   ctx: MutationCtx,
   team: Doc<'teams'>,
@@ -1108,7 +1060,6 @@ export async function revokeTeamInvite(
 
 export interface InviteChoices {
   joinSelf: boolean;
-  /** Already checked with `checkMinorName`. */
   minorName: string | null;
 }
 
@@ -1117,7 +1068,6 @@ export interface AcceptedEntries {
   minorRosterEntryId: Id<'rosterEntries'> | null;
 }
 
-/** The person's own entry goes first, so it takes the team's last free slot. A refused roster entry throws, and a mutation that throws writes nothing, so the invite stays pending. */
 export async function acceptTeamInvite(
   ctx: MutationCtx,
   inviteId: Id<'teamInvites'>,
@@ -1143,7 +1093,6 @@ export async function acceptTeamInvite(
   return { rosterEntryId, minorRosterEntryId };
 }
 
-// Read fresh so a stale `Doc` cannot lose a count.
 async function changePendingInviteCount(
   ctx: MutationCtx,
   teamId: Id<'teams'>,
@@ -1156,7 +1105,6 @@ async function changePendingInviteCount(
   });
 }
 
-// Read fresh so a stale `Doc` cannot lose a count.
 async function changeRosterCount(
   ctx: MutationCtx,
   teamId: Id<'teams'>,
@@ -1173,7 +1121,6 @@ async function countTeam(ctx: MutationCtx, seasonId: Id<'seasons'>): Promise<voi
   await ctx.db.patch('seasons', seasonId, { teamCount: season.teamCount + 1 });
 }
 
-// An unset counter is recounted, which already includes the new team.
 async function countTournamentTeam(
   ctx: MutationCtx,
   tournamentId: Id<'tournaments'>,
@@ -1195,7 +1142,6 @@ async function changeWaitlistCount(
   await ctx.db.patch('seasons', seasonId, { waitlistCount: season.waitlistCount + change });
 }
 
-// An unset counter is recounted, which already includes the change.
 async function changeTournamentWaitlistCount(
   ctx: MutationCtx,
   tournamentId: Id<'tournaments'>,
@@ -1209,7 +1155,6 @@ async function changeTournamentWaitlistCount(
   await ctx.db.patch('tournaments', tournamentId, { waitlistCount });
 }
 
-/** `null` removes the limit. The range is checked by the caller; a limit below the registered teams is refused here. */
 export async function setSeasonMaxTeams(
   ctx: MutationCtx,
   seasonId: Id<'seasons'>,
@@ -1228,7 +1173,6 @@ export async function setSeasonMaxTeams(
   await ctx.db.patch('seasons', seasonId, { maxTeams: maxTeams ?? undefined });
 }
 
-/** `null` removes the limit. */
 export async function setSeasonMaxRosterSize(
   ctx: MutationCtx,
   season: Doc<'seasons'>,
@@ -1285,7 +1229,6 @@ const USER_ROWS_BATCH = 100;
 
 type DeletionCtx = Pick<MutationCtx, 'db'>;
 
-/** `by_teamId_and_status` returns entries in the order they were written, so the first adult is the one rostered longest. */
 async function longestRosteredAdult(
   ctx: DeletionCtx,
   teamId: Id<'teams'>,
@@ -1301,8 +1244,6 @@ async function longestRosteredAdult(
   return null;
 }
 
-// A team left without an adult keeps the gone id, which matches no one, so its organizers run it.
-// Such a team stays in the index, so the read goes by cursor instead of taking the first batch again.
 async function handOverCaptainedTeams(ctx: DeletionCtx, userId: Id<'users'>): Promise<void> {
   let cursor: string | null = null;
   for (;;) {
@@ -1330,7 +1271,6 @@ async function deleteUserRosterEntries(ctx: DeletionCtx, userId: Id<'users'>): P
       await deleteStatLinesOfEntry(ctx, entry._id);
       await ctx.db.delete('rosterEntries', entry._id);
       if (entry.status !== 'rostered') continue;
-      // Read per row: several entries of one team each lower its count.
       const team = await ctx.db.get('teams', entry.teamId);
       if (!team) continue;
       await ctx.db.patch('teams', team._id, { rosterCount: Math.max(0, team.rosterCount - 1) });
@@ -1355,7 +1295,6 @@ async function deleteUserFreeAgents(ctx: DeletionCtx, userId: Id<'users'>): Prom
 async function lowerWaitlistCount(ctx: DeletionCtx, entry: Doc<'waitlistEntries'>): Promise<void> {
   if (entry.tournamentId !== undefined) {
     const tournament = await ctx.db.get('tournaments', entry.tournamentId);
-    // An unset counter stays unset: the next change to it recounts.
     if (tournament?.waitlistCount === undefined) return;
     await ctx.db.patch('tournaments', tournament._id, {
       waitlistCount: Math.max(0, tournament.waitlistCount - 1),
@@ -1384,7 +1323,6 @@ async function deleteUserWaitlistEntries(ctx: DeletionCtx, userId: Id<'users'>):
   }
 }
 
-/** Never throws on a gone team, season, or tournament: it runs inside the account-deletion trigger, where a throw rolls back the deletion. */
 export async function deleteUserRosterRows(ctx: DeletionCtx, userId: Id<'users'>): Promise<void> {
   await handOverCaptainedTeams(ctx, userId);
   await deleteUserRosterEntries(ctx, userId);

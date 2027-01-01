@@ -1,4 +1,3 @@
-// Imports only `convex/values` and other `convex/lib` files that do the same, so the app can import it.
 import { levelLabel, levelsOfSport, type StandardLevel } from './divisions';
 import { sportName, type Sport } from './sports';
 

@@ -25,8 +25,6 @@ const at = (ms: number) => {
   vi.setSystemTime(new Date(T0 + ms));
 };
 
-// convex-test, like Convex, moves each transaction's clock past the last commit, so requests sent
-// at one frozen instant land a millisecond apart. The window runs from the last allowed one.
 async function lastRequest(t: T): Promise<number> {
   const [row] = await rows(t);
   if (!row) throw new Error('no per-IP limit row is stored');

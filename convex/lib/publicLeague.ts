@@ -2,7 +2,6 @@ import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { seasonIsFull } from './seasonInput';
 
-// Leaves out a location of another organization, so a stray id never shows it.
 export async function leagueLocations(
   ctx: Pick<QueryCtx, 'db'>,
   organization: Doc<'organizations'>,

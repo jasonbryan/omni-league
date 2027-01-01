@@ -42,7 +42,6 @@ export const remove = mutation({
   args: { rosterEntryId: v.id('rosterEntries') },
   returns: v.null(),
   handler: async (ctx, { rosterEntryId }) => {
-    // Signed-in first, so an unknown id and another team's entry look alike.
     const user = await requireUser(ctx);
     const { entry, team } = await entryWithTeam(ctx, rosterEntryId);
     const isGuardian = isMinorEntry(entry) && entry.userId === user._id;
@@ -62,7 +61,6 @@ export const remove = mutation({
   },
 });
 
-/** Open to anyone rostered on the team, by their own entry or a minor's: the captain admitted them, and can remove any minor. */
 export const addMinor = mutation({
   args: { teamId: v.id('teams'), minorName: v.string() },
   returns: v.object({ rosterEntryId: v.id('rosterEntries'), minorName: v.string() }),
@@ -85,7 +83,6 @@ export const addMinor = mutation({
   },
 });
 
-/** The guardian and whoever runs the league or tournament rename a minor; the captain may remove one but not rename it. */
 export const renameMinor = mutation({
   args: { rosterEntryId: v.id('rosterEntries'), minorName: v.string() },
   returns: v.object({ minorName: v.string() }),

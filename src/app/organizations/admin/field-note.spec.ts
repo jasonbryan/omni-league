@@ -6,7 +6,6 @@ const NOTE_CLASSES = 'text-foreground text-sm font-normal flex items-start gap-1
 const tokens = (value: string) => value.split(/\s+/).filter(Boolean).sort();
 
 describe('the field note and the web address status', () => {
-  // TestBed removes only roots whose id starts with `root`, and the status host replaces that id.
   afterEach(() => document.querySelector('#slug-availability')?.remove());
 
   it('draws the field note paragraph with the note class set and its text', () => {

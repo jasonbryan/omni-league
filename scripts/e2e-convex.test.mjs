@@ -248,7 +248,6 @@ describe('fetchInstanceName', () => {
   });
 
   it('names the error message when the failure carries no cause code', async () => {
-    // A scheme fetch does not serve rejects without a network code on the cause.
     await assert.rejects(
       fetchInstanceName('ftp://127.0.0.1:1'),
       new Error('e2e-convex: no answer from ftp://127.0.0.1:1/instance_name: fetch failed'),
@@ -328,9 +327,7 @@ describe('runConvex', () => {
     assert.match(args[3], /^target-[0-9a-f-]+\.env$/);
     assert.equal(options.cwd, dir);
     assert.deepEqual(options.env, { PATH: '/bin', CONVEX_AGENT_MODE: 'anonymous' });
-    // The call's own target file existed while the CLI ran (see the parallel test), and is gone.
     assert.equal(existsSync(join(dir, args[3])), false);
-    // .env.local (a cloud deployment) is untouched.
     assert.equal(readFileSync(join(dir, '.env.local'), 'utf8'), CLOUD_ENV_LOCAL);
   });
 
@@ -345,7 +342,6 @@ describe('runConvex', () => {
       running += 1;
       peak = Math.max(peak, running);
       const before = readFileSync(file, 'utf8');
-      // Yield so every other call starts (and, with a shared file, rewrites or removes it).
       await new Promise((resolve) => setTimeout(resolve, 20));
       const after = readFileSync(file, 'utf8');
       seen.push({ file, before, after, mode: statSync(file).mode & 0o777 });
@@ -903,7 +899,6 @@ describe('seedDemoCalls (seed-demo)', () => {
 
 describe('previewOriginPattern (seed-demo)', () => {
   it('reads the constant from convex/lib/previewOrigin.ts with no module-type warning', () => {
-    // A fresh process: Node warns once per file, and this test process may have loaded it.
     const script =
       `const { previewOriginPattern } = await import(${JSON.stringify(
         new URL('./e2e-convex.mjs', import.meta.url).href,
@@ -982,7 +977,6 @@ describe('main setup (globalSetup)', () => {
       ...(randomBytes && { randomBytes }),
       spawnCli: async (args) => {
         calls.push(withoutTargetFile(args));
-        // Like the real CLI: a value that starts with `-` is parsed as an option.
         if (args[0] === 'env' && args[3]?.startsWith('-')) {
           return { code: 1, stdout: '', stderr: "error: unknown option '<redacted>'" };
         }
@@ -992,7 +986,6 @@ describe('main setup (globalSetup)', () => {
           return {
             code: 1,
             stdout: '',
-            // The default prints the `NAME=value` pair twice, to prove every occurrence is redacted.
             stderr:
               stderr ??
               `cannot set ${args.slice(2, 4).join('=')}\nretry: ${args.slice(2, 4).join('=')}`,
@@ -1062,7 +1055,6 @@ describe('main setup (globalSetup)', () => {
   });
 
   it('sets the secret when the random bytes would give a leading "-" in base64url', async () => {
-    // 0xfb encodes to "-" as the first base64url character; the CLI reads such a value as an option.
     const bytes = Buffer.alloc(32, 0xfb);
     assert.ok(bytes.toString('base64url').startsWith('-'), 'the fixture forces a leading -');
     const { code, calls, output } = await setup({ randomBytes: () => bytes });
@@ -1097,7 +1089,6 @@ describe('main setup (globalSetup)', () => {
     const secret = calls.find((args) => args[2] === 'BETTER_AUTH_SECRET')[3];
     assert.ok(!output.includes(secret), 'the secret is printed');
     assert.match(output, /BETTER_AUTH_SECRET/);
-    // The reset never runs with the old secret's signing key left in place.
     assert.ok(calls.every((args) => args[0] !== 'run'));
   });
 
@@ -1225,7 +1216,6 @@ describe('main setup (globalSetup)', () => {
     const clock = fakeClock();
     const { calls, output } = await setup({ fail: 'BETTER_AUTH_SECRET', clock });
     const secret = calls.find((args) => args[2] === 'BETTER_AUTH_SECRET')[3];
-    // The stub's stderr prints `BETTER_AUTH_SECRET=<value>` twice; each one must end at the label.
     assert.match(output, /last error:[\s\S]*cannot set BETTER_AUTH_SECRET=<secret>$/m);
     assert.equal(output.match(/BETTER_AUTH_SECRET=<secret>$/gm)?.length, 2, 'both are redacted');
     assert.ok(!output.includes(secret), 'the secret is printed');
@@ -1604,8 +1594,6 @@ describe('main with the backend port held by another process', () => {
       );
       server.listen(port, '127.0.0.1', () => resolve(true));
     });
-    // `close` waits for open connections, so any client that connects while the port is held would
-    // hang the release; destroy them.
     server.on('connection', (socket) => socket.destroy());
     return () => (held ? new Promise((resolve) => server.close(resolve)) : Promise.resolve());
   }
@@ -1987,9 +1975,7 @@ describe('timeouts on Convex CLI calls', () => {
         for (const pid of [pids.cli, pids.child]) {
           try {
             process.kill(pid, 'SIGKILL');
-          } catch {
-            // Already gone.
-          }
+          } catch {}
         }
       }
     }

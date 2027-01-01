@@ -129,7 +129,6 @@ async function showTeam(
   return harness;
 }
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 const at = (date: string) => Date.parse(`${date}T18:00:00Z`);
 
 beforeEach(() => {

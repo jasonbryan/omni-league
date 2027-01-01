@@ -1,6 +1,4 @@
 /// <reference types="vite/client" />
-// Google is a test double: `fetch` answers Google's token endpoint with an ID token this file
-// builds, so no Google account or client is needed. The breached-password API answers "not found".
 import betterAuthTest from '@convex-dev/better-auth/test';
 import resendTest from '@convex-dev/resend/test';
 import { convexTest } from 'convex-test';
@@ -13,7 +11,6 @@ import { modules } from './test.setup';
 const TIMEOUT = 30_000;
 const CHEAP_SCRYPT_N = 2 ** 4;
 
-// Pure-JavaScript scrypt at the app's cost takes about a quarter of a second a hash.
 vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@noble/hashes/scrypt.js')>();
   return {
@@ -68,8 +65,6 @@ async function post(t: T, path: string, body: unknown): Promise<Answer> {
       'content-type': 'application/json',
       origin: SITE_URL,
       'cf-connecting-ip': freshAddress(),
-      // The app's client always sends it, so the crossDomain plugin answers with the session in
-      // `Set-Better-Auth-Cookie`.
       'better-auth-cookie': '',
     },
     body: JSON.stringify(body),
@@ -99,7 +94,6 @@ function base64Url(value: unknown): string {
     .replace(/=+$/, '');
 }
 
-/** Better Auth reads the profile from the token endpoint's ID token without checking its signature. */
 function idTokenFor(profile: GoogleProfile): string {
   const now = Math.floor(Date.now() / 1000);
   const claims = { iss: 'https://accounts.google.com', aud: CLIENT_ID, iat: now, exp: now + 3600 };
@@ -123,7 +117,6 @@ function fetchDouble(input: RequestInfo | URL): Promise<Response> {
       }),
     );
   }
-  // The breached-password range API: no suffix matches.
   return Promise.resolve(new Response('0018A45C4D1DEF81644B54AB7F969B88D65:0', { status: 200 }));
 }
 
@@ -155,7 +148,6 @@ function stateOf(answer: Answer): string {
   return state;
 }
 
-/** Google sends the browser back with a code; the answer is Better Auth's redirect. */
 async function googleReturns(t: T, state: string, profile: GoogleProfile = MAYA): Promise<URL> {
   googleProfile = profile;
   const response = await t.fetch(
@@ -177,7 +169,6 @@ async function signInWithGoogle(t: T, profile: GoogleProfile = MAYA): Promise<UR
   return googleReturns(t, stateOf(await startGoogle(t)), profile);
 }
 
-/** Exchanges the return's one-time token as the app does, and returns the signed-in user's email. */
 async function exchange(t: T, landing: URL): Promise<string | null> {
   const token = landing.searchParams.get('ott');
   if (token === null) return null;
@@ -234,7 +225,6 @@ async function markVerified(t: T, email: string): Promise<void> {
   );
 }
 
-/** Drops the server's own record of the 18+ confirmation from a started flow's stored state. */
 async function forgetAdultConfirmation(t: T, state: string): Promise<void> {
   await t.run(async (ctx) => {
     const { page } = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
@@ -266,7 +256,6 @@ beforeEach(() => {
   vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-0123456789abcdef0123456789');
   vi.stubEnv('IS_TEST', 'true');
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', undefined);
-  // Sending off, as on a developer's dev deployment; the reset tests turn it on.
   vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
   vi.stubEnv('GOOGLE_CLIENT_ID', undefined);
   vi.stubEnv('GOOGLE_CLIENT_SECRET', undefined);
@@ -336,7 +325,6 @@ describe('the Google provider', () => {
         additionalData: { adultConfirmed: true },
         idToken: { token: idTokenFor(MAYA) },
       });
-      // Better Auth 1.7 answers a disabled ID-token branch before it reads the token.
       expect(answer.status).toBe(404);
       expect(answer.json['code']).toBe('ID_TOKEN_NOT_SUPPORTED');
       const { authUsers, sessions, users } = await stored(t);
@@ -771,7 +759,6 @@ describe('Google and the 7-day removal of unverified accounts', () => {
     const authUserId = String(
       (await stored(t)).authUsers.find((row) => row['email'] === email)?.['_id'],
     );
-    // The job removes nothing while sending is off or under IS_TEST.
     vi.stubEnv('IS_TEST', undefined);
     vi.stubEnv('AUTH_EMAIL_DISABLED', undefined);
     await t.mutation(internal.unverifiedAccounts.removeIfUnverified, { authUserId });

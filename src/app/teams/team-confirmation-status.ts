@@ -3,7 +3,6 @@ import type { TeamConfirmation } from '../../../convex/lib/teamConfirmation';
 import { ConfirmationBadge } from './confirmation-badge';
 import { ROW_LINK } from './team-links';
 
-/** One live region for both states, so a change announces itself. */
 @Component({
   selector: 'app-team-confirmation-status',
   imports: [ConfirmationBadge],

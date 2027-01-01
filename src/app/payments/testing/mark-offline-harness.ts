@@ -19,7 +19,6 @@ class Host {
   readonly outcomes: MarkOfflineOutcome[] = [];
 }
 
-/** Opens the dialog on a page of its own, with the fee unanswered unless a quote is given. */
 export async function openMarkOffline(target: MarkOfflineTarget, quote?: OfflineQuote) {
   const o = await openAdmin(
     [

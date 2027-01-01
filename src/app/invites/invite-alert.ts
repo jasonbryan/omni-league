@@ -10,10 +10,8 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleAlert, lucideInfo, lucideListOrdered, lucideUsers } from '@ng-icons/lucide';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '../ui/alert';
 
-/** `notice` is a refusal the user resolves themselves, such as signing in with another account: neutral, with the alert icon. `full` is a refusal because the team has no room, and `waitlist` one because the person's own team is on the waitlist. */
 export type InviteAlertKind = 'error' | 'notice' | 'info' | 'full' | 'waitlist';
 
-/** Takes focus through `focus()` and shows the focus ring the mockup draws, because focus moves to it from a button that has just gone. */
 @Component({
   selector: 'app-invite-alert',
   imports: [HlmAlert, HlmAlertDescription, HlmAlertTitle, NgIcon],

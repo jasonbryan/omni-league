@@ -1,4 +1,3 @@
-// Imports only `convex/values` and `convex/lib` files that import nothing from the server, so the app can import it.
 import { v } from 'convex/values';
 import { checkGameDate, checkGameTime, formatGameDate } from './leagueGameInput';
 import { isCalendarDate } from './seasonInput';
@@ -9,7 +8,6 @@ export const MAX_MEETINGS = 4;
 const MIN_ROUND_ROBIN_TEAMS = 2;
 
 export const roundRobinSettingsValidator = v.object({
-  /** Sunday is 0, as `Date.getUTCDay` counts. */
   weekdays: v.array(v.number()),
   startTimes: v.array(v.string()),
   gamesAtOnce: v.number(),
@@ -44,7 +42,6 @@ export const ROUND_ROBIN_MESSAGES = {
   teamsTooFew: 'Choose at least two teams.',
 } as const;
 
-/** The order of the form, which is the order focus follows to the first invalid field. */
 export const ROUND_ROBIN_FIELDS = [
   'weekdays',
   'startTimes',
@@ -59,7 +56,6 @@ export type RoundRobinField = (typeof ROUND_ROBIN_FIELDS)[number];
 
 export interface RoundRobinErrors {
   weekdays: string | null;
-  /** One for each start time. */
   startTimes: (string | null)[];
   gamesAtOnce: string | null;
   locationIds: string | null;
@@ -94,7 +90,6 @@ function lastDateError(
   return own?.message ?? null;
 }
 
-/** Whether the teams and locations are the season's is the server's to check. */
 export function checkRoundRobinSettings(
   settings: RoundRobinSettings,
   dates: RoundRobinDates,

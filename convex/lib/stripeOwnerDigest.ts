@@ -32,7 +32,6 @@ export function stripeOwnerDigestContent(
   utcDate: string,
   { owner_review, rejected_mismatch }: OwnerEvents,
 ): { subject: string; text: string } {
-  // An organization can cause any number of mismatches, so they come after what may be owed to a payer.
   const events = [...owner_review, ...rejected_mismatch];
   const lines = [
     `Stripe events of ${utcDate} (UTC) that the system did not apply, by outcome.`,

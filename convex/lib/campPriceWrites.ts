@@ -16,7 +16,6 @@ import {
 
 type EveryPrice = Required<CampSessionPrice>;
 
-/** Sessions are priced one by one, so a refusal names the session. */
 export function requirePublishableCamp(sessions: readonly Doc<'campSessions'>[]): CopiedFees {
   const fees = requirePublishableFees({}, CAMP_SESSION_PRICE_FIELDS);
   for (const session of sessions) {
@@ -32,7 +31,6 @@ export function sessionPriceLocked({
   return registeredCount > 0 || waitlistCount > 0;
 }
 
-/** A session with no price needs no floor, so it can be added before the fee settings are ready. */
 export async function takeNewSessionPrice(
   ctx: MutationCtx,
   camp: Doc<'camps'>,
@@ -53,7 +51,6 @@ export async function setSessionPrice(
   await ctx.db.patch('campSessions', session._id, { priceCents: prices.priceCents || undefined });
 }
 
-/** The camp holds the fee settings its sessions share, and takes them at publish or, published before it could, with its first price. */
 async function takePrice(
   ctx: MutationCtx,
   camp: Doc<'camps'>,

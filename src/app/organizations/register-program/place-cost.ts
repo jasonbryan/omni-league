@@ -5,20 +5,16 @@ import type { api } from '../../core/data/convex';
 import { CLASSES_COVER_SERIES, classCreditText } from '../../payments/class-credit-text';
 import { ownWaitlistPriceLine, type ShownCharge } from '../../teams/register-payments';
 
-/** What one participant would still pay, who has paid for a class that the series would replace. */
 export type ClassCredit = NonNullable<
   NonNullable<FunctionReturnType<typeof api.trainingRegistrations.getForRegistration>>['credits']
 >[number];
 
-/** The price of the place, and what paid classes take off it. */
 export interface PricedOffer {
   payment?: ShownCharge | undefined;
   credits?: readonly ClassCredit[] | undefined;
 }
 
-/** What the place costs one participant. */
 export interface PlaceCost {
-  /** `null` when nothing is left to pay, or nothing is charged. */
   payment: ShownCharge | null;
   creditCents: number;
 }
@@ -32,13 +28,11 @@ export function placeCost(
   { payment, credits = [] }: PricedOffer,
   participant: Participant,
 ): PlaceCost {
-  // The server's own key, so a child's name finds its credit in any case and spacing.
   const key = participantKey(participant);
   const credit = credits.find((other) => participantKey(other.participant) === key);
   return credit ? creditedCost(credit) : { payment: payment ?? null, creditCents: 0 };
 }
 
-/** What the place costs each participant it could be for: one with no credit, and each one with their own. */
 export const everyPlaceCost = ({ payment, credits = [] }: PricedOffer): PlaceCost[] => [
   { payment: payment ?? null, creditCents: 0 },
   ...credits.map(creditedCost),
@@ -47,7 +41,6 @@ export const everyPlaceCost = ({ payment, credits = [] }: PricedOffer): PlaceCos
 export const classesCoverSeries = ({ payment, creditCents }: PlaceCost): boolean =>
   payment === null && creditCents > 0;
 
-/** Under the button that pays. */
 export function costLines(cost: PlaceCost): string[] {
   if (classesCoverSeries(cost)) return [`Nothing more to pay. ${CLASSES_COVER_SERIES}`];
   const { payment, creditCents } = cost;
@@ -59,7 +52,6 @@ export function costLines(cost: PlaceCost): string[] {
   ];
 }
 
-/** For someone who joins the waitlist; none with no price. */
 export function waitlistCostLines(cost: PlaceCost): string[] {
   if (classesCoverSeries(cost)) {
     return [`If you get a place, there's nothing more to pay. ${CLASSES_COVER_SERIES}`];

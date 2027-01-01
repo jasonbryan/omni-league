@@ -45,7 +45,6 @@ const code = (value: PaymentRefusal) => value;
 
 type Parent = PaymentWorld['parent'];
 
-/** Sand Sharks with `player` on it, in a season or tournament with a player price. */
 async function playerWorld(
   parent: Parent,
   options: Parameters<typeof paymentWorld>[0] = PLAYER_PRICED,
@@ -172,7 +171,6 @@ describe.each(PARENTS)('payments.start for a roster entry of a %s', (parent) => 
     const world = await paymentWorld({ ...PLAYER_PRICED, parent });
     const entryId = await world.join(world.guardian, 'Leopold Quillfeather');
     vi.stubEnv('IS_TEST', undefined);
-    // Clearly fake and too short for Stripe's key format, so secret scanning never flags it.
     vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_fixture');
     const fetchSpy = vi.fn<typeof fetch>(() =>
       Promise.resolve(Response.json({ id: 'cs_1', url: 'https://checkout.example.test/cs_1' })),
@@ -609,7 +607,6 @@ describe.each(PARENTS)('payments.playerPayments of a %s team', (parent) => {
     const WORDS = 'Partly refunded ($20.00) · Disputed';
     const ANY_WORD = /refund|dispute/i;
 
-    /** `player` and the minor Leo Ray have paid; the payment of `whose` is partly refunded, then disputed. */
     async function adjustedWorld(whose: 'player' | 'minor') {
       const { world, entryId, pay } = await playerWorld(parent);
       const minorEntry = await world.join(world.guardian, 'Leo Ray');
@@ -922,7 +919,6 @@ describe.each(PARENTS)('the confirmation of a %s team', (parent) => {
   });
 });
 
-/** A small seeded generator, so a failing sequence runs again the same way. */
 function randomFrom(seed: number): (below: number) => number {
   let state = seed;
   return (below) => {
@@ -963,7 +959,6 @@ describe.each(PARENTS)('any order of team and player payments in a %s', (parent)
       },
       async () => {
         const payment = await anyPayment();
-        // Its create failed, so the next press retries or replaces it.
         if (payment?.status === 'pending' && payment.checkoutCompletedAt === undefined) {
           await world.patchPayment(payment._id, {
             checkoutSessionId: undefined,

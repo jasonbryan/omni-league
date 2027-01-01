@@ -252,7 +252,6 @@ test.describe('an assigned manager', () => {
       'aria-current',
       'page',
     );
-    // The sidebar is the phone sheet's content below 1024px, so it is read hidden.
     const nav = page.getByRole('navigation', {
       name: `${tenant.name} tournaments`,
       includeHidden: true,

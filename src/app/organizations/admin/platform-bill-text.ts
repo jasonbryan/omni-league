@@ -12,7 +12,6 @@ import type { PaymentsViewer } from './payments-viewer';
 
 const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-/** "2026-12" as "December 2026", the same month in every time zone. */
 export function billMonthText(period: string): string {
   return MONTH.format(Date.parse(`${period}-01T00:00:00Z`));
 }
@@ -33,7 +32,6 @@ const STATUS: Record<PlatformBillView['status'], string> = {
   uncollectible: 'Uncollectible',
 };
 
-/** The due date is in the viewer's time zone. */
 export function billStatusText({
   status,
   pastDue,
@@ -53,7 +51,6 @@ export function overdueBillsText({
     : `${count} platform bills are past due, ${amount} in all.`;
 }
 
-/** Billed additions wait for every overdue bill. */
 export function pausedUntilPaidText(count: number, mayPay: boolean): string {
   const bills = count === 1 ? 'it' : 'them';
   return mayPay
@@ -66,7 +63,6 @@ export function billPastDueLine({ mayPay }: Pick<PaymentsViewer, 'mayPay'>): str
   return mayPay ? pastDue : `${pastDue} Ask an owner to pay it.`;
 }
 
-/** Someone who can't pay it still gets a link to the page, with no word of paying. */
 export function pastDueBillText(
   viewer: PaymentsViewer,
 ): Pick<AlertText, 'description' | 'payBillHref' | 'paymentsHref'> {
@@ -90,7 +86,6 @@ export function disconnectedText({
     : { description: `${disconnected} Ask an owner to connect it.`, paymentsHref: href };
 }
 
-/** `null` for any failure but a refusal of everything that is billed. */
 export function billingPauseText(
   failure: unknown,
   viewer: PaymentsViewer,
@@ -100,7 +95,6 @@ export function billingPauseText(
   return null;
 }
 
-/** `null` for any failure but a publish that waits for a Stripe account that can take payments. */
 export function stripeNotActiveText(
   failure: unknown,
   { mayConnect }: Pick<PaymentsViewer, 'mayConnect'>,

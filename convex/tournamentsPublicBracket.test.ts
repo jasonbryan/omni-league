@@ -14,7 +14,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The day after the Gulf Coast Beach Open's registration deadline, 2030-05-20. */
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
 const GAME_INDEX = 'by_tournamentId_and_stage_and_round_and_slot';
@@ -65,7 +64,6 @@ function gameAt(s: TournamentWorld, round: number, slot: number) {
   );
 }
 
-/** Stands in for the result writer: a winner among two teams in a place of the bracket. */
 async function settle(
   s: TournamentWorld,
   round: number,
@@ -89,7 +87,6 @@ const THREE_SETS: Score = {
   ],
 };
 
-/** A played game as the result writer leaves it: the winner and the score, and the forfeiting team for a forfeit. */
 async function play(
   s: TournamentWorld,
   round: number,

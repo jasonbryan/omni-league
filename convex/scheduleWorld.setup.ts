@@ -20,10 +20,8 @@ const SEASON = { ...DATES, playersPerSide: 4, minimumRosterSize: 4 };
 const NAMES = ['Shore Thing', 'Sandstorm', 'Tide Pool', 'Driftline', 'Sunburnt'] as const;
 export type TeamName = (typeof NAMES)[number];
 
-/** Noon UTC, when the date at UTC−12 has just begun. */
 export const on = (date: string) => vi.setSystemTime(Date.parse(`${date}T12:00:00Z`));
 
-/** A season of five teams, Sunburnt the only one not confirmed, and `player` a teammate of Shore Thing's captain. With `fees`, the organization owes the fee of every entry of the seasons, so each is active. */
 export async function scheduleWorld({
   fees = false,
   transactionLimits = false,
@@ -143,7 +141,6 @@ export async function scheduleWorld({
     organizer,
     gameOf,
     add,
-    /** A published game, on its own in the season. */
     addPublished: async (...game: Parameters<typeof gameOf>) => {
       const gameId = await add(...game);
       await publish(1);

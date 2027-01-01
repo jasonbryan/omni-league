@@ -31,7 +31,6 @@ function selfHoldsPlace(answer: Answer): boolean {
     : answer.singleClass.held !== undefined;
 }
 
-/** Who the form offers: the account holder cannot register or wait twice for themself, so a held place or a spot on the waitlist leaves only the child. */
 export function registrationOptions(answer: Answer): ('self' | 'minor')[] {
   return participantsOffered(answer).filter((kind) => kind !== 'self' || !selfHoldsPlace(answer));
 }
@@ -42,10 +41,6 @@ function isOpen(answer: Schedule, nowMs: number): boolean {
   return answer.classCount > 0 && dateAtUtcMinus12(nowMs) <= answer.pattern.registrationDeadline;
 }
 
-/**
- * "Registered" and "waitlisted" come first once nothing else can be asked for, so a person holding a place or a spot still sees it
- * after the deadline or when a class is full. A full series or class offers the form to join its waitlist.
- */
 function stateFor(answer: Answer, held: boolean, waiting: boolean, open: boolean, full: boolean) {
   const noOptionLeft = registrationOptions(answer).length === 0;
   if (held && (noOptionLeft || !open || full)) return 'registered';

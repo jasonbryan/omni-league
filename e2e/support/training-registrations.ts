@@ -4,10 +4,6 @@ import type { TestUser } from './users';
 
 type TrainingParticipant = { kind: 'self' } | { kind: 'minor'; minorName: string };
 
-/**
- * Skips the rules of registering, the places included. The series takes a place in every class; `date` names the one class instead.
- * Local runs only. `user` must already have an account (`seedUser`).
- */
 export async function seedTrainingRegistration(
   tenant: Tenant,
   trainingSlug: string,
@@ -24,10 +20,6 @@ export async function seedTrainingRegistration(
   });
 }
 
-/**
- * Skips the rules of joining, the places included, so a series can wait with places free. `date` names the one class to wait for
- * instead. Local runs only. `user` must already have an account (`seedUser`).
- */
 export async function seedTrainingWaitlistEntry(
   tenant: Tenant,
   trainingSlug: string,

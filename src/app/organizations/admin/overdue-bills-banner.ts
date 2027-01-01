@@ -7,7 +7,6 @@ import type { AdminOrganization } from './admin-context';
 import { PayLink } from './pay-link';
 import { overdueBillsText, pausedUntilPaidText } from './platform-bill-text';
 
-/** Drawn from the admin context, which answers before any page of the area, so nothing under it moves. */
 @Component({
   selector: 'app-overdue-bills-banner',
   imports: [HlmAlert, HlmAlertDescription, HlmAlertTitle, NgIcon, PayLink],
@@ -33,7 +32,6 @@ import { overdueBillsText, pausedUntilPaidText } from './platform-bill-text';
 export class OverdueBillsBanner {
   readonly bills = input.required<NonNullable<AdminOrganization['overdueBills']>>();
   readonly role = input.required<AdminOrganization['role']>();
-  /** The page's heading, which takes focus from the link when the bill is paid. */
   readonly heading = input.required<HTMLElement>();
 
   protected readonly text = computed(() => overdueBillsText(this.bills()));

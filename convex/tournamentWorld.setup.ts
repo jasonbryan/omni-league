@@ -16,7 +16,6 @@ import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import schema from './schema';
 import { modules } from './test.setup';
 
-/** 12:00 UTC on the deadline day, well inside registration. */
 export const OPEN_NOW = Date.parse('2030-05-20T12:00:00Z');
 
 export const TOURNAMENT_SLUGS = { orgSlug: 'org-a', tournamentSlug: 'gulf-coast-beach-open' };
@@ -198,12 +197,10 @@ export async function tournamentWorld({
   return { t, as, ...ids };
 }
 
-/** The row of a team whose roster is full and whose fees are paid. */
 export const CONFIRMED_TEAM = { rosterCount: 2, confirmedAt: 1, unpaidEntryCount: 0 };
 
 export type TournamentWorld = Awaited<ReturnType<typeof tournamentWorld>>;
 
-/** The people who may not invite to or remove from the Gulf Coast Beach Open's teams, besides the signed-out caller. */
 export const NOT_MANAGERS = [
   'stranger',
   'rival',

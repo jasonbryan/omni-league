@@ -557,7 +557,6 @@ export class PoolsPanel {
   protected readonly pools = computed(() => this.setup()?.pools ?? []);
   protected readonly hasPools = computed(() => this.pools().length > 0);
   protected readonly empty = computed(() => this.confirmedCount() === 0 && !this.hasPools());
-  /** The pools a team can be moved to, with the sizes the 3 to 8 limit is about. */
   private readonly poolSizes = computed(() =>
     this.pools()
       .map(({ pool, teams }) => ({ pool, size: confirmedIn(teams) }))
@@ -596,7 +595,6 @@ export class PoolsPanel {
   protected readonly poolCountOptions = computed<ChipOption[]>(() =>
     this.poolCounts().map((count) => ({ key: `${count}`, label: `${count} pools` })),
   );
-  /** The choice if it still fits, else the pools already made, else the fewest pools. */
   protected readonly poolCount = computed(() => {
     const counts = this.poolCounts();
     const chosen = this.chosenCount();
@@ -715,7 +713,6 @@ export class PoolsPanel {
     try {
       await this.undoSplitCall.run({ tournamentId: this.tournament().tournamentId, ...undo });
       this.notice.set({ kind: 'done', text: SPLIT_RESTORED_TEXT });
-      // The Undo button that had focus is gone.
       afterNextRender(() => this.noticeAlert()?.focus(), { injector: this.injector });
     } catch (error) {
       this.show(
@@ -859,14 +856,12 @@ export class PoolsPanel {
     this.dialog().focusAlert();
   }
 
-  /** A failure or an offline answer takes focus, because it often sits away from the control that was pressed. */
   private show(notice: Notice): void {
     this.notice.set(notice);
     if (notice.kind === 'done') return;
     afterNextRender(() => this.noticeAlert()?.focus(), { injector: this.injector });
   }
 
-  /** A moved team's row can be a new element, so focus goes to its button again; a reply that arrives after the user went elsewhere leaves focus there. */
   private refocusUnlessMoved(button: HTMLElement, selector: string): void {
     afterNextRender(
       () => {

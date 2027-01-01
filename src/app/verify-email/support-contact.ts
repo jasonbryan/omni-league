@@ -6,7 +6,6 @@ export const SUPPORT_CONTACT = new InjectionToken<string>('SUPPORT_CONTACT', {
   factory: () => SUPPORT_EMAIL,
 });
 
-/** Hidden while the build sets no support contact. */
 @Component({
   selector: 'app-support-contact',
   changeDetection: ChangeDetectionStrategy.OnPush,

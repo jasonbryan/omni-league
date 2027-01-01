@@ -23,7 +23,6 @@ const WITHOUT_COACHING: Record<
   },
 };
 
-/** What someone with access, or an invite, still has once they stop coaching the program. */
 export function withoutCoachingText({ access, invite }: CoachRow, noun: string): string {
   if (access) return WITHOUT_COACHING.access[access.keeps](noun);
   return invite ? WITHOUT_COACHING.invite[invite.keeps](noun) : '';

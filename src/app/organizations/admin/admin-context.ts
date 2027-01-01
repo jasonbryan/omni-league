@@ -16,7 +16,6 @@ export type AdminOrganization = NonNullable<
 
 export type AdminState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 'error';
 
-/** The query waits until Convex has accepted the token, so its first answer is the caller's own, and nothing else in the area is requested before it says `ready`: the children exist only then. */
 @Injectable()
 export class AdminContext {
   private readonly auth = inject(AuthService);
@@ -50,7 +49,6 @@ export function bindAdminTitle(
   options: {
     bar?: 'organization';
     offline?: Signal<boolean>;
-    /** True while another view that sets its own title stands in for the tab. */
     replaced?: Signal<boolean>;
   } = {},
 ): void {

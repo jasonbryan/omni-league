@@ -33,7 +33,6 @@ const ROUTES = adminRoutes(AdminArea, [
 const OVERVIEW = `/app/organizations/${COASTAL.slug}`;
 const LIST_MINE = 'organizations:listMine';
 const LIST_MY_TEAMS = 'teams:listMine';
-// The account row and the slim bar's initials each ask for it.
 const ACCOUNT = [ME, ME];
 
 describe('AdminArea', () => {

@@ -30,7 +30,6 @@ const season = (name: string, slug: string): NewSeason => ({
   minimumRosterSize: 4,
 });
 
-/** Inserted out of name order, with mixed case, so the order the page shows comes from `sortName`. */
 const SEVEN_TEAMS = [
   'pier pressure',
   'Block Party',

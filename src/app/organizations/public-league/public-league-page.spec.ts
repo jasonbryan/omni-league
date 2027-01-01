@@ -75,7 +75,6 @@ const metaContent = (property: string) =>
   head().querySelector(`meta[property="${property}"]`)?.getAttribute('content') ?? null;
 const canonical = () => head().querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null;
 
-// Each live result is saved to localStorage; a saved copy from one test must not seed the next one, nor a later spec file (spec files share one global).
 beforeEach(() => {
   localStorage.clear();
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
@@ -1028,7 +1027,6 @@ describe('PublicLeaguePage past seasons', () => {
   });
 
   it('moves a season to Past seasons when the day turns on an open page', async () => {
-    // Spring 2027 ends May 16, so May 23 is its seventh full day after it.
     vi.setSystemTime(Date.parse('2027-05-24T11:59:00Z'));
     const harness = await shown();
     expect(groups(host(harness))[0]).toEqual(['Summer 2027', 'Spring 2027']);

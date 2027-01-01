@@ -8,32 +8,20 @@ const EXPECTED_HEADERS = Object.entries(SECURITY_HEADERS).map(([name, value]) =>
   name.toLowerCase(),
   value,
 ]);
-// A navigation the cut handle could still start would begin asynchronously in another process, and
-// nothing signals one that never starts, so the test waits this long before checking.
 
 function standInPage(title: string, body: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
 }
 
-/**
- * Its own context, outside the console guard: the refused frame logs an error on the other site's
- * page, which the guard has no allowance for.
- */
 async function unguardedContext(browser: Browser): Promise<BrowserContext> {
   const context = await browser.newContext({ baseURL });
   if (browser.browserType().name() === 'chromium') {
-    // The fulfilled other-site page has no address space, so Chromium would block its frame of a local app before any request.
     await context.grantPermissions(['local-network-access']);
   }
   if (remoteBaseUrl) await stubNetlifyDrawer(context);
   return context;
 }
 
-/**
- * A stand-in origin on another site. Chromium lets a page on another site frame the local app only
- * from a secure page with the local network permission; WebKit neither frames nor follows a link to
- * `http://localhost` from a fulfilled `https` page, so it gets plain HTTP.
- */
 function standInOrigin(browserName: string, host: string): string {
   return `${browserName === 'chromium' ? 'https' : 'http'}://${host}`;
 }

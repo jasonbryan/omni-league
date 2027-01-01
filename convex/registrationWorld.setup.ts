@@ -23,13 +23,11 @@ import {
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import { tournamentWorld, type Person } from './tournamentWorld.setup';
 
-/** What one registration pays for. */
 export const REGISTRATIONS = ['camp', 'series', 'class'] as const;
 export type RegistrationKind = (typeof REGISTRATIONS)[number];
 
 export const LISTED_PRICES = { camp: 15_000, series: 12_000, class: 2_000 } as const;
 
-/** As Checkout names each one. */
 export const ITEMS = {
   camp: 'Gulf Skills Camp: Week 1',
   series: 'Serving Clinic: series',
@@ -43,15 +41,12 @@ export const SAM: Participant = { kind: 'minor', minorName: 'Sam R.' };
 type Caller = Pick<Person, 'authUserId' | 'name'>;
 
 export interface RegistrationWorldOptions {
-  /** What `register` and `start` are about. */
   kind?: RegistrationKind;
-  /** `false` for a free camp and training program. */
   priced?: boolean;
   feeShownToPayer?: boolean;
   places?: number;
 }
 
-/** A camp session and a training program of organization A, whose Stripe account is active, that nobody has registered for. */
 export async function registrationWorld({
   kind = 'camp',
   priced = true,
@@ -105,7 +100,6 @@ export async function registrationWorld({
     start,
     homeRows,
     homePayment: async (who?: Caller) => (await homeRows(who))[0]?.payment,
-    /** `null` is a signed-out visitor. */
     registerPage: async (who: Caller | null = guardian) => {
       const caller = who ? as(who) : t;
       const page =
@@ -125,13 +119,11 @@ export async function registrationWorld({
         ...(await ctx.db.query('campRegistrations').collect()),
         ...(await ctx.db.query('trainingRegistrations').collect()),
       ]),
-    /** Raises or lowers the places of the session and of every class. */
     setPlaces: (count: number) =>
       t.run(async (ctx) => {
         await ctx.db.patch('campSessions', sessionId, { places: count });
         for (const id of classIds) await ctx.db.patch('trainingClasses', id, { places: count });
       }),
-    /** Joins the waitlist of what `kind` is, which must be full. */
     wait: async (who: Caller, participant: Participant = SELF_PARTICIPANT): Promise<Entry> => {
       const request = { participant, ageConfirmed: true };
       if (kind === 'camp') {
@@ -154,7 +146,6 @@ export async function registrationWorld({
 
 export type RegistrationWorld = Awaited<ReturnType<typeof registrationWorld>>;
 
-/** As `payments.start` takes it. */
 export type Registration = { kind: 'registration' } & (
   | { campRegistrationId: Id<'campRegistrations'> }
   | { trainingRegistrationId: Id<'trainingRegistrations'> }
@@ -165,14 +156,12 @@ export const registrationIdOf = (registration: Registration): string =>
     ? registration.campRegistrationId
     : registration.trainingRegistrationId;
 
-/** Everything a Checkout is opened for: a team of each parent, with one player and a minimum of four, a free agent, and each registration. */
 export const CHECKOUT_SUBJECTS = [...PARENTS, 'free agent', ...REGISTRATIONS] as const;
 export type CheckoutSubject = (typeof CHECKOUT_SUBJECTS)[number];
 
 const isRegistration = (subject: CheckoutSubject): subject is RegistrationKind =>
   REGISTRATIONS.some((kind) => kind === subject);
 
-/** One opened Checkout, and the places a paid one carries: a registration and a waiting free agent have none. */
 export async function checkoutWorld(subject: CheckoutSubject) {
   if (isRegistration(subject)) {
     const world = await registrationWorld({ kind: subject });

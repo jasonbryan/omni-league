@@ -61,7 +61,6 @@ export interface OfflineTab {
   readonly retryHref: string;
   readonly loading: (main: Element) => boolean;
   readonly answers: Readonly<Record<string, unknown>>;
-  /** Where focus ends when the tab replaces the view, when that is not main. */
   readonly focusedOnReturn?: () => Element | null;
 }
 

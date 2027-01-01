@@ -16,7 +16,6 @@ import {
   type PaymentWorld,
 } from '../paymentWorld.setup';
 
-// Clearly fake and too short for Stripe's key format, so secret scanning never flags it.
 const TEST_KEY = 'sk_test_fixture';
 const PRODUCTION_ORIGIN = 'https://charming-longma-28c00d.netlify.app';
 const SECOND = 1_000;

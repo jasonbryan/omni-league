@@ -59,7 +59,6 @@ const publicPlaces = async (s: Setup) =>
     await s.t.query(api.trainings.getPublicPage, { orgSlug: 'org-a', trainingSlug: SLUG })
   )?.classes.map((row) => row.placesLeft);
 
-/** Alice holds the one place in every class, then each of `names` joins in turn. */
 async function queue(s: Setup, ...names: ('bob' | 'carol')[]) {
   await register(s.alice, s);
   const ids: Id<'trainingWaitlistEntries'>[] = [];

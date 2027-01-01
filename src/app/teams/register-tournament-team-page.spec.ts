@@ -54,7 +54,6 @@ const ON_TEAM = {
 
 const text = (element: Element | null | undefined) =>
   element?.textContent?.replace(/\s+/g, ' ').trim();
-/** The title and the description are blocks, so a reader hears them apart. */
 const alertText = (element: Element | null | undefined) =>
   [
     element?.querySelector('[data-slot="alert-title"]'),
@@ -399,7 +398,6 @@ describe('RegisterTournamentTeamPage', () => {
       registers()[0].reject(new ConvexError(data));
       await flush();
       if (line === null) {
-        // The query answers with the caller's team next; until then the form stays.
         expect(registers()).toHaveLength(1);
         await answer(ON_TEAM);
         expect(text(page.querySelector('[data-slot="alert"]'))).toContain(

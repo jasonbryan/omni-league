@@ -8,7 +8,6 @@ import type {
   FindTrainingRow,
 } from '../find-types';
 
-// On this date Summer 2027 is open for registration (see the public league page's test data).
 export { at, OPEN_DAY } from '../../organizations/public-league/testing/league-data';
 
 const GULF = { name: 'Gulf Coast Sport & Social', slug: 'gulf-coast-sport-social' };
@@ -98,7 +97,6 @@ export const JUNIOR_CAMP_ROW: FindCampRow = {
   ],
 };
 
-// 2027-02-02 is a Tuesday.
 export const SERVING_CLINIC_ROW: FindTrainingRow = {
   type: 'training',
   organization: GULF,

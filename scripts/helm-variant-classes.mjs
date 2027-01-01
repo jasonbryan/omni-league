@@ -1,10 +1,3 @@
-// The classes that `src/styles.css` leaves out of the production stylesheet because no page can use
-// them.
-/**
- * @typedef {{ name: string, helmFile: string, classes: string[] }} HelmVariantGroup
- */
-
-/** @type {HelmVariantGroup[]} */
 export const HELM_VARIANT_GROUPS = [
   {
     name: 'sheet sides',

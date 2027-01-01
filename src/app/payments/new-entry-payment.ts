@@ -5,10 +5,6 @@ import type { api } from '../core/data/convex';
 type PlayerPayments = NonNullable<FunctionReturnType<typeof api.payments.playerPayments>>;
 export type NewEntryQuote = NonNullable<PlayerPayments['newEntry']>;
 
-/**
- * What the player price means for a press that adds someone to a team: `none` pays nothing and says nothing, `covered`
- * takes a place that is already paid for while no payment can be taken, and `unavailable` can't add anyone.
- */
 export type NewEntryPayment = 'none' | 'pay' | 'teamPaying' | 'covered' | 'unavailable';
 
 export const TEAM_PAYING = "Your team's payment is in progress. Pay once it's done.";
@@ -22,7 +18,6 @@ export function newEntryPayment(
   return quote.teamPaymentInProgress ? 'teamPaying' : 'pay';
 }
 
-/** `payAt` is where the player price is paid later: "here" or "from the team page". */
 export function newEntryNote(
   payment: NewEntryPayment,
   quote: NewEntryQuote | null | undefined,

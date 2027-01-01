@@ -46,28 +46,24 @@ export type PublicOrganizationPage = PublicOrganizationHeader & {
   facets?: PublicLeagueFacets;
 };
 
-/** Built from the slug, never copied from the current URL, which can carry `?ott=` or a fragment. The path is explicit because `<base href="/">` would resolve a bare `#league-1` to `/#league-1`. */
 export function organizationPath(slug: string): string {
   return `/organizations/${encodeURIComponent(slug)}`;
 }
 
 export type PublicSport = PublicOrganizationHeader['sports'][number];
 
-/** Built from the slug and the segment, never copied from the current URL, which can carry a query string or a fragment. */
 export function sportViewPath(orgSlug: string, segment: string): string {
   return `${organizationPath(orgSlug)}/sports/${encodeURIComponent(segment)}`;
 }
 
 export type PagedList = 'leagues' | 'locations' | 'tournaments' | 'camps' | 'training';
 
-/** A caller that lists no tournaments, camps, or training page leaves it out, which is page 1. */
 export type ListPages = Readonly<Record<'leagues' | 'locations', number>> & {
   readonly tournaments?: number;
   readonly camps?: number;
   readonly training?: number;
 };
 
-/** The sport view names its leagues page `page`, which links already shared use. */
 export function listPagesQuery(
   pages: ListPages,
   sportView: boolean,
@@ -83,7 +79,6 @@ export function listPagesQuery(
   };
 }
 
-/** Built from page numbers, integers from `parseListPage` or a query result, and parsed filters, never the request's query string. */
 export function listPagesPath(
   slug: string,
   segment: string | undefined,

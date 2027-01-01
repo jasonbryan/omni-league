@@ -59,13 +59,11 @@ type WaitlistEntryId = Id<'waitlistEntries'>;
 
 const twoDigits = (n: number) => String(n).padStart(2, '0');
 
-/** The viewer's own calendar day, as the visible date shows it. */
 function localDay(ms: number): string {
   const date = new Date(ms);
   return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
 }
 
-/** The waiting teams in the order they joined, as `waitlist.listForOrganizer` and `waitlist.listForTournament` answer. */
 export interface WaitlistView {
   rows: readonly {
     waitlistEntryId: WaitlistEntryId;
@@ -77,7 +75,6 @@ export interface WaitlistView {
   waitlistCount: number;
 }
 
-/** Promote acts at once, with no confirmation: it only adds a team, and the result says what happened. */
 @Component({
   selector: 'app-waitlist-panel',
   imports: [AdminAlert, AdminOfflineAlert, HlmCard, HlmSpinner, NgIcon, PayBillLine],
@@ -228,7 +225,6 @@ export class WaitlistPanel {
   readonly teamCount = input.required<number>();
   readonly maxTeams = input<number | undefined>(undefined);
   readonly paymentsViewer = input.required<PaymentsViewer>();
-  /** A tournament with a bracket takes no more teams, so a waiting team cannot be promoted. */
   readonly promotionClosed = input(false);
 
   private readonly injector = inject(Injector);
@@ -310,7 +306,6 @@ export class WaitlistPanel {
     }
   }
 
-  /** The result takes focus: after a promotion the row and its button are gone. */
   private show(result: Result): void {
     this.result.set(result);
     afterNextRender(

@@ -14,17 +14,14 @@ const FONT_PAGE =
   '<p id="sans" style="font-family: sans-serif">Sans-serif line</p>' +
   '<p id="mono" style="font-family: monospace">Monospace line</p>';
 
-/** @param {string} message */
 export function escapeAnnotation(message) {
   return message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 }
 
-/** @param {string} text @returns {string[]} */
 function unboxedLines(text) {
   return text.split('\n').map((line) => line.replace(BOX_CHARACTERS, '').trim());
 }
 
-/** @param {string[]} lines @param {string} heading @returns {string[]} */
 function rowsAfter(lines, heading) {
   const start = lines.indexOf(heading);
   if (start === -1) return [];
@@ -33,10 +30,6 @@ function rowsAfter(lines, heading) {
   return end === -1 ? rows : rows.slice(0, end);
 }
 
-/**
- * @param {unknown} error
- * @returns {{ kind: 'packages' | 'libraries', names: string[] } | undefined}
- */
 export function parseLaunchFailure(error) {
   const message = error instanceof Error ? error.message : '';
   if (message.includes(MISSING_DEPENDENCIES)) {
@@ -57,7 +50,6 @@ export function parseLaunchFailure(error) {
   return sharedObject ? { kind: 'libraries', names: [sharedObject[1]] } : undefined;
 }
 
-/** @param {{ send: (method: string, params?: object) => Promise<any> }} session @param {string} selector */
 async function platformFont(session, rootNodeId, selector, family) {
   const { nodeId } = await session.send('DOM.querySelector', { nodeId: rootNodeId, selector });
   const { fonts } = await session.send('CSS.getPlatformFontsForNode', { nodeId });
@@ -66,8 +58,6 @@ async function platformFont(session, rootNodeId, selector, family) {
   return font.familyName;
 }
 
-// Launching alone runs no font code, so a family fontconfig cannot resolve would fail a test instead.
-/** @param {() => Promise<import('@playwright/test').Browser>} launch */
 async function checkLaunch(launch) {
   const browser = await launch();
   try {
@@ -89,7 +79,6 @@ async function checkLaunch(launch) {
 const okLine = ({ sansSerif, monospace }) =>
   `chromium-launch: ok, sans-serif ${sansSerif}, monospace ${monospace}`;
 
-/** @param {string[]} args */
 function installDepsWithNpx(args) {
   return new Promise((resolve, reject) => {
     const child = spawn('npx', args, { stdio: 'inherit' });
@@ -100,14 +89,6 @@ function installDepsWithNpx(args) {
   });
 }
 
-/**
- * @param {object} [options]
- * @param {() => Promise<import('@playwright/test').Browser>} [options.launch]
- * @param {(args: string[]) => Promise<unknown>} [options.installDeps]
- * @param {(line: string) => void} [options.print]
- * @param {(line: string) => void} [options.printError]
- * @returns {Promise<number>}
- */
 export async function run({
   launch = () => chromium.launch(),
   installDeps = installDepsWithNpx,

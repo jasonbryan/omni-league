@@ -35,15 +35,6 @@ const VARIANTS: Readonly<Record<HlmBadgeVariant, string>> = {
   muted: 'border-transparent bg-muted text-muted-foreground',
 };
 
-// Vendored from spartan helm 1.9.0 (Nova style). Local changes, to keep when re-copying from upstream:
-// - the Nova style's classes are inlined in place of its `spartan-badge-*` names, and a static class
-//   per variant replaces `cva()` and `classes()`.
-// - `border-transparent` leaves the base and sits in the variants that fill the badge, because with no
-//   `tailwind-merge` the built CSS emits `.border-transparent` after `.border-border` and would erase
-//   an outline variant's border. Upstream resolves the clash through `tailwind-merge`.
-// - the `outline-destructive`, `outline-muted`, and `muted` variants keep the app's badge colours.
-// - a `size` input: `default` is helm's `h-5`, and `fit` sets no height, so the text, `py-0.5`, and the
-//   border make it 22px, the height the public pages draw.
 @Directive({
   selector: '[hlmBadge],hlm-badge',
   exportAs: 'hlmBadge',

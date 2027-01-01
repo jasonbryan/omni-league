@@ -21,7 +21,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The day after the Gulf Coast Beach Open's registration deadline, 2030-05-20. */
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
 const GAME_INDEX = 'by_tournamentId_and_stage_and_round_and_slot';
@@ -31,7 +30,6 @@ const refusalOf = (failure: unknown) =>
 
 let registeredAt = 1_000;
 
-/** Teams `Team 01` onward, registered in that order, so Team 01 is seed 1; the bracket is double elimination and created. */
 async function world(
   teamCount: number,
   { grandFinal, create = true }: { grandFinal?: GrandFinal; create?: boolean } = {},
@@ -101,7 +99,6 @@ const scoreFor = (side: 0 | 1): Score => ({
   sets: [side === 0 ? { a: 21, b: 15 } : { a: 15, b: 21 }],
 });
 
-/** The named team wins 21 to 15. */
 async function win(
   s: TournamentWorld,
   game: Doc<'tournamentGames'>,
@@ -120,7 +117,6 @@ async function win(
 
 const STAGE_ORDER: readonly PlayoffStage[] = ['bracket', 'losers', 'grandFinal'];
 
-/** Plays every game that has two teams and no result, until none is left, with `pick` choosing each winner. */
 async function playOut(
   s: TournamentWorld,
   pick: (game: Doc<'tournamentGames'>) => Id<'teams'>,
@@ -139,7 +135,6 @@ async function playOut(
   }
 }
 
-/** The team with the lower seed wins, except in the grand final, where `grandFinalWinner` picks the side. */
 function lowerSeedWins(teamIds: readonly Id<'teams'>[], grandFinalSide: 0 | 1) {
   return (game: Doc<'tournamentGames'>) => {
     if (game.stage === 'grandFinal' && game.round === 1) return game.teamIds[grandFinalSide]!;
@@ -305,7 +300,6 @@ describe('the grand final', () => {
       [2, 1],
     ]);
     expect(await teamsOfGame(s, grandFinals[1])).toEqual(['Team 01', 'Team 02']);
-    // The first game's loser is the winners bracket team and plays the second game as the first side.
     expect(grandFinals[0].winnerTeamId).toEqual(teamIds[1]);
     expect(grandFinals[1].winnerTeamId).toEqual(teamIds[0]);
     expect((await setup(s))!.bracket!.winner).toEqual({ teamId: teamIds[0], name: 'Team 01' });
@@ -718,7 +712,6 @@ describe('a captain’s score report in a double-elimination bracket', () => {
 });
 
 describe('Pools, then bracket with Double elimination', () => {
-  /** Six teams in 2 pools of 3 with the pool games created; `bracketType` is as the organizer left it. */
   async function poolsWorld(bracketType: 'single' | 'double') {
     const { s, teamIds } = await world(6, { create: false });
     await s.t.run((ctx) =>

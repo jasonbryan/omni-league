@@ -15,7 +15,6 @@ export async function insertUserRecord(
   ctx: Pick<MutationCtx, 'db'>,
   { authUserId, name }: { authUserId: string; name: string },
 ): Promise<void> {
-  // The sign-up hook has refused any sign-up without the 18+ confirmation, so now is when it was given.
   await ctx.db.insert('users', { authUserId, name, adultConfirmedAt: Date.now() });
 }
 

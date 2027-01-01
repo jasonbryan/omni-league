@@ -6,10 +6,6 @@ function namesAnotherHost(path: string): boolean {
   return path.startsWith('//') || path.startsWith('/\\');
 }
 
-/**
- * The URL parser drops tabs and newlines and turns `\` into `/`, so the checks run on the raw input and again on the parsed result:
- * dot segments (`/..//evil.example`, `/%2e%2e//…`, `/./\…`) parse to `//evil.example`, which becomes `/`.
- */
 export function safeReturnTo(raw: string): string {
   return validReturnTo(raw) ?? '/';
 }
@@ -32,20 +28,12 @@ export function returnToOrApp(returnTo: string | null | undefined): string {
   return valid === null || isPublicHome(valid) ? AFTER_AUTH_DEFAULT : valid;
 }
 
-// The public home has nothing for a signed-in user.
 function isPublicHome(validPath: string): boolean {
   return new URL(validPath, PLACEHOLDER_ORIGIN).pathname === '/';
 }
 
-// The link's text is its URL, so a caller's long `callbackURL` would put that text in mail to any
-// address.
 export const MAX_LINK_RETURN_TO_LENGTH = 512;
 
-/**
- * `crossDomain` has made a relative `callbackURL` absolute on `SITE_URL`, so the path is taken back
- * from a value on that origin only. Another origin, a path that fails the rule, and the public home
- * give `null`, which leaves `returnTo` out of the link.
- */
 export function linkReturnTo(callbackURL: string | null, siteUrl: string): string | null {
   if (callbackURL === null) return null;
   let parsed: URL;
@@ -70,10 +58,6 @@ function callbackUrlOf(url: string): string | null {
   }
 }
 
-/**
- * The emailed link opens the app's page, not Better Auth's `url`: the token goes in the fragment,
- * which no request, server log, or `Referer` carries.
- */
 export function verificationLink({
   siteUrl,
   token,
@@ -90,10 +74,6 @@ export function verificationLink({
   });
 }
 
-/**
- * As `verificationLink`. Better Auth keeps the reset request's `redirectTo` as given, so a relative
- * path is resolved on `SITE_URL` before the same rule.
- */
 export function resetPasswordLink({
   siteUrl,
   token,

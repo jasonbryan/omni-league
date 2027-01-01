@@ -28,7 +28,6 @@ import {
 import schema from './schema';
 import { modules } from './test.setup';
 
-// 2027-01-04, a Monday, at noon UTC.
 const NOW = Date.UTC(2027, 0, 4, 12, 0, 0);
 
 const MESSAGE =
@@ -76,7 +75,6 @@ const SESSION = {
   registrationDeadline: '2027-07-01',
 };
 
-// 2027-02-02 is a Tuesday.
 const PATTERN = {
   weekday: 2,
   startTime: '18:00',
@@ -88,7 +86,6 @@ const PATTERN = {
   allowSingleRegistration: false,
 };
 
-/** Every program of organization A that the tests publish, each a draft. */
 async function insertDrafts(ctx: MutationCtx, a: Id<'organizations'>) {
   const [{ _id: field }] = await ctx.db.query('locations').collect();
   const place = { locationIds: [field] };
@@ -157,7 +154,6 @@ async function setup(account?: ConnectedAccountStatus) {
       leagueIds: [drafts.leagueId],
       programIds: (await ctx.db.query('programs').collect()).map(({ _id }) => _id),
     });
-    // An admin elsewhere is still only an organizer here.
     await ctx.db.insert('memberships', { userId: organizer, organizationId: b, ...orgAdmin });
     await ctx.db.insert('memberships', {
       ...{ userId: await user('admin-b'), organizationId: b },

@@ -1,8 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import type { ConvexClient } from 'convex/browser';
 
-// A leaf file: `connection.ts` and `convex-client.ts` both need the token, so keeping it here stops the two from importing each other.
-
 export interface ConvexClientLike {
   onUpdate: ConvexClient['onUpdate'];
   mutation: ConvexClient['mutation'];

@@ -40,7 +40,6 @@ interface Created {
   createdAt?: number;
 }
 
-/** An organization with no bill and no connected account. */
 const addOrganization = ({ t }: TournamentWorld, created: Created = {}, name = 'Other Club') =>
   t.run(async (ctx) => {
     sequence += 1;
@@ -70,7 +69,6 @@ const leave = ({ t }: TournamentWorld, who: Person, organizationId: Id<'organiza
     await deleteMembership(ctx, membership!);
   });
 
-/** The connected account of an organization that `by` does not run any more. */
 const addAccount = async (world: TournamentWorld, { by, createdAt }: Created) => {
   const organizationId = await addOrganization(world);
   await world.t.run((ctx) =>
@@ -86,7 +84,6 @@ const addAccount = async (world: TournamentWorld, { by, createdAt }: Created) =>
   );
 };
 
-/** A new organization of the person, to press Connect Stripe on. */
 async function unconnected(world: TournamentWorld, who: Person) {
   const organizationId = await addOrganization(world);
   await join(world, who, organizationId);
@@ -107,7 +104,6 @@ const written = ({ t }: TournamentWorld) =>
     stripeCalls: await ctx.db.query('testStripeCalls').collect(),
   }));
 
-/** The refusal of a press that wrote nothing and called nothing. */
 async function refused(world: TournamentWorld, press: () => Promise<unknown>): Promise<unknown> {
   const before = await written(world);
   const data = await refusal(press());
@@ -118,7 +114,6 @@ async function refused(world: TournamentWorld, press: () => Promise<unknown>): P
 const callsTo = async ({ t }: TournamentWorld, operation: string) =>
   (await t.query(internal.testing.readStripeCalls)).filter((call) => call.operation === operation);
 
-/** Each thing a user can open to leave a bill behind. */
 const WAYS = [
   {
     way: 'create an organization',
@@ -281,7 +276,6 @@ describe.each(WAYS)('$way', ({ code, limit, add, prepare }) => {
     const world = await tournamentWorld();
     const by = world.stranger;
     const press = await prepare(world, by);
-    // From long before the window: a bill holds back its creator however old the organization is.
     const organizationId = await addOrganization(world, { by, createdAt: NOW - 400 * DAY });
     await join(world, by, organizationId);
     await addPlatformBill(world, { organizationId });

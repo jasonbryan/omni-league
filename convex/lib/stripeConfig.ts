@@ -10,7 +10,6 @@ function isTestDeployment(): boolean {
   return env.IS_TEST === 'true';
 }
 
-/** Staging runs the payment screens on the fake gateway; tests use it too, but see the real screens. */
 export function paymentsSimulated(): boolean {
   return !isTestDeployment() && stripeSecretKey() === undefined && isStagingDeployment();
 }
@@ -31,7 +30,6 @@ export function paymentsConfigured(): boolean {
   return usesFakeStripe() || stripeSecretKey() !== undefined;
 }
 
-/** Whether organizations get platform bills. A simulated invoice would lead nowhere. */
 export function billsPlatformFees(): boolean {
   return paymentsConfigured() && !paymentsSimulated();
 }

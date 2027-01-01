@@ -6,8 +6,6 @@ import {
 } from '../src/app/core/auth/one-time-token';
 import { expect, failedRequests, test } from './support/fixtures';
 
-// No deployment the e2e run reaches has a Google client (local e2e and previews alike), so these
-// cover the pages without Google and the app's handling of a return's one-time token.
 const ONE_TIME_TOKEN_VERIFY = '/api/auth/cross-domain/one-time-token/verify';
 const NONCE = '7b0f1c1e-58a4-4f6d-9d0a-3c2b6c1f4e11';
 
@@ -22,7 +20,6 @@ function oneTimeTokenRequests(page: Page): Request[] {
   return requests;
 }
 
-// No Google client means no button to press, so the record is written as the press writes it.
 async function recordGoogleSignInStart(page: Page, nonce: string): Promise<void> {
   await page.evaluate(
     ([key, tabNonce]) => {
@@ -62,7 +59,6 @@ test.describe('a one-time token in the URL', () => {
         await expect(signInHeading(page)).toBeVisible();
         expect(await recordedGoogleSignInStart(page)).toBeNull();
 
-        // Back reaches the page before, never the address that carried the token.
         await page.goBack();
         await expect(signInHeading(page)).toBeVisible();
         expect(page.url()).not.toContain('ott');

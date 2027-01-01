@@ -116,7 +116,6 @@ async function raiseAll(s: Setup, key: string, by: number): Promise<void> {
   }
 }
 
-/** Skips the rules of joining, so a class can wait with a place free. */
 async function seedEntry(
   s: Setup,
   key: string,

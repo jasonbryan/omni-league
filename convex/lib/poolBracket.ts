@@ -15,11 +15,8 @@ import {
   type StandingsRow,
 } from './standings';
 
-// Imports only `convex/lib` files that import nothing from the server, so the app can import it.
-
 export interface PoolStanding {
   pool: Pool;
-  /** In the pool's seed order, which separates teams that nothing else does. */
   teamIds: readonly string[];
   games: readonly StandingsGame[];
 }
@@ -27,9 +24,7 @@ export interface PoolStanding {
 export interface PoolSeed {
   teamId: string;
   pool: Pool;
-  /** The team's place in its pool, from 1, which tied teams take one after the other. */
   place: number;
-  /** Set for a team that shares its place in the pool with another: the place they share, and a number that two of them share only when nothing separated them but seed order. */
   tie: { place: number; level: number } | null;
 }
 
@@ -44,7 +39,6 @@ export function checkAdvance(poolSizes: readonly number[], advance: number): Poo
   return null;
 }
 
-/** Whether the advancing teams hold `advance` teams of each pool, each in the pool it belongs to. */
 export function checkAdvancing(
   advancing: readonly { teamId: string; pool: Pool }[],
   pools: readonly Pool[],
@@ -71,11 +65,6 @@ function compareValues(first: readonly number[], second: readonly number[]): num
   return 0;
 }
 
-/**
- * Teams level in a pool, best first: the points rule is applied again to each group it leaves level, and the pool's seed order
- * separates what is still level.
- * `level` is the pool index of the first team of the group a team ends in.
- */
 function byPointsAmong(
   group: readonly string[],
   games: readonly StandingsGame[],
@@ -97,7 +86,6 @@ function byPointsAmong(
 export interface PoolOrderEntry {
   teamId: string;
   pool: Pool;
-  /** The team's place in the pool, from 1, which tied teams take one after the other. */
   place: number;
   tie: PoolSeed['tie'];
   values: number[];
@@ -128,7 +116,6 @@ export function poolOrder(sport: Sport, { pool, teamIds, games }: PoolStanding):
   return ordered.map((team) => ({ ...team, pool }));
 }
 
-/** Every team: the pool winners first, then the runners-up, and so on, each place ordered across the pools. */
 export function seedsFromPools(sport: Sport, pools: readonly PoolStanding[]): PoolSeed[] {
   return pools
     .flatMap((standing) => poolOrder(sport, standing))

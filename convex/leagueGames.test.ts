@@ -411,7 +411,6 @@ describe('the earliest published game date', () => {
 });
 
 describe('who may build a schedule', () => {
-  /** Every organizer function, with arguments an organizer of the season could send. */
   async function calls(world: ScheduleWorld, draft: boolean) {
     const seasonId = draft ? world.draftSeason : world.season;
     const [teamAId, teamBId] = draft
@@ -519,7 +518,6 @@ describe('who may build a schedule', () => {
 describe('the games of a team', () => {
   const set = (a: number, b: number) => ({ kind: 'sets' as const, sets: [{ a, b }] });
 
-  /** Four published games of Shore Thing, the first two played, and one draft. */
   async function teamWorld() {
     const world = await scheduleWorld();
     const games = {

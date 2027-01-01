@@ -17,7 +17,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The day after the Gulf Coast Beach Open's registration deadline, 2030-05-20. */
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
 const GAME_INDEX = 'by_tournamentId_and_stage_and_round_and_slot';
@@ -27,10 +26,6 @@ const refusalOf = (failure: unknown) =>
 
 const set = (a: number, b: number): Score => ({ kind: 'sets', sets: [{ a, b }] });
 
-/**
- * Four teams make two semifinals, Sand Crabs v Spike Squad and Beach Bombers v Set Point, and a Final.
- * Each team has its own captain.
- */
 async function world() {
   vi.useFakeTimers({ now: AFTER_DEADLINE });
   const s = await tournamentWorld();
@@ -864,7 +859,6 @@ describe('reports sent at the same time', () => {
       confirm(s, s.admin, seen),
     ]);
     const stored = await gameAt(s, 1, 1);
-    // Either the Confirm ran first (and the later report is refused) or the report did (and the Confirm is refused).
     if (stored.score) expect(stored.score).toEqual(set(21, 18));
     else expect((await reportRows(s))[0].score).toEqual(set(5, 21));
   });

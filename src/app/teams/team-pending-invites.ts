@@ -41,7 +41,6 @@ type Notice = { kind: 'revoked'; email: string } | { kind: 'failed' } | { kind: 
 
 const PANEL = 'overflow-hidden';
 
-/** After a revoke the status above the list takes focus, because the button that had it is gone. */
 @Component({
   selector: 'app-team-pending-invites',
   imports: [AdminAlert, AdminOfflineAlert, AskFirst, HlmCard, HlmSkeleton, NgIcon, OfflineLine],

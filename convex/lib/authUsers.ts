@@ -1,4 +1,3 @@
-// The component's generated return types are `any`, so the one field read is typed here.
 import { components } from '../_generated/api';
 import type { QueryCtx } from '../_generated/server';
 
@@ -17,7 +16,6 @@ export async function authEmailOf(ctx: Ctx, authUserId: string): Promise<string 
   return user ? user.email.toLowerCase() : null;
 }
 
-// One component call for the whole list: a call per row takes about 2 s for 200 rows.
 export async function authEmailsOf(
   ctx: Ctx,
   authUserIds: readonly string[],
@@ -35,7 +33,6 @@ export async function authEmailsOf(
   return emails;
 }
 
-// Better Auth stores addresses in lower case, so `email` must be normalised first.
 export async function authUserIdByEmail(ctx: Ctx, email: string): Promise<string | null> {
   const user = (await ctx.runQuery(components.betterAuth.adapter.findOne, {
     model: 'user',

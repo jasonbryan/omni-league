@@ -524,8 +524,7 @@ Issue #202. Caveat 4 under "Server rendering and hydration" put `provideSpartanH
 
 Issue #875. Brain's `hlm-tailwind-preset.css` starts with `@import '@angular/cdk/overlay-prebuilt.css';`, which put every `.cdk-overlay-*` rule (about 1.7 kB) in the initial stylesheet. `@angular/cdk` 22 adds the same rules when the first overlay opens: `createOverlayRef` and `OverlayContainer.getContainerElement` load `_CdkOverlayStyleLoader`, a component whose styles are those rules, with `z-index`, the backdrop `transition`, and `.cdk-overlay-dark-backdrop` inside `@layer cdk-overlay`.
 
-- **The copy.** `src/styles/spartan-preset.css` is brain 1.9.0's preset without that one import. It is the only vendored stylesheet; the vendored helm components stay under `src/app/ui`. Its header names the brain version and the local changes. `src/styles.css` imports it in place of the brain file.
-- **Two edits that keep the repo's checks passing.** The two issue numbers in the upstream comment become links, which `scripts/comment-refs.mjs` allows, and the file is saved as Prettier formats it. The upkeep check ignores both.
+- **The copy.** `src/styles/spartan-preset.css` is brain 1.9.0's preset without that one import. It is the only vendored stylesheet; the vendored helm components stay under `src/app/ui`. `src/styles.css` imports it in place of the brain file.
 - **The mockup kit keeps brain's preset.** A static mockup has no CDK runtime to add the rules.
 - **Layer order.** The runtime `<style>` comes after the global stylesheet. `cdk-overlay` is declared after Tailwind's layers, so it still beats every utility, and the preset's unlayered backdrop rule still beats `cdk-overlay`.
 - **Two checks in `npm run test:scripts`** (`scripts/overlay-css.test.mjs`):

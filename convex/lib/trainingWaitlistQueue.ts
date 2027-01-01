@@ -24,14 +24,12 @@ export async function waitingQueueOf(
   return queue.sort(byJoined).slice(0, WAITLIST_READ_LIMIT);
 }
 
-/** Two entries compete when they need a place in common: a series entry needs one in every class. */
 function competes(entry: Entry, other: Entry): boolean {
   return (
     entry.classId === undefined || other.classId === undefined || other.classId === entry.classId
   );
 }
 
-/** An entry waits behind the earlier entries that need a place it needs: a series entry behind all of them, a class entry behind the series and its own class. */
 export function positionIn(queue: readonly Entry[], entry: Entry): number {
   const index = queue.findIndex((row) => row._id === entry._id);
   const ahead = index === -1 ? queue : queue.slice(0, index);
@@ -52,7 +50,6 @@ export async function entryHasPlace(
   return everyClassHasPlace(classes, replaced);
 }
 
-/** A participant can hold a place and still have a waiting entry for it, so promoting it would give a second place. */
 export async function participantHoldsPlace(
   ctx: Pick<QueryCtx, 'db'>,
   entry: Entry,
@@ -73,12 +70,10 @@ async function skipReasonOf(ctx: Pick<QueryCtx, 'db'>, entry: Entry): Promise<Qu
 export interface QueueRow {
   entry: Entry;
   hasPlace: boolean;
-  /** No earlier entry that needs a place this one needs can be served, so a free place goes to this one. */
   next: boolean;
   skipped?: 'accountGone' | 'alreadyRegistered';
 }
 
-/** An entry whose account is gone, or whose participant already holds the place, cannot be given one, and must not hold up the entries behind it. */
 export async function queueRowsOf(
   ctx: Pick<QueryCtx, 'db'>,
   classes: readonly Doc<'trainingClasses'>[],

@@ -11,11 +11,9 @@ import {
 const labelOf = (stage: PlayoffStage, round: number, slot: number) =>
   `${{ bracket: 'W', losers: 'L', grandFinal: 'G' }[stage]}${round}.${slot}`;
 
-/** What feeds each place of a game, as `loser of W1.2` or `winner of L1.1`, so a test reads the pairing off the plan. */
 function feedersOf(plan: readonly PlayoffGame[], game: PlayoffGame): string[] {
   const feeds: string[] = [];
   for (const other of plan) {
-    // A bye game is already decided, so it feeds nothing.
     if (other.advances !== null) continue;
     const label = labelOf(other.stage, other.round, other.slot);
     if (other.winnerTo && labelOf(...target(other.winnerTo)) === labelOf(...target(game))) {
@@ -81,7 +79,6 @@ describe('planDoubleBracket', () => {
   test('6 teams: the losers bracket pairs the two round 1 losers, then each semifinal loser, then the winners final loser, for 10 games', () => {
     const plan = planDoubleBracket(6);
     expect(feedersIn(plan, 'losers', 1)).toEqual([['loser of W1.2', 'loser of W1.4']]);
-    // The 1-seed semifinal is W2.1 and the other semifinal's loser waits a round.
     expect(feedersIn(plan, 'losers', 2)).toEqual([['loser of W2.1', 'winner of L1.1']]);
     expect(feedersIn(plan, 'losers', 3)).toEqual([['loser of W2.2', 'winner of L2.1']]);
     expect(feedersIn(plan, 'losers', 4)).toEqual([['loser of W3.1', 'winner of L3.1']]);
@@ -232,7 +229,6 @@ describe('round names', () => {
   });
 });
 
-/** Plays every game with the lower seed winning, or the higher when `lowerWins` is false, and counts each team's losses before the grand final. */
 function playOut(plan: readonly PlayoffGame[], teamCount: number, lowerWins: boolean) {
   const placed = new Map<string, (number | null)[]>();
   const key = (game: Pick<PlayoffGame, 'stage' | 'round' | 'slot'>) =>

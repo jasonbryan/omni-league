@@ -75,7 +75,6 @@ export class DeleteGameDialog {
   protected readonly question = signal<QuestionText>({ heading: '', body: '' });
   protected readonly deleting = signal(false);
   protected readonly alert = signal<ConfirmAlertView | null>(null);
-  /** Asking again would change nothing: the game has gone, or the server says why it stays. */
   protected readonly finished = signal(false);
   private gameId: Id<'leagueGames'> | null = null;
   private deleted = false;

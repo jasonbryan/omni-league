@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Node built-ins only: a PNG's width and height are the two big-endian integers after its 8-byte signature and the IHDR chunk header.
 const publicDir = join(process.cwd(), 'public');
 
 interface ManifestIcon {
@@ -56,7 +55,6 @@ describe('public/manifest.webmanifest', () => {
   });
 
   it('keeps the icons in public/icons/ under plain names', () => {
-    // src/public-assets.spec.ts rejects the content-hashed names; this pins the directory.
     for (const icon of manifest['icons'] as ManifestIcon[]) {
       expect(icon.src).toMatch(/^icons\/[a-z0-9-]+\.png$/);
     }

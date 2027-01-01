@@ -71,7 +71,6 @@ const AFTER_DEADLINE = '2027-02-03T12:00:00Z';
 
 const text = (element: Element | null | undefined) =>
   element?.textContent?.replace(/\s+/g, ' ').trim();
-/** The title and the description are blocks, so a reader hears them apart. */
 const alertText = (element: Element | null | undefined) =>
   [
     element?.querySelector('[data-slot="alert-title"]'),

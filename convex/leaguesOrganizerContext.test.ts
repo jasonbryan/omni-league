@@ -154,7 +154,6 @@ describe('leagues.getOrganizerContext', () => {
   });
 
   test('requires the division in its result', () => {
-    // The registered function's JSON export is runtime-only, so its type does not declare it.
     const registered = getOrganizerContext as unknown as { exportReturns: () => string };
     const returns = JSON.parse(registered.exportReturns()) as {
       value: { type: string; value?: { division?: { optional: boolean } } }[];

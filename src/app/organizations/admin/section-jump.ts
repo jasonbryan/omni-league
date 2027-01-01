@@ -3,7 +3,6 @@ import { DestroyRef, Injector, afterEveryRender, inject } from '@angular/core';
 import { onLaterChoiceOrScroll } from '../../core/later-choice';
 
 export interface SectionJump {
-  /** The section needs `tabindex="-1"`: it holds focus until its target renders. */
   jump(section: HTMLElement): void;
 }
 

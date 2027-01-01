@@ -7,10 +7,6 @@ import { AUTH_COMPONENT_TABLES } from './lib/testOnly';
 import schema from './schema';
 import { modules } from './test.setup';
 
-// convex-test applies Convex's 4,096 only to index-range reads and counts a delete as a read against
-// the separate `documentsRead` limit (32,000 by default), so this limit stands in for the real
-// backend, where each delete counts as a read. convex-test counts each deleted document about twice
-// (once from the query, once from the delete).
 const READ_LIMIT = 4_096;
 const LIMITS = { documentsRead: READ_LIMIT };
 const HOUR = 60 * 60 * 1000;

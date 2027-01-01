@@ -12,8 +12,6 @@ import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '../../ui/alert';
 
 export type AdminAlertKind = 'success' | 'error' | 'note' | 'info';
 
-/**
- * The caller sets the margin with a class on the `app-admin-alert` element. Content inside the element (a link) follows the description, inside it, so an alert with content needs a description. */
 @Component({
   selector: 'app-admin-alert',
   imports: [HlmAlert, HlmAlertDescription, HlmAlertTitle, NgIcon],

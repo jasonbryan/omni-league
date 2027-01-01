@@ -1,5 +1,3 @@
-// The strings the helm input and field directives set, pinned as literals so a change to a directive's classes fails the specs that read them.
-
 export const GROUP_CLASSES =
   'group/field-group @container/field-group flex w-full flex-col gap-5 data-[slot=checkbox-group]:gap-3 *:data-[slot=field-group]:gap-4';
 

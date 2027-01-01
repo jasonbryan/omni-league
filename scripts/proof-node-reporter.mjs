@@ -1,4 +1,3 @@
-/** @param {AsyncIterable<{ type: string, data: any }>} source */
 export default async function* report(source) {
   const names = [];
   for await (const { type, data } of source) {

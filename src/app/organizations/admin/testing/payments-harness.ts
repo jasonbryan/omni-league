@@ -64,7 +64,6 @@ export const CAMP_DISPUTE: OpenDispute = {
   amountCents: 9_500,
   needsResponse: false,
 };
-/** Of an account the organization disconnected, past its date. */
 export const OLD_ACCOUNT_DISPUTE: OpenDispute = {
   paymentId: paymentId('pay_old_account'),
   name: 'Free agent',
@@ -144,7 +143,6 @@ export const PAST_DUE_BILL: PlatformBill = {
   hostedInvoiceUrl: 'https://invoice.example.test/in_november',
 };
 
-/** The month's own bill, and the one closed when the organization disconnected its account in that month. */
 export const TWO_BILLS_IN_A_MONTH: PlatformBill[] = [
   { ...PAID_BILL, period: '2026-12', platformBillId: 'bill_month' as PlatformBillId },
   {
@@ -162,7 +160,6 @@ export const ONE_OVERDUE: OverdueBills = {
   hostedInvoiceUrl: 'https://invoice.example.test/in_november',
 };
 
-/** Opens the page with its queries unanswered. `opened` collects the addresses it leaves for. */
 export async function openLoadingPayments(
   query = '',
   overdueBills?: OverdueBills,

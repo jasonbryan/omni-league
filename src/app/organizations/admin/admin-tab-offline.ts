@@ -6,9 +6,7 @@ import { adminPath } from './admin-path';
 
 export interface AdminTabOffline {
   readonly shown: Signal<boolean>;
-  /** Built from the slug, never from the current URL, which can carry parameters the tab does not keep. */
   readonly retryHref: Signal<string>;
-  /** The not-saved view brings its own padding, so the tab drops its own while the view shows. */
   readonly hostClass: Signal<string>;
 }
 

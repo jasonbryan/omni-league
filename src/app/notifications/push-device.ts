@@ -3,25 +3,13 @@ import { DOCUMENT } from '@angular/common';
 
 export type DevicePermission = NotificationPermission | 'unsupported';
 
-/** The browser facts the notifications page reads. A token, so that tests can give fakes. */
 export interface PushDevice {
   readonly hasPushApis: boolean;
-  /** iPhone or iPad in Safari, not the app added to the Home Screen: Web Push works only in the installed app there. */
   readonly needsHomeScreenInstall: boolean;
   readonly permission: Signal<DevicePermission>;
-  /** A service worker controls the page, so `SwPush.requestSubscription` can resolve. */
   readonly controlled: Signal<boolean>;
-  /**
-   * This browser's push subscription, or `null` when there is none or the browser cannot say; never rejects.
-   * It does not need a controlling worker, unlike `SwPush.subscription`, which emits nothing on an uncontrolled page.
-   */
   subscription(): Promise<PushSubscription | null>;
-  /**
-   * The registration's worker is activated; never rejects.
-   * On an uncontrolled page, true means a hard reload (the worker claimed the page only in its first `activate`), false a first visit still waiting for one.
-   */
   workerActivated(): Promise<boolean>;
-  /** Must be called synchronously in the click handler: Safari grants the prompt only from a direct user action. */
   requestPermission(): Promise<NotificationPermission>;
 }
 
@@ -30,7 +18,6 @@ export const PUSH_DEVICE = new InjectionToken<PushDevice>('PUSH_DEVICE', {
 });
 
 function isIosOrIpadOs(navigator: Navigator): boolean {
-  // iPadOS reports a Mac user agent; a touch screen tells it apart.
   return (
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1)
@@ -65,7 +52,6 @@ export class BrowserPushDevice implements PushDevice {
   constructor() {
     const document = this.window?.document;
     const container = this.container;
-    // Allowing notifications in the browser's settings happens on another screen, so the page reads the permission again on return.
     const onVisible = () => {
       if (document?.visibilityState === 'visible') this.permissionState.set(this.readPermission());
     };

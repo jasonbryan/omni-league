@@ -1,10 +1,6 @@
-// A run that fails before any test (global setup, a crash) makes Playwright write an empty
-// `failedTests` list over the earlier one, and `--last-failed` then selects nothing. Playwright has
-// no option that skips that write (`LastRunReporter.onEnd`), so the earlier file is kept here.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-// Equal to `RUN_NAME` in e2e/support/env.ts, which an `.mjs` script cannot import.
 const RUN_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 function lastOption(args, name) {
@@ -27,15 +23,6 @@ function hasConfigOption(args) {
     );
 }
 
-/**
- * The file Playwright's `LastRunReporter` writes, picked in its order, or `undefined` when the
- * script cannot know it (a `--config` file may set another `outputDir`, and an invalid
- * `E2E_RUN_NAME` is Playwright's to report).
- * @param {string[]} playwrightArgs
- * @param {NodeJS.ProcessEnv} env
- * @param {{ root: string, cwd: string }} bases `root` is the config's directory, `cwd` the
- *   directory `--output`, `--last-failed-file` and the environment variable resolve against.
- */
 export function lastRunFile(playwrightArgs, env, { root, cwd }) {
   const override =
     lastOption(playwrightArgs, '--last-failed-file') ?? env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE;
@@ -57,7 +44,6 @@ function readText(file) {
   }
 }
 
-/** The parsed file, or `undefined` for a missing file or one cut short by a killed write. */
 function readLastRun(file) {
   const text = readText(file);
   if (text === undefined) return undefined;
@@ -71,11 +57,6 @@ function readLastRun(file) {
   }
 }
 
-/**
- * Every failing test is in `failedTests`, so an empty list on a run that did not pass, or no file
- * at all, records no failure.
- * @param {string | undefined} file
- */
 export function keepLastRun(file) {
   if (file === undefined) return { restoreIfNoFailures() {} };
   const earlier = readText(file);

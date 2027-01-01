@@ -17,7 +17,6 @@ import { ShownUntilValid } from '../../core/forms/shown-errors';
 import { bracketRefusalMessage } from './bracket-text';
 import { FORFEIT_CHOICE_ERROR, scoreRefusalOf } from './game-result-text';
 
-/** The score boxes: `a` and `b` are the game's first and second team, and the number is the set. */
 export type ScoreBox = 'a1' | 'b1' | 'a2' | 'b2' | 'a3' | 'b3';
 
 export type ResultText = Record<ScoreBox, string>;
@@ -54,7 +53,6 @@ const pointsOf = (text: string): number | null => (text.trim() === '' ? null : N
 
 const textOf = (points: number): string => String(points);
 
-/** The rules and messages are `convex/lib/sports.ts`, which the server applies again. */
 export class GameResultDraft {
   readonly model: WritableSignal<ResultText> = signal({ ...EMPTY });
   readonly fields: FieldTree<ResultText>;
@@ -80,7 +78,6 @@ export class GameResultDraft {
     private readonly sport: () => Sport,
     private readonly setsPerGame: () => number,
     private readonly tiesAllowed: () => boolean = () => false,
-    /** The server's own words for a refusal that is not about the score, or `null` for any other failure. */
     private readonly refusalMessage: (failure: unknown) => string | null = bracketRefusalMessage,
   ) {
     this.fields = form(this.model);
@@ -232,7 +229,6 @@ export class GameResultDraft {
     const refused = scoreRefusalOf(failure);
     if (refused) {
       const shown = this.shownFields();
-      // The server's sets per game can differ from the form's, so it can name a row the form lacks.
       const field = shown.includes(refused.field) ? refused.field : shown[0];
       this.serverIssue.set({ ...refused, field });
       return { sent: false, focus: BOXES_OF[field][0] };

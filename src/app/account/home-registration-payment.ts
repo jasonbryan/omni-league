@@ -12,7 +12,6 @@ import { returnedTo } from '../payments/checkout-return';
 import { CLASSES_COVER_SERIES, classCreditText } from '../payments/class-credit-text';
 import type { RegistrationPayment } from './home-program-cards';
 
-/** What the address held when Checkout, or the form before it, sent the payer Home. */
 export type RegistrationReturn = Record<'registrationPayment' | 'registration', string | null>;
 
 const creditText = (creditCents: number, amountCents: number): string =>
@@ -32,7 +31,6 @@ function copyOf({ who, subject, creditCents, payment }: RegistrationPayment): Ch
   };
 }
 
-/** The price of one camp or training registration, on its Home card. */
 @Component({
   selector: 'app-home-registration-payment',
   imports: [CheckoutPanel],

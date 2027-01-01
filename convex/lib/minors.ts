@@ -24,7 +24,6 @@ function checkedName(name: string): string {
   return checked.name;
 }
 
-/** By name. */
 export async function savedMinorsOf(
   ctx: ReadCtx,
   guardianUserId: Id<'users'>,
@@ -50,7 +49,6 @@ async function assertNameFree(
   if (same && same._id !== renamedId) refuse('minorSaved', MINOR_MESSAGES.minorSaved(same.name));
 }
 
-/** The caller has checked that the guardian is the one signed in. */
 export async function saveMinor(
   ctx: WriteCtx,
   guardianUserId: Id<'users'>,
@@ -71,7 +69,6 @@ export async function saveMinor(
   return { minorId, name };
 }
 
-/** Another guardian's minor is refused like an unknown one. */
 async function ownMinor(
   ctx: ReadCtx,
   guardianUserId: Id<'users'>,

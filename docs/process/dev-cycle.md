@@ -90,7 +90,7 @@ Otherwise it moves to `status:needs-approval`, and one gate PR is opened per gat
 
 - **`gate:technology`:** the planner writes `docs/decisions/NNNN-<slug>.md` from `docs/decisions/0000-template.md` with status `Accepted`, comparing at least two options. PR title `decision: <topic>`.
 
-New screens and visible UI changes need no gate and no mockup (owner, 2026-10-10). When the owner asks for a mockup, the implementer writes `design/mockups/<issue>-<slug>.html`, a self-contained static page showing every state (empty, loading, error, populated) at mobile and desktop widths, in an ordinary `type:design` PR titled `design: <screen>` with no gate label, which the orchestrator merges like any reviewed PR after the implementer applies the owner's comments.
+When the owner asks for a mockup, the implementer writes `design/mockups/<issue>-<slug>.html`, a self-contained static page showing every state (empty, loading, error, populated) at mobile and desktop widths, in an ordinary `type:design` PR titled `design: <screen>` with no gate label, which the orchestrator merges like any reviewed PR after the implementer applies the owner's comments.
 
 Gate PRs carry the `gate:*` label, link the issue, and are never merged by an agent on its own judgement (see [Who merges](#who-merges)). The owner merges to approve, or comments with changes, which the authoring agent applies. On merge, the issue moves to `status:ready`.
 
@@ -142,7 +142,7 @@ The reviewer starts when the PR opens, while CI runs, and reads the diff once. I
 
 For a new screen or a new kind of control the reviewer also goes through the [WCAG checklist](wcag-checklist.md).
 
-It returns `APPROVE` or `CHANGES`. Only these block: a wrong or unproven behaviour, a security or data risk, an unapproved gate, a missing migration or demo data criterion, a broken accessibility or UX rule that a user would meet. Wording, comments, naming, and evidence format never block; the reviewer lists them under `Fix before merge`, the implementer applies them in the next push, and they need no new review.
+It returns `APPROVE` or `CHANGES`. Only these block: a wrong or unproven behaviour, a security or data risk, an unapproved gate, a missing migration or demo data criterion, a broken accessibility or UX rule that a user would meet. Wording, naming, and evidence format never block; the reviewer lists them under `Fix before merge`, the implementer applies them in the next push, and they need no new review.
 
 On `CHANGES`, the implementer fixes the findings and the reviewer reads only that push. After two rounds the issue goes to `status:blocked` with a summary for the owner.
 
@@ -197,7 +197,7 @@ Sessions share one machine, and default ports (`ng serve` 4200, Convex local bac
 4. Confirms all are gone: `kill -0 <pid>` fails for each recorded PID, and the `lsof` line above lists none of them.
 5. If a PID it did not record holds the port, leaves it running and mentions it in the report.
 
-It never stops a process the system did not start, whether by name (`pkill`, `killall`) or by a PID found with `lsof`.
+It never stops a process it did not start, whether by name (`pkill`, `killall`) or by a PID found with `lsof`.
 
 Local e2e runs (`npm run e2e` and `proof`) also share one machine-wide lock, a file at `~/.cache/omni-league/e2e.lock` that holds the PID of the run in progress. A second run waits and prints that PID, a lock whose process is gone is taken over (a PID reused by another process keeps the lock held until that process ends), and CI (a truthy `CI`) and runs against `E2E_BASE_URL` skip it; nobody deletes the file by hand.
 

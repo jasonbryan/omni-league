@@ -15,10 +15,6 @@ export type OrganizerLeague = NonNullable<
 
 export type LeagueState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 'error';
 
-/**
- * The query waits until Convex has accepted the token, so its first answer is the caller's own, and nothing else on the page is requested before it says `ready`
- * (the seasons list is asked only with the `leagueId` this answer gives).
- */
 @Injectable()
 export class LeagueContext {
   private readonly auth = inject(AuthService);
@@ -55,7 +51,6 @@ export class LeagueContext {
   );
 
   constructor() {
-    // The no-access and not-found views set their own title.
     const pageTitle = inject(PageTitle);
     effect(() => {
       const league = this.league();

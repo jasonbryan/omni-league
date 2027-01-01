@@ -7,11 +7,9 @@ import schema from './schema';
 import { modules } from './test.setup';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 
-// 2027-02-01, a Monday, at noon UTC.
 const NOW = Date.UTC(2027, 1, 1, 12, 0, 0);
 const SLUGS = { orgSlug: 'gulf', trainingSlug: 'tuesday-serving-clinic' };
 
-// The deployment opens tournaments, camps, and training programs only on previews, staging, and local e2e.
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
@@ -83,7 +81,6 @@ const classIds = (s: Harness) =>
       .map((row) => row._id),
   );
 
-// A whole row: a bare `undefined` returned from `t.run` comes back as `null`.
 const lastClassDate = async (s: Harness) =>
   (await s.t.run(async (ctx) => (await ctx.db.get('trainings', s.trainingId))!)).lastClassDate;
 

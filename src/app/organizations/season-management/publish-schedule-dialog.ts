@@ -54,7 +54,6 @@ const failedView = (description: string) =>
 })
 export class PublishScheduleDialog {
   readonly seasonId = input.required<Id<'seasons'>>();
-  /** How many games were published, or `null` for a dialog that was cancelled. */
   readonly dismissed = output<{ published: number | null }>();
 
   private readonly publishCall = injectMutation(api.leagueGames.publishSchedule);
@@ -63,7 +62,6 @@ export class PublishScheduleDialog {
   protected readonly question = signal<QuestionText>({ heading: '', body: '' });
   protected readonly publishing = signal(false);
   protected readonly alert = signal<ConfirmAlertView | null>(null);
-  /** The question no longer describes the schedule, so there is nothing to confirm. */
   protected readonly outOfDate = signal(false);
   protected published: number | null = null;
   private expected = 0;

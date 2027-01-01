@@ -1,11 +1,3 @@
-// It runs two production builds and its own SSR server, and waits out the 30 s registration window
-// (about 2 minutes in all), so `npm run e2e` skips it and the `e2e-production` job runs it.
-// Run it with no Convex URL (`CONVEX_URL` unset and absent from `.env.local`) and a free port:
-//
-//   E2E_KILL_SWITCH=1 E2E_BASE_URL=http://localhost:4100 npx playwright test e2e/pwa-kill-switch.spec.ts
-//
-// It edits angular.json for the second build and restores it afterwards, even when it fails, and
-// leaves the kill-switch build in dist/. It stops the server it started.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -15,7 +7,6 @@ import { expect, test } from './support/fixtures';
 
 const ROOT = process.cwd();
 const ANGULAR_JSON = join(ROOT, 'angular.json');
-/** registerWhenStable:30000 registers at the latest 30 s after the app starts; a little more. */
 const REGISTRATION_WINDOW_MS = 33_000;
 
 const port = (() => {
@@ -136,8 +127,6 @@ test.describe('service worker kill switch (local production builds)', () => {
     await startServer(port);
     expect((await page.request.get('/ngsw.json')).status()).toBe(404);
 
-    // A registration attempt would log "A bad HTTP response code (404) ..." and NG05604, which the
-    // console fixture reports.
     const contextB = await browser.newContext({ baseURL: remoteBaseUrl });
     const pageB = await contextB.newPage();
     consoleGuard.attach(pageB);

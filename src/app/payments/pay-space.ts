@@ -4,10 +4,6 @@ import { lucideInfo } from '@ng-icons/lucide';
 import { formatUsd } from '../../../convex/lib/price';
 import { HlmAlert, HlmAlertTitle } from '../ui/alert';
 
-/**
- * Invisible, and as tall as the taller of Pay and the notice that takes its place, so nothing below moves when one replaces the other.
- * Its words are generated content, which keeps them out of the text of the page.
- */
 @Component({
   selector: 'app-pay-space',
   imports: [HlmAlert, HlmAlertTitle, NgIcon],

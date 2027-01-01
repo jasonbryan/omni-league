@@ -17,7 +17,6 @@ export interface CampStatusLine {
   text: string;
 }
 
-/** The query keeps the camps whose last session had not ended when it ran; the page drops one that has ended since. */
 export function upcomingCamps<
   T extends { lastSessionEndDate: string; sessions: readonly unknown[] },
 >(camps: readonly T[], nowMs: number): T[] {
@@ -25,7 +24,6 @@ export function upcomingCamps<
   return camps.filter((camp) => camp.lastSessionEndDate >= today && camp.sessions.length > 0);
 }
 
-/** The sessions come in start order, so the first that has not ended is the earliest to come. */
 export function nextCampSession(
   sessions: readonly CampSession[],
   nowMs: number,
@@ -34,7 +32,6 @@ export function nextCampSession(
   return sessions.find((session) => session.endDate >= today) ?? sessions.at(-1);
 }
 
-/** A full, in-progress, or closed next session must not hide the Register link of a later open one, and a session with room comes before a waitlist. */
 export function shownCampSession(
   sessions: readonly CampSession[],
   nowMs: number,
@@ -46,7 +43,6 @@ export function shownCampSession(
   );
 }
 
-/** Follows the season status, and a full session keeps its Register link because the camp page offers the waitlist there. */
 export function campStatus(next: CampSession, nowMs: number): CampStatusLine {
   const phase = seasonPhase(next, nowMs);
   const registrationOpen = phase === 'registrationOpen';

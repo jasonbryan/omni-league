@@ -25,7 +25,6 @@ export interface RegistrantRow {
   payment?: RegistrantPaymentData;
 }
 
-/** As tall as the button that marks a price paid offline, so a row keeps its height as the list loads and as it is marked. */
 const PAYMENT_CELL = 'flex min-h-9 items-center gap-3 pointer-coarse:min-h-11';
 
 @Component({
@@ -208,22 +207,16 @@ const PAYMENT_CELL = 'flex min-h-9 items-center gap-3 pointer-coarse:min-h-11';
   `,
 })
 export class RegistrantsList {
-  /** `undefined` until the list answers. */
   readonly rows = input.required<readonly RegistrantRow[] | undefined>();
   readonly failed = input.required<boolean>();
   readonly offline = input(false);
   readonly subject = input.required<string>();
   readonly retryHref = input.required<string>();
   readonly showKind = input(false);
-  /** Set where a place in the list has a price. */
   readonly showPayment = input(false);
-  /** The kind of place with no price, in a list where the other kind has one. */
   readonly unpricedKind = input<RegistrantKind | null>(null);
-  /** So the skeleton takes the room the rows will. */
   readonly registeredCount = input.required<number>();
-  /** Says that a registrant of this list was marked paid offline. */
   readonly marked = input<AlertText | null>(null);
-  /** The registrant whose price is to be marked paid offline. */
   readonly markOffline = output<RegistrantRow>();
 
   protected readonly paymentCell = PAYMENT_CELL;

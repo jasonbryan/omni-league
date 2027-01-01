@@ -23,11 +23,6 @@ async function codeOf(response: Response): Promise<string | undefined> {
   }
 }
 
-/**
- * Both requests go without this browser's session (`credentials: 'omit'` and no auth client, which adds `Better-Auth-Cookie` to
- * every call): Better Auth answers a signed-in resend for another address `400 EMAIL_MISMATCH`, and a verify request must never
- * touch the session this browser holds.
- */
 @Injectable({ providedIn: 'root' })
 export class EmailVerificationRequests {
   private readonly baseURL = inject(AUTH_BASE_URL);
@@ -47,12 +42,10 @@ export class EmailVerificationRequests {
       return 'failed';
     }
     if (response.ok) return 'sent';
-    // The per-IP limit answers before any route runs, so its 429 has no code.
     if (response.status === 429 && (await codeOf(response)) === undefined) return 'rate-limited';
     return 'failed';
   }
 
-  /** No `callbackURL`, so Better Auth answers with JSON rather than a redirect. */
   async verify(token: string): Promise<VerifyResult> {
     if (this.baseURL === null) return 'failed';
     let response: Response;

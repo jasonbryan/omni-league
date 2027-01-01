@@ -20,7 +20,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The day after the Gulf Coast Beach Open's registration deadline, 2030-05-20. */
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
 const refusalOf = (failure: unknown) =>
@@ -42,7 +41,6 @@ async function world(teamNames: readonly string[] = [], now = AFTER_DEADLINE) {
 
 let registeredAt = 1_000;
 
-/** Straight into `teams`: the bracket reads only a team's roster count, seed, and registration time. */
 function addTeam(
   s: TournamentWorld,
   name: string,
@@ -629,7 +627,6 @@ describe('after the bracket is created', () => {
   async function created() {
     const { s, teamIds } = await world(['Alpha', 'Bravo']);
     await create(s);
-    // A later deadline reopens registration by the clock, so a refusal is the bracket's.
     await s.t.run((ctx) =>
       ctx.db.patch('tournaments', s.gulf, { registrationDeadline: '2030-05-31' }),
     );

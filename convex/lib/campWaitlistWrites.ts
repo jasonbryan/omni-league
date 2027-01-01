@@ -4,13 +4,11 @@ import { insertCampRegistration } from './campRegistrationWrites';
 import { participantKey, type Participant } from './individualRegistration';
 import { WAITLIST_READ_LIMIT } from './waitlist';
 
-/** The caller has checked access, the rules, and that the session counts as full; the counter moves with the row. */
 export async function insertCampWaitlistEntry(
   ctx: MutationCtx,
   sessionId: Id<'campSessions'>,
   entry: { userId: Id<'users'>; participant: Participant; ageConfirmedAt?: number },
 ): Promise<Id<'campWaitlistEntries'>> {
-  // Read again: a caller that inserts several entries holds a session whose counter is already out of date.
   const session = await ctx.db.get('campSessions', sessionId);
   if (!session) throw new Error(`Camp session ${sessionId} does not exist`);
   const { ageConfirmedAt, ...fixed } = entry;
@@ -30,7 +28,6 @@ export async function insertCampWaitlistEntry(
   return id;
 }
 
-/** The caller has checked access, that the entry is the first waiting one, and that the session has a free place. */
 export async function promoteCampWaitlistEntry(
   ctx: MutationCtx,
   entry: Doc<'campWaitlistEntries'>,
@@ -75,7 +72,6 @@ export function positionIn(
 
 const USER_ENTRIES_BATCH = 100;
 
-/** Never throws on a gone session: it runs inside the account-deletion trigger, where a throw rolls back the deletion. */
 export async function deleteUserCampWaitlistEntries(
   ctx: Pick<MutationCtx, 'db'>,
   userId: Id<'users'>,
@@ -88,7 +84,6 @@ export async function deleteUserCampWaitlistEntries(
     for (const entry of batch) {
       await ctx.db.delete('campWaitlistEntries', entry._id);
       if (entry.status !== 'waiting') continue;
-      // Read per row: several rows of one session each lower its count.
       const session = await ctx.db.get('campSessions', entry.sessionId);
       if (!session) continue;
       await ctx.db.patch('campSessions', session._id, {

@@ -376,7 +376,6 @@ describe('trainingClasses.schedule', () => {
   });
 
   test.each([
-    // 0026-11-17 is a Tuesday and 9999-12-01 a Wednesday in the proleptic Gregorian calendar.
     ['a first date in year 0026', '0026-11-17', 2, 3, '0026-11-10', 'firstDate'],
     ['51 weeks from 9999-12-01', '9999-12-01', 3, 51, '9999-11-20', 'weeks'],
     ['6 weeks from 9999-12-01', '9999-12-01', 3, 6, '9999-11-20', 'weeks'],

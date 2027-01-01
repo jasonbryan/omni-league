@@ -63,7 +63,6 @@ export class SessionPriceEditor {
   readonly subject = input.required<string>();
   readonly priceCents = input.required<number | undefined>();
   readonly locked = input.required<boolean>();
-  /** Undefined while the payment settings are not ready. */
   readonly floorCents = input.required<number | undefined>();
   readonly save = input.required<SessionPriceSave>();
 

@@ -1,4 +1,3 @@
-// Imports only `convex/values` and other `convex/lib` files that do the same, so the app can import it.
 import {
   MAX_MINORS_PER_SESSION,
   ageNotConfirmedMessage,
@@ -27,7 +26,6 @@ export interface TrainingRegistrationRefusal {
   code: TrainingRegistrationCode;
   message: string;
   field?: 'ageConfirmed' | 'minorName';
-  /** With `classPaymentOpen`: Stripe can no longer say what became of the payment, so it does not end by itself. */
   unconfirmed?: true;
 }
 
@@ -61,10 +59,8 @@ export const TRAINING_REGISTRATION_MESSAGES = {
 
 export const CLASS_KEY_PREFIX = 'class:';
 
-/** Every key that starts with `class:` sorts below this one, since `;` is the character after `:`. */
 export const CLASS_KEY_END = 'class;';
 
-// Outside `self` and the `minor:` range, so a release that reads only the series' keys never sees a single class's row as the series'.
 export function classParticipantKey(classId: string, participant: Participant): string {
   return `${CLASS_KEY_PREFIX}${classId}:${participantKey(participant)}`;
 }

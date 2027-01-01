@@ -1,5 +1,3 @@
-// The only writer of `payments`. A payment leaves `pending` once, and that write settles its
-// reserved places, so they are carried or released exactly once.
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import type { CheckoutFee } from '../payments/fee';
@@ -49,7 +47,6 @@ export async function reserveTeamPayment(
   });
 }
 
-/** The entry's charge is read here, after any earlier payment of the entry has closed. */
 export async function reservePlayerPayment(
   ctx: MutationCtx,
   priced: Priced,
@@ -63,7 +60,6 @@ export async function reservePlayerPayment(
   return reserveForTeam(ctx, priced, payer, origin, {
     kind: isLateAddition ? 'late_addition' : 'player',
     rosterEntryId: entry._id,
-    // Names the team and never the player, who may be a minor.
     item: `${priced.parent.name} player price: ${priced.team.name}`,
     fee,
     places: { entryIds: count === 1 ? [entry._id] : [], slots: 0 },
@@ -72,7 +68,6 @@ export async function reservePlayerPayment(
   });
 }
 
-/** The payment is the registration's own fee record, so it reserves no place of a team and nothing of its fee is billed. */
 export async function reserveRegistrationPayment(
   ctx: MutationCtx,
   { ref, organizationId, item }: PricedRegistration,
@@ -96,7 +91,6 @@ export async function reserveRegistrationPayment(
   });
 }
 
-/** The payment is the free agent's own fee record until placement, so it reserves no place of a team. */
 export async function reserveFreeAgentPayment(
   ctx: MutationCtx,
   price: ParentPrice,
@@ -125,7 +119,6 @@ export async function reserveFreeAgentPayment(
   });
 }
 
-/** Hands a free agent's payment to the entry they were just placed in, so the entry is paid from the start and takes no place the team has paid for. */
 export async function attachFreeAgentPayment(
   ctx: MutationCtx,
   payment: Doc<'payments'>,
@@ -140,7 +133,6 @@ export async function attachFreeAgentPayment(
   });
 }
 
-/** Takes the payment back off the entry they were removed from, for their next team. */
 export async function detachFreeAgentPayment(
   ctx: MutationCtx,
   payment: Doc<'payments'>,
@@ -150,7 +142,6 @@ export async function detachFreeAgentPayment(
   await releaseEntry(ctx, place);
 }
 
-/** Names the series on the payments of the classes it takes the place of. They stay paid for those classes. */
 export async function creditClassPayments(
   ctx: MutationCtx,
   payments: readonly Doc<'payments'>[],
@@ -179,9 +170,7 @@ interface Purchase {
   item: string;
   fee: CheckoutFee;
   places: ReservedPlaces;
-  /** The people the fee's floor is taken for. */
   count: number;
-  /** Where Checkout returns to, in the app. */
   returnPath: string;
   returnParameter: string;
   cancelledQuery?: string;
@@ -268,12 +257,10 @@ async function insertPayment(
   return payment;
 }
 
-/** Only a team's payment holds places in `feeAssessments`. */
 function isTeamPayment(payment: Doc<'payments'>): payment is TeamPayment {
   return payment.teamId !== undefined;
 }
 
-/** Whether the session is the payment's own: a create that ends after its payment was replaced is not. */
 export async function storeSession(
   ctx: MutationCtx,
   paymentId: Id<'payments'>,
@@ -314,7 +301,6 @@ export async function markPaid(
   if (isTeamPayment(payment)) await carryAssessments(ctx, payment);
 }
 
-/** `processing` is a finished Checkout whose bank payment has not settled. */
 export type CheckoutResult = 'open' | 'processing' | 'paid' | 'failed' | 'expired';
 
 export interface CheckoutSessionReport {
@@ -329,7 +315,6 @@ export interface CheckoutSessionReport {
 
 type PaymentOutcome = Extract<StripeEventOutcome, 'applied' | 'rejected_mismatch' | 'owner_review'>;
 
-/** What Stripe says about a session, from an event or from the Checkout check. */
 export async function applyCheckoutSession(
   ctx: MutationCtx,
   payment: Doc<'payments'>,
@@ -337,7 +322,6 @@ export async function applyCheckoutSession(
 ): Promise<PaymentOutcome> {
   if (!isOwnSession(payment, report)) return 'rejected_mismatch';
   if (payment.status === 'paid') {
-    // A payment that was settled by hand has no PaymentIntent, which refunds and disputes are found by.
     if (payment.paymentIntentId === undefined && report.paymentIntentId !== null) {
       await ctx.db.patch('payments', payment._id, { paymentIntentId: report.paymentIntentId });
     }
@@ -359,7 +343,6 @@ export async function applyCheckoutSession(
       await closeUnpaid(ctx, payment, 'failed');
       break;
     case 'expired':
-      // A finished Checkout never expires, so its places stay held until the bank payment settles.
       if (payment.checkoutCompletedAt === undefined) await closeUnpaid(ctx, payment, 'expired');
       break;
   }
@@ -386,22 +369,18 @@ function isOnOwnAccount(
   );
 }
 
-/** What an event says about the charge of a payment, or a dispute of it. */
 export interface StripeObjectReport {
   organizationId: Id<'organizations'>;
   stripeAccountId: string;
   amount: number;
   currency: string;
-  /** When Stripe created the event, which says which of two is the newer. */
   at: number;
 }
 
 export interface RefundReport extends StripeObjectReport {
-  /** Cents refunded in all, not by this refund alone. */
   refundedAmount: number;
 }
 
-/** A refund changes nothing but its own fields: the platform keeps the fee, and an organizer decides who stays. */
 export async function applyRefund(
   ctx: MutationCtx,
   payment: Doc<'payments'>,
@@ -424,7 +403,6 @@ export interface DisputeReport extends StripeObjectReport {
   evidenceDueBy: number | null;
 }
 
-/** As a refund, a dispute changes nothing but its own fields. */
 export async function applyDispute(
   ctx: MutationCtx,
   payment: Doc<'payments'>,
@@ -454,7 +432,6 @@ function supersedesDispute(
   if (disputeId === undefined) return true;
   const isFinished = disputeStatus !== 'open';
   if (report.disputeId !== disputeId) return isFinished && report.at > disputeEventCreated;
-  // Stripe's times are whole seconds, so two events can share one; the finished state is then the later.
   const reopens = isFinished && report.status === 'open';
   return report.at > disputeEventCreated || (report.at === disputeEventCreated && !reopens);
 }

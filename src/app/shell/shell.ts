@@ -39,17 +39,11 @@ import type { ShellSheet } from './shell-sheet';
 import { ShellSidebar } from './shell-sidebar';
 import { isPlainPrimaryPress, keepSkipLinkFocused, skipLinkHref } from './skip-link';
 
-/** Imports the phone sheet's chunk. A token so that tests can hold the import back. */
 export const LOAD_SHELL_SHEET = new InjectionToken<() => Promise<typeof import('./shell-sheet')>>(
   'LOAD_SHELL_SHEET',
   { factory: () => () => import('./shell-sheet') },
 );
 
-/**
- * The sheet is imported on the menu button's first press, so a page downloads none of its code until a visitor opens it. A press waiting on that import is dropped by Escape,
- * a navigation, or the shell's destruction, so the sheet never opens over the next page. The sheet has no anchor in this template: a view container here would be server-rendered
- * and break hydration. It is created with `createComponent` and its host view attached to `ApplicationRef`; the helm sheet renders through the CDK overlay, so its host element stays out of the document.
- */
 @Component({
   selector: 'app-shell',
   imports: [AccountRow, HomeSidebar, NavLoadAlert, NgIcon, NgTemplateOutlet, OfflineNote],
@@ -71,11 +65,9 @@ export const LOAD_SHELL_SHEET = new InjectionToken<() => Promise<typeof import('
         </div>
       </div>
       <div class="flex min-h-dvh min-w-0 flex-1 flex-col">
-        <!-- The negative scroll margin cancels html's scroll-padding-top (base.css) on the header and everything in it. The header is always in view, so focusing one of its controls (by Tab, or focus returning to the menu button as the sheet closes) must not scroll the page. -->
         <header
           class="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-foreground md:px-4 lg:hidden [&,&_*]:scroll-mt-[calc(-4.5rem-var(--offline-note-h,0px))]"
         >
-          <!-- The classes are those of hlmBtn variant="ghost" size="icon-lg", so the server-rendered button needs none of the helm button code. -->
           <button
             #menuButton
             type="button"
@@ -159,7 +151,6 @@ export class Shell {
   private readonly injector = inject(Injector);
   private readonly changeDetectorRef = inject(ChangeDetectorRef);
 
-  /** True while the page waits for the sidebar it will render, so the home sidebar does not show first. Offline, that sidebar's data may never come, so the home sidebar shows. */
   readonly sidebarPending = input(false);
   private readonly online = injectOnline();
   protected readonly showSkeleton = computed(() => this.sidebarPending() && this.online());
@@ -179,8 +170,6 @@ export class Shell {
     ),
     { initialValue: this.router.url },
   );
-  // The server leaves the query string out of the HTML (see skipLinkHref); the browser puts it
-  // back on hydration. Before hydration the link reloads the page without the query string.
   private readonly onServer = isPlatformServer(inject(PLATFORM_ID));
   protected readonly keepSkipLinkFocused = keepSkipLinkFocused;
   protected readonly skipHref = computed(() =>
@@ -196,8 +185,6 @@ export class Shell {
 
   constructor() {
     inject(MainFocusRecord).listen();
-    // Destroying the sheet's ComponentRef also detaches its view from ApplicationRef, and the helm
-    // sheet closes its dialog: no scrim or scroll block stays on the next page.
     this.destroyRef.onDestroy(() => {
       this.sheetRef?.destroy();
       this.sheetRef = null;
@@ -225,7 +212,6 @@ export class Shell {
 
   protected async openSheet(): Promise<void> {
     this.pressWaiting.set(true);
-    // A failed load is tried again on the next press.
     this.sheetLoad ??= this.loadSheet().catch((error: unknown) => {
       this.sheetLoad = null;
       throw error;
@@ -235,15 +221,12 @@ export class Shell {
       sheet = await this.sheetLoad;
     } catch (error) {
       this.showLoadFailure();
-      // WebKit fails a leaving page's import with the error of a chunk that did not load, so neither is reported.
       if (isChunkLoadFailure(error)) return;
       throw error;
     }
     if (sheet) this.hideLoadFailure();
     if (!this.pressWaiting()) return;
     this.pressWaiting.set(false);
-    // A navigation under way may destroy the shell in the same turn as the sheet opens, which
-    // would leave its scrim and scroll block on the next page.
     if (!sheet || this.destroyRef.destroyed || this.router.currentNavigation()) return;
     sheet.open();
   }
@@ -253,12 +236,10 @@ export class Shell {
     this.pressWaiting.set(false);
     if (!stillWaiting || this.destroyRef.destroyed || this.router.currentNavigation()) return;
     this.loadFailed.set(true);
-    // The alert may not be in the template yet, and focus needs its element.
     this.changeDetectorRef.detectChanges();
     this.loadAlert()?.focus();
   }
 
-  // Removing the alert while it holds focus would leave focus on <body>.
   private hideLoadFailure(): void {
     if (this.destroyRef.destroyed) return;
     if (this.loadAlert()?.holdsFocus()) this.menuButton()?.nativeElement.focus();
@@ -267,12 +248,9 @@ export class Shell {
 
   private async loadSheet(): Promise<ShellSheet | null> {
     const { ShellSheet } = await this.loadShellSheet();
-    // The shell's onDestroy has already run, so a sheet created now would never be destroyed and
-    // could still open over the next page.
     if (this.destroyRef.destroyed) return null;
     const menuButton = this.menuButton()?.nativeElement;
     if (!menuButton) throw new Error('app-shell: no menu button for the sheet');
-    // The element injector keeps the shell's providers in reach.
     const ref = createComponent(ShellSheet, {
       environmentInjector: this.environmentInjector,
       elementInjector: this.injector,
@@ -286,7 +264,6 @@ export class Shell {
     try {
       ref.changeDetectorRef.detectChanges();
     } catch (error) {
-      // A sheet that failed to render must not stay attached: the next press creates its own.
       ref.destroy();
       this.sheetRef = null;
       throw error;

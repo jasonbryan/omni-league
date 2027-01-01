@@ -14,7 +14,6 @@ export function requirePublishableTraining(training: Doc<'trainings'>): CopiedFe
   return requirePublishableFees(training, TRAINING_PRICE_FIELDS);
 }
 
-/** Locked by a place in the series or in one class, and by someone waiting for either. */
 export async function trainingPricesLocked(
   ctx: Pick<QueryCtx, 'db'>,
   { _id: trainingId }: Doc<'trainings'>,

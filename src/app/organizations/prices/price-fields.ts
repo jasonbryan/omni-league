@@ -7,11 +7,9 @@ import { HlmFieldImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
 import { priceDescription, priceFieldId, PRICES_UNAVAILABLE, type PriceTexts } from './price-text';
 
-// The hint takes two lines in a narrow form, so the fields stay where they are when it arrives.
 const ROOM_FOR_HINT = 'min-h-10.5 sm:max-lg:min-h-5.25';
 const ROOM_FOR_HINT_IN_PANEL = 'min-h-10.5 sm:min-h-5.25';
 
-/** The hint and the price fields, for the caller's own group, which names the hint in its `aria-describedby`. */
 @Component({
   selector: 'app-price-fields',
   imports: [FormField, HlmFieldImports, HlmInputImports, NgIcon],
@@ -62,10 +60,8 @@ export class PriceFields<F extends string = string> {
   readonly fields = input.required<Readonly<Record<NoInfer<F>, FieldTree<string> | undefined>>>();
   readonly errors = input.required<Readonly<Record<NoInfer<F>, () => string | null>>>();
   readonly texts = input.required<PriceTexts>();
-  /** Undefined until the server has answered. */
   readonly floorCents = input.required<number | undefined>();
   readonly unavailable = input(false);
-  /** The form is in a side panel, which is as wide on a large screen as on a small one. */
   readonly inPanel = input(false);
   readonly left = output<F>();
 

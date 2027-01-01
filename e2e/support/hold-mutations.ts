@@ -14,7 +14,6 @@ function isMutation(message: string | Buffer): boolean {
   }
 }
 
-// Register it before the page that sends the mutation loads.
 export async function holdMutations(page: Page): Promise<HeldMutations> {
   let gate: Promise<void> = Promise.resolve();
   let release: () => void = () => undefined;

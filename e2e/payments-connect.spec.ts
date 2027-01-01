@@ -46,7 +46,6 @@ test('an owner connects Stripe, which an admin can only ask for, and comes back 
   await expect(adminAccount.getByRole('button')).toHaveCount(0);
 
   await main.getByRole('button', { name: 'Connect Stripe' }).click();
-  // The fake Stripe sends the browser straight back.
   await page.waitForURL(/\?stripe=return$/);
   const stripeAccount = main.getByRole('region', { name: 'Stripe account' });
   await expect(stripeAccount.getByRole('status')).toHaveText('Ready to take payments');

@@ -1,12 +1,9 @@
-// Imports only `convex/values` and other such `convex/lib/` files, so the app can read the texts and
-// tell the refusal from another failure without the server code.
 import { ConvexError } from 'convex/values';
 import { PREVIEW_ORIGIN_PATTERN } from './previewOrigin';
 import { PROGRAM_TYPES, type ProgramType } from './programs';
 
 export const PROGRAM_TYPE_NOT_OPEN_CODE = 'program_type_not_open';
 
-// Production takes no registration that cannot carry the application fee.
 export const PROGRAM_TYPES_WITH_PAYMENTS: readonly ProgramType[] = [
   'league',
   'tournament',

@@ -21,7 +21,6 @@ import { modules, tournamentProgramFields } from './test.setup';
 import { ADMIN_CAMPS_LIMIT } from './camps';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 
-// The deployment opens tournaments, camps, and training programs only on previews, staging, and local e2e.
 beforeEach(() => {
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
 });

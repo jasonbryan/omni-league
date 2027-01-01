@@ -323,7 +323,6 @@ describe('TrainingManagement registrants', () => {
       await o.flush();
     };
 
-    /** Pat, of the series, is in both lists. */
     beforeEach(async () => {
       o.subscription(GET_TRAINING)!.emit({
         ...TRAINING,

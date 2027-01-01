@@ -2,7 +2,6 @@ import { Routes } from '@angular/router';
 
 export const organizationRoutes: Routes = [
   {
-    // A bare `/organizations` would match the parent alone and render nothing, where an unknown path gets the not-found page with status 404.
     path: '',
     pathMatch: 'full',
     loadComponent: () => import('./not-found/not-found-page').then((m) => m.NotFoundPage),

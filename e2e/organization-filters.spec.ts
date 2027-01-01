@@ -46,7 +46,6 @@ const openSeason = (name: string) => ({
   registrationDeadline: dateFromToday(10),
 });
 
-/** The seven beach volleyball leagues, six locations so Locations has two pages, and two open seasons. */
 async function filterTenant(): Promise<Tenant> {
   const tenant = await seedTenant({ name: 'E2E Filters', locations: LOCATIONS, leagues: LEAGUES });
   await Promise.all([
@@ -64,7 +63,6 @@ test.describe('organization filters in the browser', () => {
   const filtersButton = (page: Page) =>
     page.getByRole('search', { name: 'Filter leagues' }).getByRole('button', { name: /^Filters/ });
   const sheet = (page: Page) => page.getByRole('dialog', { name: 'Filters' });
-  // The dialog element is the CDK container, which has no box of its own; the sheet is its content.
 
   test('from page 2, the keyboard opens the filters, checks Coed, and Show loads page 1 of the result with focus back on the button', async ({
     page,

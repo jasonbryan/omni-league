@@ -16,11 +16,6 @@ export type RegisterTeamState =
   | 'full'
   | 'form';
 
-/**
- * The first state that applies, in the order every register route shares. "On a team", "waitlisted" and "waiting" come before "closed",
- * so a rostered player still reaches their team, and a waiting captain or free agent still sees their own state, after the deadline.
- * "Full" limits teams only: the team route offers the waitlist there, and the free-agent route treats it as the form.
- */
 export function registerTeamState({
   answer,
   signedIn,
@@ -40,7 +35,6 @@ export function registerTeamState({
   return answer.isFull ? 'full' : 'form';
 }
 
-/** Registration also closes when the season starts, so a deadline on or after the start date is not the day it closed. */
 export function registrationClosedLine(
   season: Pick<NonNullable<RegistrationAnswer>, 'registrationDeadline' | 'startDate'>,
 ): string {

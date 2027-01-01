@@ -7,8 +7,6 @@ export interface OriginEnv {
   PREVIEW_ORIGIN_PATTERN?: string | undefined;
 }
 
-// The pattern is compiled from the constant, never from the variable's value, so a wider value on a
-// deployment widens nothing.
 export function trustedOrigins(request: Request | undefined, env: OriginEnv): string[] {
   const origins: string[] = [];
   const site = originOf(env.SITE_URL);

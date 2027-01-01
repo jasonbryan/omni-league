@@ -34,8 +34,6 @@ const scryptCalls = vi.hoisted(() => ({ count: 0 }));
 
 const CHEAP_SCRYPT_N = 2 ** 4;
 
-// Pure-JavaScript scrypt at the app's cost takes about a quarter of a second a hash, and a test that
-// times out cannot cancel the hashing it started, so the cost is cut here; password.test.ts keeps the real one.
 vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@noble/hashes/scrypt.js')>();
   return {
@@ -68,8 +66,6 @@ interface SignUpBody {
 
 let addresses = 0;
 
-// The per-IP limit is on here (IS_TEST unset), so each sign-up comes from its own address unless a
-// test says otherwise.
 function freshAddress(): string {
   addresses += 1;
   return `10.${(addresses >> 16) & 255}.${(addresses >> 8) & 255}.${addresses & 255}`;
@@ -153,7 +149,6 @@ beforeEach(() => {
   vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-0123456789abcdef0123456789');
   vi.stubEnv('IS_TEST', undefined);
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', undefined);
-  // Sending off: a sign-up signs in at once. emailVerification.test.ts covers sending on.
   vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
   pwned = vi.fn(() => Promise.resolve(rangeResponse()));
   vi.stubGlobal('fetch', pwned);
@@ -333,7 +328,6 @@ describe('breached-password check (Pwned Passwords, mocked fetch)', () => {
       message: PASSWORD_COMPROMISED_MESSAGE,
     });
     expect(await stored(t)).toEqual({ authUsers: [], accounts: [], sessions: [], users: [] });
-    // k-anonymity: only the first five hex characters of the SHA-1 leave the deployment.
     expect(pwned).toHaveBeenCalledOnce();
     const input = pwned.mock.calls[0]?.[0];
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url;
@@ -381,11 +375,9 @@ describe('breached-password check (Pwned Passwords, mocked fetch)', () => {
   );
 });
 
-// Better Auth skips the origin check by default when NODE_ENV is "test" or TEST is set.
 describe('origin check under a test environment', () => {
   test('Vitest runs with NODE_ENV "test", the case Better Auth skips the check by default', () => {
-    // Better Auth reads process.env.NODE_ENV itself (@better-auth/core/env), not the typed `env`.
-    // eslint-disable-next-line @convex-dev/no-process-env -- asserts the variable Better Auth reads
+    // eslint-disable-next-line @convex-dev/no-process-env
     expect(process.env['NODE_ENV']).toBe('test');
   });
 
@@ -489,8 +481,6 @@ describe('body validation messages the client maps', () => {
       { email: 'a; [body.name]@example.com' },
       '[body.email] Invalid email address',
     ],
-    // A bad `name` never reaches body validation (the before hook answers NAME_INVALID first), so
-    // these cases use `password` for the issue on another field.
     [
       'a missing password and a malformed email',
       { password: undefined, email: 'bad' },
@@ -608,7 +598,6 @@ describe('auth not configured', () => {
           await createAuth(ctx).api.signUpEmail({ body: valid() as never });
           return null;
         } catch (caught) {
-          // An APIError is not a Convex value, so it cannot leave `t.run` as it is.
           const { statusCode, body } = caught as { statusCode: number; body: unknown };
           return { statusCode, body };
         }
@@ -1090,7 +1079,6 @@ describe('update-user name bounds', () => {
           await context.internalAdapter.updateUser(id, data);
           return null;
         } catch (caught) {
-          // An APIError is not a Convex value, so it cannot leave `t.run` as it is.
           const { statusCode, body } = caught as { statusCode: number; body: unknown };
           return { statusCode, body };
         }

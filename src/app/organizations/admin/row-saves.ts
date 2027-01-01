@@ -3,7 +3,6 @@ import type { SavedChange } from './saved-notice';
 
 type Saves<Value extends string> = Partial<Record<Value, SavedChange>>;
 
-/** What one opening of a row's panel saved, by value, for the row to say once the panel has closed. */
 export class RowSaves<Value extends string> {
   private readonly shown = signal<{ rowId: string; saves: Saves<Value> } | null>(null);
   private made: Saves<Value> = {};

@@ -97,7 +97,6 @@ interface RosterNotice {
 }
 
 const PANEL = 'overflow-hidden';
-/** Routed to from registration with `{ registered: true }` in the navigation state, which a reload or a shared link never carries. */
 export interface TeamPageNavigationState {
   registered?: boolean;
 }
@@ -704,12 +703,10 @@ export class TeamPage {
   );
   protected readonly path = computed(() => teamPath(this.teamId()));
 
-  // Asked only once Convex has accepted the token, so the first answer is the caller's own.
   private readonly query = injectQuery(api.teams.getForMember, () =>
     this.auth.convexAuthenticated() ? { teamId: this.teamId() } : skipToken,
   );
 
-  // The invites and season teams are sections of a ready page, so they never replace it.
   protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.query]);
 
   protected readonly state = computed<TeamState>(() => {
@@ -733,12 +730,10 @@ export class TeamPage {
     return team !== null && team.viewerCanManage && !team.archived;
   });
 
-  /** The id Convex accepted, so the invite calls never send one it would refuse. */
   protected readonly teamIdOf = computed(() =>
     this.team() ? (this.teamId() as Id<'teams'>) : null,
   );
 
-  // Only for the captain and organizers: other members never see the addresses.
   protected readonly pending = injectQuery(api.teamInvites.listPending, () => {
     const id = this.teamIdOf();
     return id && this.mayInvite() ? { teamId: id } : skipToken;
@@ -749,13 +744,11 @@ export class TeamPage {
     return id ? { teamId: id } : skipToken;
   });
 
-  // Asked only where the team has a player price and the viewer may read it: anyone else is refused.
   protected readonly playerPayments = injectQuery(api.payments.playerPayments, () => {
     const id = this.teamIdOf();
     return id && this.team()?.hasPlayerPrice ? { teamId: id } : skipToken;
   });
 
-  // Listed only while each query is asked, so a skipped one never turns its section into a line.
   protected readonly pendingOffline = injectOfflineWithoutAnswer(() =>
     this.teamIdOf() && this.mayInvite() ? [this.pending] : [],
   );
@@ -772,11 +765,9 @@ export class TeamPage {
     const team = this.team();
     const own = team?.roster.find((player) => player.isViewer);
     if (own) return this.isInactive(own.rosterEntryId);
-    // Everyone else gets only their minors' entries in the list.
     return !team?.viewerCanManage && this.inactiveEntries().size > 0;
   });
 
-  /** Someone who manages the team with no entry on it reads the states on the roster, and here only why they are missing. */
   protected readonly showsPlayerPrice = computed(() => {
     const team = this.team();
     if (!team?.hasPlayerPrice) return false;
@@ -784,7 +775,6 @@ export class TeamPage {
     return team.viewerOnTeam || noAnswer;
   });
 
-  /** A minor added here whose Checkout did not open. */
   protected readonly notOpenedEntry = linkedSignal<string, Id<'rosterEntries'> | null>({
     source: this.teamId,
     computation: () => null,
@@ -864,7 +854,6 @@ export class TeamPage {
   protected readonly inviteForm = viewChild(TeamInvitePanel);
   protected readonly renameForm = viewChild(RenameMinorForm);
 
-  /** One note replaces the invite form and Add a minor, because minors take places too. It waits for a press on Add a minor, which can take the last place and still has its Checkout to open. */
   protected readonly fullPanel = computed(() => {
     const team = this.team();
     if (this.addMinorForm()?.submitting()) return null;
@@ -935,7 +924,6 @@ export class TeamPage {
   private readonly paymentSection = viewChild(TeamPaymentSection);
   private readonly gamesPanel = viewChild(TeamGamesPanel);
   private readonly gamesLanding = inject(TeamGamesLanding);
-  /** The payments sit above the games, and all of them above the full note on a narrow screen, so landing before they answer would leave the target moving. */
   private readonly paymentsSettled = computed(() => {
     const teamPaymentSettled =
       !this.team()?.hasTeamPayment || this.paymentSection()?.settled() === true;
@@ -981,20 +969,17 @@ export class TeamPage {
   private readonly canRemoveAny = computed(
     () => this.team()?.roster.some((player) => player.viewerCanRemove) ?? false,
   );
-  // The dialog reports the removal when it closes, which can follow the roster update that took the last Remove away.
   protected readonly keepRemoveDialog = linkedSignal<boolean, boolean>({
     source: this.canRemoveAny,
     computation: (removable, previous) => removable || (previous?.value ?? false),
   });
 
   constructor() {
-    // The not-found and server-error views set their own title.
     effect(() => {
       const team = this.team();
       if (team) this.pageTitle.set([team.name]);
       else if (this.state() === 'forbidden') this.pageTitle.set(['No access']);
     });
-    // The confirmation takes focus once, when it first shows with the team.
     effect(() => {
       const status = this.registeredStatus();
       if (!status || this.statusFocused()) return;
@@ -1011,7 +996,6 @@ export class TeamPage {
     );
   }
 
-  /** `null` where the row shows no state: the viewer may not read it, or there is no answer. */
   protected rowPriceState(rosterEntryId: Id<'rosterEntries'>): PlayerPriceState | 'loading' | null {
     const team = this.team();
     if (!team?.hasPlayerPrice || !team.viewerCanManage) return null;
@@ -1021,7 +1005,6 @@ export class TeamPage {
     return row?.paidOffline ? 'paid_offline' : (row?.state ?? null);
   }
 
-  /** The roster's answer decides, so the button is in the first render; a payment state that says the price is not due takes it away. */
   protected canMarkOffline(player: {
     rosterEntryId: Id<'rosterEntries'>;
     viewerCanMarkOffline?: true;
@@ -1033,7 +1016,6 @@ export class TeamPage {
     );
   }
 
-  /** Refunds and disputes in words, beside a state; the server gives them to the organizers only. */
   protected rowAdjustments(rosterEntryId: Id<'rosterEntries'>): readonly string[] {
     return this.rowPriceState(rosterEntryId) === null
       ? []
@@ -1075,11 +1057,9 @@ export class TeamPage {
   }
 
   protected minorClosed(): void {
-    // The price's alert takes focus, which scrolls to it only once the panel has released the page.
     if (this.notOpenedOnClose !== null) {
       this.notOpenedEntry.set(this.notOpenedOnClose);
       this.notOpenedOnClose = null;
-      // The price shows no alert when the team has started to pay for everyone.
       this.focusAfterRender(() => {
         if (document.activeElement === document.body) this.minorStatus()?.focus();
       });
@@ -1088,7 +1068,6 @@ export class TeamPage {
     }
   }
 
-  /** The button that opened a panel can go while it is open, as when the team fills. */
   private focusWhatIsLeft(): void {
     this.focusAfterRender(() =>
       (
@@ -1111,7 +1090,6 @@ export class TeamPage {
     this.renamePanel()?.open(opener as HTMLElement);
   }
 
-  /** The minor can be removed by the captain while the panel is open. */
   protected renameClosed(): void {
     if (this.renameOpener?.isConnected !== false) return;
     this.focusAfterRender(() => this.rosterHeading()?.nativeElement.focus());
@@ -1143,7 +1121,6 @@ export class TeamPage {
     });
   }
 
-  /** A removal focuses the status, because the row and its Remove are gone. */
   protected removeDismissed({
     rosterEntryId,
     name,
@@ -1174,7 +1151,6 @@ export class TeamPage {
     this.markOfflineDialog()?.open({ kind: 'player', rosterEntryId, name });
   }
 
-  /** A mark focuses the status, because the row's button is gone; a cancel returns focus to the button, or to the heading when the player has paid or left since. */
   protected markOfflineDismissed({ target, feeCents }: MarkOfflineOutcome): void {
     if (feeCents !== null) {
       this.rosterNotice.set(markedOfflineText(target.name, feeCents));

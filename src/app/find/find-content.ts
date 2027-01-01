@@ -56,7 +56,6 @@ import { PROGRAM_TYPE_WORDS } from './program-type';
 
 export type FindStatus = 'start' | 'searching' | 'results' | 'error';
 
-/** What a search finds, named once so the page's copy follows the noun. */
 const RESULT_NOUN = 'program';
 
 export interface FindRows {
@@ -109,7 +108,6 @@ const CLEAR_BUTTON = `${OUTLINE_BUTTON} mt-4 pointer-coarse:h-11`;
       @if (savedAt(); as savedAt) {
         <app-saved-copy-note [savedAt]="savedAt" />
       }
-      <!-- A plain GET form, so a search works before hydration; after it, the page keeps the URL and navigates through the router. -->
       <form
         role="search"
         [action]="action"
@@ -369,7 +367,6 @@ const CLEAR_BUTTON = `${OUTLINE_BUTTON} mt-4 pointer-coarse:h-11`;
   `,
 })
 export class FindContent {
-  /** The parsed search; empty before one. */
   readonly query = input.required<string>();
   readonly status = input.required<FindStatus>();
   readonly results = input<FindRows | undefined>(undefined);
@@ -379,7 +376,6 @@ export class FindContent {
   readonly sport = input<Sport | undefined>(undefined);
   readonly filters = input<DivisionFilters>(NO_DIVISION_FILTERS);
   readonly paging = input<FindPaging | undefined>(undefined);
-  /** The shown rows are the previous view's, held while the next loads. */
   readonly busy = input(false);
   readonly retryHref = input.required<string>();
   readonly searched = output<string>();
@@ -403,7 +399,6 @@ export class FindContent {
 
   protected readonly draft = linkedSignal(() => this.query());
 
-  /** What the search form submits besides the type and the words, so a new search stays in its sport and filters. */
   protected readonly carried = computed(() => {
     const sport = this.sport();
     return [
@@ -418,7 +413,6 @@ export class FindContent {
     return sport === undefined ? typeNoun : `${sportName(sport).toLowerCase()} ${typeNoun}`;
   });
 
-  /** What the followed links change, so focus waits for the view that replaces this one. */
   private readonly viewKey = computed(() =>
     findPath(this.query(), { type: this.type(), sport: this.sport(), filters: this.filters() }),
   );
@@ -431,7 +425,6 @@ export class FindContent {
       .reduce((sum, entry) => sum + entry.count, 0),
   );
 
-  // The facets are the matches of the type before the division filters, so any of them with no row left means the filters, not the words, excluded them.
   protected readonly emptyKind = computed((): 'rows' | 'filters' | 'type' | 'sport' | 'words' => {
     if (this.rows().length > 0) return 'rows';
     if (hasDivisionFilters(this.filters()) && this.facets().length > 0) return 'filters';
@@ -518,7 +511,6 @@ export class FindContent {
         where: [row.organization.name, row.locationNames.join(', ')].filter(Boolean).join(' · '),
       };
       if (row.type === 'camp') {
-        // The query keeps the camps that had not ended when it ran; the clock here drops one that has ended since.
         const [camp] = upcomingCamps([row], this.now());
         if (!camp) return [];
         return {
@@ -533,7 +525,6 @@ export class FindContent {
         };
       }
       if (row.type === 'training') {
-        // The query keeps the training programs whose last class had not passed when it ran; the clock here drops one that has passed since.
         const [training] = upcomingTrainings([row], this.now());
         if (!training) return [];
         return {
@@ -553,7 +544,6 @@ export class FindContent {
           status: leagueSeasonStatus(row.seasons, this.now()),
         };
       }
-      // The query keeps the tournaments that had not ended when it ran; the clock here drops one that has ended since.
       const [tournament] = upcomingTournaments([row], this.now());
       if (!tournament) return [];
       return {
@@ -568,7 +558,6 @@ export class FindContent {
 
   protected readonly suggestions = computed(() => this.results()?.suggestions ?? []);
 
-  // The filter bar shows the count, except for a copy saved without the facets and for a search cut at its limit.
   protected readonly countLineClass = computed(() => {
     const results = this.results();
     return results?.more || results?.facets === undefined
@@ -593,7 +582,6 @@ export class FindContent {
   );
 
   constructor() {
-    // Focus moves only for a click on a page link: a live update of the shown page leaves it alone.
     effect(() => {
       this.results();
       untracked(() => {
@@ -604,7 +592,6 @@ export class FindContent {
         });
       });
     });
-    // The followed link leaves the page with the old results, so focus waits for the new ones.
     afterRenderEffect(() => {
       const pending = this.pendingFocus();
       if (!pending || pending.from === this.viewKey()) return;

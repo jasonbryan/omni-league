@@ -9,7 +9,6 @@ const TOKENS = 'src/styles/tokens.css';
 const EXCLUSION = `the exclusion, @source not inline() in ${STYLES}`;
 const DARK_SELECTOR = ':is(.dark *)';
 
-// Entries that drop classes unrelated to the dark variant, so they need no dark variant.
 export const OTHER_EXCLUDED = new Set(['outline-destructive', 'outline-muted']);
 
 const SPEC_FILE = /\.spec\.ts$/;
@@ -19,11 +18,6 @@ const DEPTH_ZERO_DELIMITERS = new Set(['<', '>', ';', ',', '{', '}', '(', ')']);
 
 export const withoutCssComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 
-/**
- * A `>` or `,` inside an arbitrary value such as `has-[>[data-slot=a]]` does not end the class.
- * @param {string} text
- * @returns {string[]}
- */
 function candidates(text) {
   const found = [];
   let token = '';
@@ -52,11 +46,6 @@ function candidates(text) {
   return found;
 }
 
-/**
- * A `:` inside an arbitrary value is not a variant separator.
- * @param {string} candidate
- * @returns {{ variants: string[], utility: string }}
- */
 function splitVariants(candidate) {
   const parts = [];
   let part = '';
@@ -79,10 +68,6 @@ export const hasDarkVariant = (candidate) => {
   return utility !== '' && variants.includes('dark');
 };
 
-/**
- * @param {Record<string, string>} sources file path to text
- * @returns {Map<string, string[]>} dark-variant class to the files that use it
- */
 function darkClassesIn(sources) {
   const used = new Map();
   for (const [file, text] of Object.entries(sources).sort(([a], [b]) => a.localeCompare(b))) {
@@ -93,10 +78,6 @@ function darkClassesIn(sources) {
   return used;
 }
 
-/**
- * @param {string} stylesCss
- * @returns {string[]} every entry of every `@source not inline()`
- */
 export function excludedEntries(stylesCss) {
   const directive = /@source\s+not\s+inline\(\s*(['"])([\s\S]*?)\1\s*\)/g;
   return [...withoutCssComments(stylesCss).matchAll(directive)].flatMap(([, , list]) =>
@@ -108,10 +89,6 @@ const hasDarkSelector = (tokensCss) => /\.dark(?![\w-])/.test(withoutCssComments
 
 const fail = (file, message) => `${PREFIX} ${file}: ${message} (${EXCLUSION}; check: ${CHECK})`;
 
-/**
- * @param {{ sources: Record<string, string>, stylesCss: string, tokensCss: string }} inputs
- * @returns {string[]} one line per problem
- */
 export function darkExclusionProblems({ sources, stylesCss, tokensCss }) {
   const problems = [];
   const entries = excludedEntries(stylesCss).filter(
@@ -165,9 +142,6 @@ async function filesTailwindScans(root) {
   return files.sort();
 }
 
-/**
- * @param {string} root repository root
- */
 export async function readDarkExclusionInputs(root) {
   const sources = {};
   for (const file of await filesTailwindScans(root)) {
@@ -180,13 +154,7 @@ export async function readDarkExclusionInputs(root) {
   };
 }
 
-/**
- * Checks Tailwind's actual output, not a copy of its class extractor.
- * @param {string} browserDir `dist/<project>/browser`
- * @returns {Promise<string[]>} one line per problem
- */
 export async function builtStylesheetProblems(browserDir) {
-  // The development build, which e2e runs, writes `styles.css` with no hash.
   const stylesheets = (await readdir(browserDir))
     .filter((name) => /^styles(?:-[^/]+)?\.css$/.test(name))
     .sort();

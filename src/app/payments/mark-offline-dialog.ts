@@ -48,7 +48,6 @@ import {
 
 export interface MarkOfflineOutcome {
   target: MarkOfflineTarget;
-  /** The fee billed; `null` when the dialog was cancelled. */
   feeCents: number | null;
 }
 
@@ -145,7 +144,6 @@ export class MarkOfflineDialog {
   private readonly feeBilled = signal<number | null>(null);
   private readonly failure = signal<Failure | null>(null);
 
-  /** From the press on, the price can read as paid before the press has its answer. */
   private readonly keepsQuestion = computed(() => this.marking() || this.feeBilled() !== null);
   protected readonly quote = linkedSignal<
     { value: OfflineQuote | undefined; kept: boolean },
@@ -189,7 +187,6 @@ export class MarkOfflineDialog {
     return mayConnect ? { setUpHref: href } : { paymentsHref: href };
   });
   protected readonly billLink = computed(() => this.billLinkOf(this.refusal()));
-  /** The alert that holds focus says it already. */
   protected readonly failureSaysWhy = computed(() => {
     const failure = this.failure();
     if (failure?.kind === 'changed') return true;
@@ -249,7 +246,6 @@ export class MarkOfflineDialog {
     this.dialog().close();
   }
 
-  /** The button goes while the fee loads, so focus moves off it first. */
   protected askAgain(): void {
     this.dialog().focusCancel();
     this.asking.set(false);

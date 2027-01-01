@@ -4,7 +4,6 @@ import { lucideExternalLink } from '@ng-icons/lucide';
 import { OUTLINE_BUTTON } from './button-classes';
 import { keepFocusInSection } from './section-focus';
 
-/** A link to a platform bill on Stripe. It goes when the bill is paid, which can happen while the payer is still on it. */
 @Component({
   selector: 'app-pay-link',
   imports: [NgIcon],
@@ -26,9 +25,7 @@ import { keepFocusInSection } from './section-focus';
 })
 export class PayLink {
   readonly href = input.required<string>();
-  /** The id of the text that says which bill it is. */
   readonly describedBy = input.required<string>();
-  /** Takes focus from a link that goes. Without one, the section around the link does. */
   readonly focusAfter = input<HTMLElement>();
 
   protected readonly outlineButton = OUTLINE_BUTTON;

@@ -8,18 +8,14 @@ export interface BatchTeam {
   name: string;
   captainEmail: string;
   playerEmails?: string[];
-  /** Written before the minors, so an invite can predate the minor that fills the team. */
   invites?: { email: string; expiresAt: number; token?: string }[];
   minors?: { guardianEmail: string; minorName: string }[];
 }
 
 export interface SeedBatch {
-  /** Created first; a batch names a tenant or an `organizationSlug`, not both. */
   tenant?: TenantArgs;
   organizationSlug?: string;
-  /** Signed up through Better Auth, so each can sign in with its password. */
   users?: TestUser[];
-  /** People the test never signs in as: no password is stored, so no hash is computed. */
   accounts?: TestUser[];
   memberships?: {
     email: string;
@@ -29,7 +25,6 @@ export interface SeedBatch {
   seasons?: (SeasonSeed & { leagueSlug: string })[];
   teams?: BatchTeam[];
   waitlist?: { leagueSlug: string; seasonSlug: string; teamName: string; captainEmail: string }[];
-  /** Listed oldest first. */
   freeAgents?: { leagueSlug: string; seasonSlug: string; email: string }[];
 }
 
@@ -56,7 +51,6 @@ function mergeBatches(...parts: SeedBatch[]): SeedBatch {
   return merged;
 }
 
-/** Returns the teams' ids in the order listed. Local runs only. */
 export async function seedBatch(...parts: SeedBatch[]): Promise<{ teamIds: string[] }> {
   const batch = mergeBatches(...parts);
   const { teamIds } = (await convexRun('testing:seedBatch', {

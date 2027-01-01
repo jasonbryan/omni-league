@@ -77,7 +77,6 @@ describe('classDates across a clock change and the limits', () => {
     dates.slice(1).forEach((date, index) => {
       expect(dayNumber(date) - dayNumber(dates[index])).toBe(7);
     });
-    // US spring forward is 2027-03-14 and fall back 2027-11-07; EU is 2027-03-28 and 2027-10-31.
     expect(dates).toContain('2027-03-09');
     expect(dates).toContain('2027-03-30');
     expect(dates).toContain('2027-11-02');
@@ -91,7 +90,6 @@ describe('classDates across a clock change and the limits', () => {
 });
 
 describe('dates at the edge of the supported year range', () => {
-  // 0026-11-17 is a Tuesday, 9999-12-01 a Wednesday, and 1000-01-01 a Wednesday in the proleptic Gregorian calendar.
   test('reads the weekday of a year before 100 as that year, not 19xx', () => {
     expect(weekdayOf('0026-11-17')).toBe(2);
     expect(classDates('0026-11-17', 3)).toEqual(['0026-11-17', '0026-11-24', '0026-12-01']);

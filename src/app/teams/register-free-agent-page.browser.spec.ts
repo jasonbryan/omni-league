@@ -35,7 +35,6 @@ async function registered(o: Awaited<ReturnType<typeof open>>): Promise<void> {
   expect(o.submitButton()!.textContent).toContain('Opening checkout…');
 }
 
-/** The link back, then the form's button or the card's own links. */
 const STATES = [
   { state: 'pay', show: () => open(), stops: 2 },
   {

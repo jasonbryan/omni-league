@@ -21,7 +21,6 @@ export interface PreviewDay {
   date: string;
   heading: string;
   games: PreviewGame[];
-  /** The teams in the round robin with no game that day, as a sentence; `null` when all play. */
   byes: string | null;
 }
 
@@ -29,9 +28,7 @@ export interface Preview {
   summary: string;
   notes: string[];
   days: PreviewDay[];
-  /** How many games would be made; 0 when none can be. */
   count: number;
-  /** Set when the settings are complete and still make no games. */
   blocked: boolean;
 }
 

@@ -1,4 +1,3 @@
-// Node built-ins only: the `scope` step runs before setup-node, on the Node the runner image ships.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,13 +8,10 @@ const CODE_FILE = /\.[cm]?[jt]s$/;
 const TYPESCRIPT_FILE = /\.[cm]?ts$/;
 const ROOT_MARKDOWN = /^[^/]+\.md$/;
 
-// A PR's own copy of these runs, so a change to one of these runs every check.
 const CI_FILES = ['.github/workflows/ci.yml', '.github/workflows/e2e.yml', 'scripts/ci-scope.mjs'];
 
-// Docs that Convex and Angular tests read: a change to one must run those tests.
 export const APP_TEST_INPUTS = ['docs/process/hosting.md'];
 
-// Docs and design files that script tests read: a change to one must run `test:scripts`.
 export const TOOLING_TEST_INPUTS = [
   'docs/conventions/angular.md',
   'design/demo-logos/',
@@ -24,7 +20,6 @@ export const TOOLING_TEST_INPUTS = [
   'design/mockups/80-app-icon.html',
 ];
 
-// git quotes non-ASCII names, so a quoted path is not plain.
 function isPlainPath(path) {
   return (
     path !== '' &&
@@ -48,7 +43,6 @@ const SCRIPT_JOIN = new RegExp(
 );
 const RELATIVE_IMPORT = /(?:from\s*|import\s*\(\s*|require\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 
-/** @param {string} dir @returns {string[]} */
 function filesBelow(dir, prefix = dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory()
@@ -57,10 +51,6 @@ function filesBelow(dir, prefix = dir) {
   );
 }
 
-/**
- * @param {string} root
- * @returns {Set<string>}
- */
 export function deriveAppScripts(root) {
   const read = (path) => readFileSync(join(root, path), 'utf8');
   const sources = [
@@ -69,7 +59,6 @@ export function deriveAppScripts(root) {
   ];
   const found = new Set();
   const queue = [];
-  // A referenced path counts even when missing: deleting a script the build still names is an app change.
   const add = (path) => {
     if (found.has(path) || /\.test\.[cm]?[jt]s$/.test(path)) return;
     found.add(path);
@@ -84,7 +73,7 @@ export function deriveAppScripts(root) {
     throw new Error('no script is referenced; the reference files are unreadable');
   for (const file of CI_FILES) if (file.startsWith('scripts/')) add(file);
   while (queue.length > 0) {
-    const path = /** @type {string} */ (queue.pop());
+    const path = queue.pop();
     const text = read(path);
     for (const match of text.matchAll(SCRIPT_PATH)) add(`scripts/${match[1]}`);
     for (const match of text.matchAll(SCRIPT_JOIN)) add(`scripts/${match[1]}`);
@@ -98,11 +87,6 @@ export function deriveAppScripts(root) {
   return found;
 }
 
-/**
- * @param {string[] | undefined} files
- * @param {{ event?: string, base?: string, appScripts?: Iterable<string> }} [context]
- * @returns {{ scope: 'docs' | 'tooling' | 'app', typecheck: boolean }}
- */
 export function classify(files, { event, base, appScripts = [] } = {}) {
   const appOnly = new Set(appScripts);
   const everything = { scope: 'app', typecheck: true };
@@ -140,7 +124,6 @@ export function formatOutputs({ scope, typecheck }) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = readFileSync(0, 'utf8').split('\n').filter(Boolean);
   const context = { event: process.env.GITHUB_EVENT_NAME, base: process.env.GITHUB_BASE_REF };
-  /** @type {Iterable<string> | undefined} */
   let appScripts;
   try {
     appScripts = deriveAppScripts(join(import.meta.dirname, '..'));

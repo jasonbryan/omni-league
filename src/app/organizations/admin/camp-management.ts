@@ -614,7 +614,6 @@ export class CampManagement {
     effect(() => this.settleWithoutCoaches());
   }
 
-  /** Waits for a running Undo, whose failure would otherwise be told to no one. */
   private clearNotices(): boolean {
     if (this.savedNotices().some((notice) => notice.undoing())) return false;
     this.notice.set(null);
@@ -641,7 +640,6 @@ export class CampManagement {
     });
   }
 
-  /** The panel stays while the other value holds typing or its Undo runs, so a save never discards either. */
   protected rowSaved(value: 'places' | 'price', change: SavedChange): void {
     this.rowSaves.add(value, change);
     if (this.placesEditor()?.unsaved() || this.priceEditor()?.unsaved()) return;
@@ -707,7 +705,6 @@ export class CampManagement {
     return formatCalendarDate(row.registrationDeadline);
   }
 
-  /** The coaches section settles its own landings, and renders only once the program is ready. */
   private settleWithoutCoaches(): void {
     const state = this.state();
     if (state === 'loading' || state === 'ready') return;
@@ -756,7 +753,6 @@ export class CampManagement {
     try {
       await this.removeCall.run({ campSessionId: row.campSessionId });
       this.outcome.set({ kind: 'deleted', session: row });
-      // The Delete button that had focus goes with its row.
       this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());
     } catch (failure) {
       this.failure.set(this.deleteFailure(row, failure));
@@ -789,7 +785,6 @@ export class CampManagement {
         ...(session.priceCents !== undefined && { priceCents: session.priceCents }),
       });
       this.outcome.set({ kind: 'restored', name: session.name });
-      // The Undo button that had focus is gone.
       this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());
     } catch (failure) {
       this.undoNote.set(

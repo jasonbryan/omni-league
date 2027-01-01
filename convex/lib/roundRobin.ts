@@ -1,4 +1,3 @@
-// Imports only `convex/lib` files that import nothing from the server, so the page's preview and the server plan with the same code.
 import type { LeagueGameStatus } from './leagueGameInput';
 import { planPoolGames } from './pools';
 import { addCalendarDays } from './registration';
@@ -25,9 +24,7 @@ export interface PlannedGame<TeamId extends string = string, LocationId extends 
 
 export interface RoundRobinContext {
   today: string;
-  /** The season's games, drafts and published. */
   games: readonly ScheduledGame[];
-  /** How many more games the season can hold. */
   room: number;
 }
 
@@ -35,7 +32,6 @@ export type RoundRobinPlan<TeamId extends string = string, LocationId extends st
   | {
       kind: 'games';
       games: PlannedGame<TeamId, LocationId>[];
-      /** The most games a team may play in a day: over 1 only when the games do not fit otherwise. */
       dayLimit: number;
     }
   | { kind: 'complete' }
@@ -58,7 +54,6 @@ const teamsOf = <TeamId extends string>({
   teamBId,
 }: Pick<PlannedGame<TeamId>, 'teamAId' | 'teamBId'>) => [teamAId, teamBId] as const;
 
-/** Published games count whatever their date. A draft whose date has passed can't be published, so it counts for nothing. */
 const gamesThatCount = ({ games, today }: RoundRobinContext) =>
   games.filter(({ status, date }) => status === 'published' || date >= today);
 
@@ -79,7 +74,6 @@ function rounds(teamCount: number): (readonly [number, number])[][] {
   return byRound;
 }
 
-/** The games still missing, in the order they are to be played. Each round starts one game further along than the last, to vary who plays first. */
 function missingPairs<TeamId extends string>(
   teamIds: readonly TeamId[],
   meetings: number,
@@ -115,9 +109,7 @@ function* gameDates({
   }
 }
 
-/** The games on the schedule, and whether one more fits beside them. */
 class Board {
-  /** The lowest limit that lets in a team this one kept out. */
   nextLimit = Infinity;
   private readonly busyAt = new Set<string>();
   private readonly gamesOnDay = new Map<string, number>();
@@ -200,7 +192,6 @@ function inPlayingOrder<TeamId extends string, LocationId extends string>(
   );
 }
 
-/** A team on one game day. All its days share `timesPlayed`, its games at each start time over the season. */
 interface TeamDay {
   timesPlayed: number[];
   busyAt: Set<number>;
@@ -208,12 +199,10 @@ interface TeamDay {
 
 interface TimedGame<TeamId extends string, LocationId extends string> {
   game: PlannedGame<TeamId, LocationId>;
-  /** Its start time's place among the sorted ones. */
   time: number;
   teamDays: readonly TeamDay[];
 }
 
-/** Two games of a day. A team in both plays at both times whichever comes first, so it is in neither list. */
 interface Exchange<TeamId extends string, LocationId extends string> {
   one: TimedGame<TeamId, LocationId>;
   other: TimedGame<TeamId, LocationId>;
@@ -221,7 +210,6 @@ interface Exchange<TeamId extends string, LocationId extends string> {
   onlyInOther: readonly TeamDay[];
 }
 
-/** Half of what moving one game does to the sum of the teams' squared counts, which is least when the times are shared evenly. */
 function costOfMove(teamDays: readonly TeamDay[], from: number, to: number): number {
   let cost = 0;
   for (const { timesPlayed } of teamDays) cost += timesPlayed[to] - timesPlayed[from] + 1;
@@ -260,13 +248,10 @@ function exchangeIfWithin<TeamId extends string, LocationId extends string>(
   other.time = from;
 }
 
-/** Each pass lets in slightly worse exchanges, to leave a dead end, and then only better ones. */
 const TOLERANCES = [2, 0, -1];
 const MAX_PASSES = 300;
-/** Keeps the largest seasons quick, since the preview plans again on every change. */
 const MAX_EXCHANGES_TRIED = 300_000;
 
-/** Shares the start times among the teams by exchanging games of the same day, so each day keeps its games and its slots. */
 function shareStartTimes<TeamId extends string, LocationId extends string>(
   placed: readonly PlannedGame<TeamId, LocationId>[],
   settings: RoundRobinSettings<TeamId, LocationId>,
@@ -311,7 +296,6 @@ function shareStartTimes<TeamId extends string, LocationId extends string>(
   const unevenness = () =>
     [...timesPlayedBy.values()].flat().reduce((sum, count) => sum + count ** 2, 0);
 
-  /** No exchange can improve on this, since it leaves the number of games at each time as it is. */
   const isEven = () =>
     startTimes.every((_, time) => {
       const counts = settings.teamIds.map((team) => timesPlayedBy.get(team)?.[time] ?? 0);
@@ -331,7 +315,6 @@ function shareStartTimes<TeamId extends string, LocationId extends string>(
   return inPlayingOrder(best.games, settings.locationIds);
 }
 
-/** The settings must have passed `checkRoundRobinSettings`. */
 export function planRoundRobin<TeamId extends string, LocationId extends string>(
   settings: RoundRobinSettings<TeamId, LocationId>,
   context: RoundRobinContext,
@@ -364,7 +347,6 @@ export interface RoundRobinStart {
   today: string;
   startDate: string;
   endDate: string;
-  /** The league's, in the order the form lists them. */
   locationIds: readonly string[];
   games: readonly ScheduledGame[];
 }
@@ -396,7 +378,6 @@ function fewestMeetings(games: readonly ScheduledGame[]): number {
   return games.length === 0 ? 1 : Math.max(1, fewest);
 }
 
-/** What the form opens with: what the season's games already use, or what is left to choose. */
 export function startingRoundRobin({
   today,
   startDate,

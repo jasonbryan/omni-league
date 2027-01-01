@@ -166,7 +166,6 @@ test.describe('who may open the admin area', () => {
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
         await expect(page.locator('body')).not.toContainText(LOCATIONS[0].name);
-        // The home sidebar lists the organizations this user belongs to, so the page itself is checked.
         await expect(main(page)).not.toContainText(tenant.name);
       }
       expect(frames.join('\n')).toContain('organizations:getAdminContext');

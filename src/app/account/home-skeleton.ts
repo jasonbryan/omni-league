@@ -55,7 +55,6 @@ import type { HomeShapeKind } from './home-shape';
   `,
 })
 export class HomeSkeleton {
-  /** The default, `list`, leaves out the next-step block, which most users never have. */
   readonly shape = input<HomeShapeKind>('list');
 
   protected readonly cards = [1, 2];

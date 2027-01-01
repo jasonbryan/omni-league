@@ -56,7 +56,6 @@ function invoiceEvent(
   };
 }
 
-/** Organization A's bill for $6.00, whose invoice Stripe has as `in_1`. */
 async function billWorld(fields: Partial<Doc<'platformBills'>> = {}) {
   const world = await paymentWorld();
   const platformBillId = await world.t.run((ctx) =>

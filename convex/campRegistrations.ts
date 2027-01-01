@@ -46,7 +46,6 @@ export const register = mutation({
       asked,
       ageConfirmed,
     });
-    // Anyone waiting holds the next place, so a place raised or freed goes to the waitlist, not to a new registration.
     if (campSessionPlacesLeft(session) === 0) {
       refuseRegistration({ code: 'sessionFull', message: CAMP_REGISTRATION_MESSAGES.sessionFull });
     }
@@ -83,7 +82,7 @@ const campForRegistrationValidator = v.object({
   ...placeOfferFields,
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a draft or unknown camp answers null, the caller is read only to say whether they hold a place, and no registrant field is returned.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getForRegistration = query({
   args: {
     orgSlug: v.string(),
@@ -98,7 +97,6 @@ export const getForRegistration = query({
     const organization = await findOrganizationBySlug(ctx, orgSlug);
     if (!organization) return null;
     const found = await findCampBySlugs(ctx, organization, campSlug);
-    // A draft answers like an unknown camp, so nothing says whether its slug exists.
     if (found?.program.status !== 'published') return null;
     const { program, camp } = found;
     const base = {
@@ -149,7 +147,7 @@ export const getForRegistration = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, found from ctx.auth (getCurrentUser); no argument names a user, and a signed-out caller gets an empty list.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMine = query({
   args: {},
   returns: v.array(campMineRowValidator),
@@ -159,7 +157,7 @@ export const listMine = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, and a signed-out caller gets an empty list.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMineForCamp = query({
   args: { orgSlug: v.string(), campSlug: v.string() },
   returns: v.array(v.id('campSessions')),
@@ -188,7 +186,7 @@ export const listMineForCamp = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, and a signed-out caller gets an empty list.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMyMinorsForCamp = query({
   args: { orgSlug: v.string(), campSlug: v.string() },
   returns: v.array(v.object({ sessionId: v.id('campSessions'), minorName: v.string() })),
@@ -206,7 +204,6 @@ export const listMyMinorsForCamp = query({
     const held = [];
     for (const session of sessions) {
       const registrations = await minorRegistrationsOf(ctx, session._id, user._id);
-      // The index orders by name; the guardian reads them in the order they were registered.
       registrations.sort((a, b) => a._creationTime - b._creationTime);
       for (const registration of registrations) {
         if (registration.participant.kind === 'minor') {
@@ -218,8 +215,7 @@ export const listMyMinorsForCamp = query({
   },
 });
 
-/** Beside `listMineForCamp`, whose bare ids an open tab reads. Home, where a payment is made, shows no ended session. */
-// eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, and a signed-out caller gets an empty list.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listPaymentDueForCamp = query({
   args: { orgSlug: v.string(), campSlug: v.string() },
   returns: v.array(v.id('campSessions')),

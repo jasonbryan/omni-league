@@ -70,7 +70,6 @@ export class TrainingPage {
   );
 
   constructor() {
-    // Providers are created on first use; the landings must listen from the arrival, not from when the management view renders.
     inject(TrainingScheduleLanding);
     inject(AddCoachLanding);
     inject(CoachesLanding);

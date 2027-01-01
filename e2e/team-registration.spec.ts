@@ -155,7 +155,6 @@ const removeDialog = (page: Page) => page.getByRole('alertdialog');
 const rosterStatus = (page: Page) =>
   page.locator('section[aria-labelledby="roster-heading"] [role="status"]');
 
-/** The viewer is the captain unless `organizer` is set; `firstPlayerPage` is a signed-in page for the first player, whose context the caller closes. */
 async function rosterOfThree(
   page: Page,
   {
@@ -221,8 +220,6 @@ test.describe('team page: removing a player', () => {
       'They’ll lose access to the team page. You can invite them again later.',
     );
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
-    // The modal holds focus, so the page-wide Tab walk (which expects to leave the page) does not
-    // apply: axe, and a Tab that cycles inside the dialog.
     expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
     await page.keyboard.press(tabKey(page));
     await expect(dialog.getByRole('button', { name: 'Remove player' })).toBeFocused();

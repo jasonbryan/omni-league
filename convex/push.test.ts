@@ -205,7 +205,6 @@ describe('push.subscribe', () => {
         subscription(`https://fcm.googleapis.com/fcm/send/a-${String(i)}`),
       );
     }
-    // Seen again, so a-1 is now the least recently seen.
     vi.setSystemTime(NOW + 20_000);
     await s.a.mutation(api.push.subscribe, subscription('https://fcm.googleapis.com/fcm/send/a-0'));
     vi.setSystemTime(NOW + 30_000);
@@ -561,7 +560,6 @@ describe('push.pruneUnseen', () => {
 
   test('deletes 250 unused rows past 150 kept older ones, at most 100 per run', async () => {
     const s = await setup();
-    // The kept rows sort first in by_lastSeenAt, so a run that started over each time would never reach the rest.
     await insertRows(s, [
       ...Array.from({ length: 150 }, (_, i) => ({
         name: `kept-${i}`,

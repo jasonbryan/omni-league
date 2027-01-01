@@ -18,29 +18,19 @@ import type { ConfirmAlertView } from './confirm-dialog';
 import { heldRow } from './held-row';
 
 interface RowPanelOptions<Row> {
-  /** The query parameter that holds the id of the open row. */
   parameter: string;
-  /** `undefined` until the list has answered. */
   rows: () => readonly Row[] | undefined;
   idOf: (row: Row) => string;
   panel: () => FormPanel | undefined;
-  /** Moves focus once the panel has closed and its row has gone. */
   focusWithoutRow: () => void;
-  /** Moves focus to where the page shows `failure`. */
   focusFailure: () => void;
 }
 
-/** Kept in the history entry, so closing goes back over it after a reload too. */
 const OPENED_FROM_LIST = { openedFromList: true };
 
 const wasOpenedFromList = (state: unknown): boolean =>
   typeof state === 'object' && state !== null && 'openedFromList' in state;
 
-/**
- * The panel about one row of a list, which the address names, so it can be opened directly and Back closes it.
- * Closing it takes the row out of the address, so Back never opens a finished panel.
- * Create it in an injection context. Each row is a control with the row's id in `data-row`.
- */
 export class RowPanel<Row> {
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
@@ -55,12 +45,9 @@ export class RowPanel<Row> {
   private readonly workingId = signal<string | null>(null);
   private closedByBack = false;
 
-  /** The row as the list has it now, or had it last. */
   readonly row: Signal<Row | null>;
   readonly isWorking = computed(() => this.workingId() !== null);
-  /** Why a change failed, for the page to show when no panel can. */
   readonly failure = signal<ConfirmAlertView | null>(null);
-  /** Someone else took the row away. The viewer's own change can take it from the list before its reply. */
   readonly isGone = computed(() => {
     const id = this.shownId();
     return id !== null && id !== this.workingId() && this.has(id) === false;
@@ -88,7 +75,6 @@ export class RowPanel<Row> {
     });
   }
 
-  /** For the panel's own `closed`. */
   closed(): void {
     const id = this.shownId();
     const byBack = this.closedByBack;
@@ -99,18 +85,15 @@ export class RowPanel<Row> {
     }
     const next = this.inAddress();
     if (next === null) return;
-    // Forward can come before the panel that Back closed has gone.
     if (byBack) this.show(next);
     else this.leaveAddress();
   }
 
-  /** The viewer's own change to the row is on its way. */
   started(row: Row): void {
     this.failure.set(null);
     this.workingId.set(this.options.idOf(row));
   }
 
-  /** The change failed. `sayInPanel` answers whether the panel could say why. If not, the page says `onPage`. */
   failed(row: Row, sayInPanel: () => boolean, onPage: ConfirmAlertView): void {
     this.workingId.set(null);
     if (this.destroyRef.destroyed || (this.shows(row) && sayInPanel())) return;
@@ -119,7 +102,6 @@ export class RowPanel<Row> {
     if (takesFocus) this.afterRender(() => this.options.focusFailure());
   }
 
-  /** The change worked: the panel closes, if Back has not closed it, and then the page says so. `focusSaid` is for a row that the change takes away. */
   finished(row: Row, say: () => void, focusSaid?: () => void): void {
     const done = (takesFocus: boolean) => {
       this.workingId.set(null);
@@ -137,7 +119,6 @@ export class RowPanel<Row> {
     });
   }
 
-  /** Focus is where the closed panel left it, so nobody has moved to another control. */
   private isFocusFree(row: Row): boolean {
     const holder = this.document.activeElement;
     return holder === this.document.body || holder === this.controlOf(row);

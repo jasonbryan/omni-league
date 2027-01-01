@@ -23,7 +23,6 @@ env:
 jobs:
   scope:
     name: scope
-    # Drafts and the cache-warming push run no check.
     if: ${{ github.event_name != 'push' && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -37,8 +36,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      # --no-renames lists both paths of a rename, so moving an app file into docs/ is an app change.
-      # pipefail: a failed git diff fails the pipeline, so the warning branch runs.
       - name: scope
         id: scope
         run: |
@@ -71,7 +68,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      # Every npm Dependabot cooldown window must equal .npmrc min-release-age.
       - name: release age
         shell: sh
         run: |
@@ -90,7 +86,6 @@ jobs:
             echo "::error file=.npmrc::min-release-age is not a whole number of days"
             exit 1
           fi
-          # The header value may be quoted, carry a trailing comment, or end in CR.
           npm_block="$(awk '/^[[:space:]]*-[[:space:]]*package-ecosystem:/ { v = $0; sub(/^[^:]*:/, "", v); sub(/#.*/, "", v); gsub(/[^A-Za-z0-9_-]/, "", v); in_npm = (v == "npm") } in_npm' .github/dependabot.yml)"
           if [ -z "$npm_block" ]; then
             echo "::error file=.github/dependabot.yml::no package-ecosystem: npm entry found"
@@ -111,7 +106,6 @@ jobs:
             echo "Every npm cooldown window equals min-release-age=${age}."
           fi
           exit "$status"
-      # !cancelled() lets setup-node and install run after a release age failure.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         id: setup-node
         if: ${{ !cancelled() }}
@@ -121,7 +115,6 @@ jobs:
         id: install
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: npm ci
-      # Every check below runs even when an earlier one failed, so one run reports them all.
       - name: format:check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run format:check
@@ -134,7 +127,6 @@ jobs:
       - name: build
         if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.app == 'true' }}
         run: npm run build
-      # Checksum-verified binary instead of an action; version and hash are bumped by hand.
       - name: actionlint
         if: ${{ !cancelled() && needs.scope.outputs.checks == 'true' }}
         run: |
@@ -164,8 +156,6 @@ jobs:
           node-version-file: package.json
       - name: install
         run: npm ci
-      # test:browser runs in Chromium. build-icons.test.mjs re-renders the icons in it, and skips that check without it.
-      # The launch check fails here, where a missing library would otherwise skip that test.
       - name: chromium
         if: ${{ contains(fromJSON('["test:scripts", "test:browser"]'), matrix.suite) && needs.scope.outputs.app == 'true' }}
         run: |
@@ -185,8 +175,6 @@ jobs:
   ci:
     name: ci
     needs: [scope, static, suite, e2e]
-    # always(): GitHub counts a skipped required check as passed, so a draft or cancelled run must
-    # fail here.
     if: ${{ always() && github.event_name != 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -208,8 +196,6 @@ jobs:
 
   warm-cache:
     name: warm-cache
-    # Runs on main only when the lockfile or this workflow changes, so that PR
-    # runs restore main's npm cache (a PR run cannot restore another PR's cache).
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

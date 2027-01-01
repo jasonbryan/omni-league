@@ -5,7 +5,6 @@ import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 
 export interface PublishableType {
-  /** A failed or offline answer stops the wait and leaves the type open, because the server still refuses a publish. */
   readonly waiting: Signal<boolean>;
   readonly closed: Signal<boolean>;
 }

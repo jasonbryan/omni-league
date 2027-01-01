@@ -1,4 +1,3 @@
-// Imports only `convex/values` and other `convex/lib` files that do the same, so the app can import it.
 import { checkCoachText, COACH_MESSAGES } from './coachInput';
 import { ORGANIZATION_MESSAGES } from './organizationInput';
 import {
@@ -17,7 +16,6 @@ export const MAX_TRAINING_AGE = 99;
 export type TrainingField =
   'name' | 'slug' | 'sport' | 'locations' | 'coachName' | 'minimumAge' | 'maximumAge';
 
-// The order of the page, which is the order focus follows to the first invalid field.
 export const TRAINING_FIELDS: readonly TrainingField[] = [
   'name',
   'slug',
@@ -74,11 +72,9 @@ export const TRAINING_MESSAGES = {
 export interface TrainingValues {
   name: string;
   slug: string;
-  /** `null` while none is chosen, which only the form can be in. */
   sport: Sport | null;
   locationCount: number;
   coachName: string;
-  /** `undefined` while none is entered, which is allowed; text that is not a number is `NaN`. */
   minimumAge: number | undefined;
   maximumAge: number | undefined;
 }

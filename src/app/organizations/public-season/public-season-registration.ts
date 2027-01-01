@@ -43,7 +43,6 @@ function nextOpenSeason(season: PublicSeasonData, nowMs: number): NextOpenSeason
 
 export type RegistrationKind = RegistrationCard['kind'];
 
-/** The card's open, full, or closed rule, from the facts a link carries, so the skeleton draws the kind the card will. */
 export function registrationKind(
   registration: { deadline: string; startDate: string; isFull: boolean },
   nowMs: number,
@@ -63,7 +62,6 @@ function waitlistNote(closes: string): string {
   return `Join the waitlist and an organizer offers you a place if one opens. Registration closes ${closes}.`;
 }
 
-/** The title and note of the open and full cards, shared by the card and its skeleton so the skeleton's bars wrap as the card's text does. */
 export function openOrFullLines(
   kind: 'open' | 'full',
   closes: string,
@@ -80,7 +78,6 @@ export function registrationLines(card: Extract<RegistrationCard, { kind: 'open'
   return openOrFullLines(card.kind, card.closes);
 }
 
-/** Undefined for a saved copy made before the query held the deadline: it cannot say whether registration is open. */
 export function registrationCard(
   season: PublicSeasonData,
   nowMs: number,

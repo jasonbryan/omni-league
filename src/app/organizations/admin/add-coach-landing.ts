@@ -12,7 +12,6 @@ function landingRule(wanted: string): FragmentLandingRule {
   };
 }
 
-/** Provided by the camp page and the training page, which render the coaches only once the program has answered. */
 @Injectable()
 export class AddCoachLanding extends FragmentLanding {
   constructor() {
@@ -20,7 +19,6 @@ export class AddCoachLanding extends FragmentLanding {
   }
 }
 
-/** Provided as `AddCoachLanding` is. */
 @Injectable()
 export class CoachesLanding extends FragmentLanding {
   constructor() {

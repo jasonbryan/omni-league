@@ -14,12 +14,9 @@ export interface RegistrationPayment {
   registrationId: string;
   target: FunctionArgs<typeof api.payments.start>;
   payment: Payment;
-  /** What paid classes took off the price of a series. */
   creditCents?: number | undefined;
   organizationName: string;
-  /** What is paid for, as Checkout names it. */
   subject: string;
-  /** The child it is for; `null` for the account holder. */
   who: string | null;
 }
 
@@ -34,7 +31,6 @@ export interface HomeProgramCard {
   where: string | null;
   who: string;
   waitlist: string | null;
-  /** `null` with no price, and while the person waits. */
   payment: RegistrationPayment | null;
   date: string;
 }
@@ -129,7 +125,6 @@ interface UpcomingClass {
   endTime: string;
 }
 
-/** A series' next class from the day it is today, not the day the server answered, which a query does not move on as time passes. */
 function nextClassOf(row: HomeTrainingRow, today: string): UpcomingClass | undefined {
   const classes = row.upcomingClasses ?? [
     { date: row.classDate, startTime: row.startTime, endTime: row.endTime },

@@ -16,7 +16,6 @@ export const AUTH_BASE_URL = new InjectionToken<string | null>('AUTH_BASE_URL', 
     normalizeConvexUrl(typeof __CONVEX_SITE_URL__ === 'undefined' ? null : __CONVEX_SITE_URL__),
 });
 
-/** Browser only. During a server render it is always `null`, so no auth code runs there. */
 export const AUTH_CLIENT = new InjectionToken<Promise<AuthClientLike> | null>('AUTH_CLIENT', {
   providedIn: 'root',
   factory: () => {

@@ -19,7 +19,6 @@ export type PromoteFailure =
   | { kind: 'overFeeLimit'; feeLimit: FeeLimit | null }
   | { kind: 'failed' };
 
-/** Only a refusal's code is read: any other failure's message is server detail the page never shows. */
 export function promoteFailureOf(error: unknown): PromoteFailure {
   if (!(error instanceof ConvexError)) return { kind: 'failed' };
   const data: unknown = error.data;

@@ -154,7 +154,6 @@ export class PublicBracket {
   }
 
   private readonly scrollers = viewChildren<ElementRef<HTMLElement>>('scroller');
-  /** Shown until the browser has measured the rounds, so a page with no script still carries the hint. */
   protected readonly overflows = signal(true);
 
   constructor() {

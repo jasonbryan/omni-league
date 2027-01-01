@@ -27,12 +27,10 @@ import {
   type TournamentWorld,
 } from './tournamentWorld.setup';
 
-/** The day after the Gulf Coast Beach Open's registration deadline. */
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
 const SEASON_SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'summer-2030' };
 
-/** Reads the list in more than one batch of 100. */
 const MANY = 230;
 
 beforeEach(() => {
@@ -47,7 +45,6 @@ type Who = Pick<Person, 'authUserId' | 'userId'>;
 const deleteAccount = (s: TournamentWorld, who: Who) =>
   s.t.run((ctx) => deleteUserRecord(ctx, who.authUserId));
 
-/** A user with no sign-in, for the many rows a test writes straight into the tables. */
 async function bystander(s: TournamentWorld, name: string): Promise<Who> {
   const authUserId = `auth-${name}`;
   const userId = await s.t.run((ctx) =>
@@ -137,7 +134,6 @@ const inviteBy = (s: TournamentWorld, who: Person, teamId: Id<'teams'>, email: s
 const refusalOf = (failure: unknown) =>
   failure instanceof ConvexError ? (failure.data as Record<string, unknown>) : failure;
 
-/** Four teams make two semifinals and a final. */
 async function fourTournamentTeams(s: TournamentWorld) {
   const teamIds = {
     crabs: await tournamentTeam(s, 'Sand Crabs', s.captain),
@@ -169,7 +165,6 @@ const gameOf = (s: TournamentWorld, teamId: Id<'teams'>) =>
 const isBracketCreated = (s: TournamentWorld) =>
   s.t.run(async (ctx) => (await ctx.db.query('tournamentGames').first()) !== null);
 
-/** One rostered row per team, written straight into the table, for the tests that need more rows than the writers make. */
 const rosterRow = (s: TournamentWorld, teamId: Id<'teams'>, userId: Id<'users'>) =>
   s.t.run((ctx) =>
     ctx.db.insert('rosterEntries', {
@@ -277,7 +272,6 @@ describe('deleting an account removes its roster entries', () => {
 });
 
 describe('deleting an account removes its stat lines', () => {
-  /** Teams of `captain` and `rival`, whose game has a line for every entry given. */
   async function gameWithLines(s: TournamentWorld) {
     const sharks = await seasonTeam(s, 'Sharks', s.captain);
     const rays = await seasonTeam(s, 'Rays', s.rival);

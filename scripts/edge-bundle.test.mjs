@@ -12,9 +12,6 @@ const IMPORT = 'import of a Node filesystem module (fs, path, or module)';
 const BARE = 'import of a package outside the allow-list';
 const REQUIRE = 'require of a Node filesystem module (fs, path, or module)';
 
-// The construct that failed every SSR request on Netlify Edge: `convex/browser`'s `node`
-// entry (dist/esm/browser/simple_client-node.js), as published and as minified into
-// main.server.mjs by the production build.
 const CONVEX_NODE_ENTRY =
   "import {createRequire} from 'module';import {resolve as nodePathResolve} from 'path';" +
   "const require=createRequire(nodePathResolve('.'));";

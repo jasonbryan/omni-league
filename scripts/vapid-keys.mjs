@@ -1,5 +1,3 @@
-// Prints the public key and the path only, so the private key never reaches a terminal, a log, or an
-// agent transcript.
 import { open, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
@@ -8,16 +6,11 @@ const REPOSITORY = join(import.meta.dirname, '..');
 
 class UsageError extends Error {}
 
-/**
- * @param {string[]} argv
- * @returns {string}
- */
 function parseOut(argv) {
   if (argv.length !== 2 || argv[0] !== '--out' || !argv[1]) throw new UsageError(USAGE);
   return argv[1];
 }
 
-/** @param {string} path */
 async function isInsideRepository(path) {
   const repository = await realpath(REPOSITORY);
   const parent = await realpath(dirname(path));
@@ -25,7 +18,6 @@ async function isInsideRepository(path) {
   return !fromRepository.startsWith('..') && !isAbsolute(fromRepository);
 }
 
-/** @returns {Promise<{ publicKey: string, privateKey: string }>} */
 async function generatePair() {
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
     'sign',
@@ -37,7 +29,6 @@ async function generatePair() {
   return { publicKey: Buffer.from(raw).toString('base64url'), privateKey: jwk.d };
 }
 
-/** @param {string[]} argv */
 async function main(argv) {
   const out = resolve(parseOut(argv));
   if (await isInsideRepository(out)) {
@@ -46,7 +37,6 @@ async function main(argv) {
   const { publicKey, privateKey } = await generatePair();
   let file;
   try {
-    // `wx` refuses an existing file, and the mode applies from creation, so no other user can read it in between.
     file = await open(out, 'wx', 0o600);
   } catch (error) {
     if (error.code === 'EEXIST')

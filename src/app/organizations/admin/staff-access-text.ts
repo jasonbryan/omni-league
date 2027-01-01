@@ -3,7 +3,6 @@ import { isOrganizationWide } from '../../../../convex/lib/permissions';
 import { ROLE_LABEL } from '../staff-roles';
 import { hasNoAccess, managedNames, staffSummary, type StaffAccess } from './staff-access';
 
-/** What a member or an invite gives, for a panel that does not change it. The coaching is apart, with its links. */
 @Component({
   selector: 'app-staff-access-text',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -31,7 +30,6 @@ export class StaffAccessText {
   readonly access = input.required<StaffAccess>();
 
   protected readonly runs = computed(() => managedNames(this.access()));
-  /** A coach alone has the coaching to show, and no role to name. */
   protected readonly roleText = computed(() => {
     const access = this.access();
     if (hasNoAccess(access)) return staffSummary(access);

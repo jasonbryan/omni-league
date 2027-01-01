@@ -23,7 +23,6 @@ export const appRoutes: Routes = [
       import('./notifications/notifications-page').then((m) => m.NotificationsPage),
   },
   {
-    // Ahead of the admin area's `organizations/:slug`; the reserved slug `new` keeps the two apart.
     path: 'organizations/new',
     title: 'Create an organization | Omni League',
     canActivate: [requireSignedIn],
@@ -31,7 +30,6 @@ export const appRoutes: Routes = [
       import('./organizations/create-organization-page').then((m) => m.CreateOrganizationPage),
   },
   {
-    // Ahead of the admin area, whose `organizations/:slug` is a shorter prefix of the same URL space.
     path: 'organizations/:orgSlug/leagues/:leagueSlug',
     title: 'League | Omni League',
     canActivate: [requireSignedIn],
@@ -45,14 +43,12 @@ export const appRoutes: Routes = [
       import('./organizations/season-management/season-page').then((m) => m.SeasonPage),
   },
   {
-    // No guard: an unknown tournament shows the not-found view before any sign-in, and the page sends a signed-out visitor to sign in. Ahead of the admin area, whose `organizations/:slug` is a shorter prefix of the same URL space.
     path: 'organizations/:orgSlug/tournaments/:tournamentSlug/register',
     title: 'Register a team | Omni League',
     loadComponent: () =>
       import('./teams/register-tournament-team-page').then((m) => m.RegisterTournamentTeamPage),
   },
   {
-    // Outside the admin area, which is for admins only: an organizer assigned to the tournament opens it too.
     path: 'organizations/:orgSlug/tournaments/:tournamentSlug',
     title: 'Tournament | Omni League',
     canActivate: [requireSignedIn],
@@ -60,14 +56,12 @@ export const appRoutes: Routes = [
       import('./organizations/admin/tournament-page').then((m) => m.TournamentPage),
   },
   {
-    // No guard: an unknown camp shows the not-found view before any sign-in, and the page sends a signed-out visitor to sign in. Ahead of the admin area, whose `organizations/:slug` is a shorter prefix of the same URL space.
     path: 'organizations/:orgSlug/camps/:campSlug/register',
     title: 'Register for a camp session | Omni League',
     loadComponent: () =>
       import('./organizations/register-camp/register-camp-page').then((m) => m.RegisterCampPage),
   },
   {
-    // No guard, for the reason the camp register route has none.
     path: 'organizations/:orgSlug/training/:trainingSlug/register',
     title: 'Register for a training series | Omni League',
     loadComponent: () =>
@@ -76,14 +70,12 @@ export const appRoutes: Routes = [
       ),
   },
   {
-    // Outside the admin area, which is for admins only: an organizer assigned to the training program opens it too.
     path: 'organizations/:orgSlug/training/:trainingSlug',
     title: 'Training program | Omni League',
     canActivate: [requireSignedIn],
     loadComponent: () => import('./organizations/admin/training-page').then((m) => m.TrainingPage),
   },
   {
-    // Outside the admin area, which is for admins only: an organizer assigned to the camp opens it too.
     path: 'organizations/:orgSlug/camps/:campSlug',
     title: 'Camp | Omni League',
     canActivate: [requireSignedIn],
@@ -150,13 +142,11 @@ export const appRoutes: Routes = [
     ],
   },
   {
-    // No guard: an unknown season shows the not-found view before any sign-in, and the page sends a signed-out visitor to sign in.
     path: 'register/:orgSlug/:leagueSlug/:seasonSlug/team',
     title: 'Register a team | Omni League',
     loadComponent: () => import('./teams/register-team-page').then((m) => m.RegisterTeamPage),
   },
   {
-    // No guard: an unknown season shows the not-found view before any sign-in, and the page sends a signed-out visitor to sign in.
     path: 'register/:orgSlug/:leagueSlug/:seasonSlug/free-agent',
     title: 'Register as a free agent | Omni League',
     loadComponent: () =>

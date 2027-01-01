@@ -30,7 +30,6 @@ function parentKind({ tournamentName, programName }: Group): FeeParentKind {
   return programName === undefined ? 'season' : 'program';
 }
 
-/** Answers for itself, so a bill that fails to load leaves the rest of the page usable. */
 @Component({
   selector: 'app-next-bill-section',
   imports: [AdminAlert, HlmCard, HlmSkeleton, OfflineLine],
@@ -145,7 +144,6 @@ function parentKind({ tournamentName, programName }: Group): FeeParentKind {
 export class NextBillSection {
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly retryHref = input.required<string>();
-  /** Whether the content above has its final height, so the section does not show and then move. */
   readonly ready = input.required<boolean>();
 
   protected readonly hasShown = shownOnceReady(() => ({
@@ -165,7 +163,6 @@ export class NextBillSection {
   protected readonly failed = computed(() => this.query.error() !== undefined);
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.query]);
 
-  /** False while the skeleton shows, whose height an answer can change. */
   readonly settled = computed(() => this.bill() !== undefined || this.failed() || this.offline());
 
   protected readonly parentName = (group: Group) =>

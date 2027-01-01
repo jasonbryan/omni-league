@@ -1,7 +1,3 @@
-// The date that ends place reuse is only as good as its writer: `convex/lib/leagueGameWrites.ts` alone
-// writes a season's games, their score reports, and the season's earliest published game date. The rule
-// that only active players have stat lines is only as good as theirs: `convex/lib/statLineWrites.ts`.
-
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -14,7 +10,6 @@ const WRITER = 'convex/lib/leagueGameWrites.ts';
 
 const STAT_LINE_WRITER = 'convex/lib/statLineWrites.ts';
 
-/** The one file that writes each table. */
 const WRITER_OF = new Map([
   ['leagueGames', WRITER],
   ['leagueScoreReports', WRITER],
@@ -31,7 +26,6 @@ function sourceFiles(dir) {
   });
 }
 
-/** `db.patch('table', …)`, as `ctx.db` or a `db` of its own, and nothing else that has a method of that name. */
 const isDatabaseWrite = (node) => {
   if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return false;
   const { name, expression: target } = node.expression;
@@ -47,7 +41,6 @@ const namesField = (node) =>
 const contains = (node, test) =>
   test(node) || ts.forEachChild(node, (child) => contains(child, test)) === true;
 
-/** The names of the file's variables that hold an object with the field. */
 function carriersIn(tree) {
   const names = new Set();
   const visit = (node) => {
@@ -65,7 +58,6 @@ function carriersIn(tree) {
   return names;
 }
 
-/** A write to a table of another file's, or one that carries the field to any table outside its writer. A query that returns the field writes nothing. */
 const isStray = (file, node, carriers) =>
   isDatabaseWrite(node) &&
   node.arguments.some(
@@ -80,7 +72,6 @@ const isStray = (file, node, carriers) =>
         )),
   );
 
-/** What only another file may write, as `path:line`. */
 function strayWrites(file, source) {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const carriers = carriersIn(tree);

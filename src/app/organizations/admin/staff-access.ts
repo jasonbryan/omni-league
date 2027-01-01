@@ -11,13 +11,11 @@ import type { ConfirmAlertView } from './confirm-dialog';
 export type MemberRow = FunctionReturnType<typeof api.memberships.listForOrganization>[number];
 export type CoachedProgram = NonNullable<MemberRow['coaches']>[number];
 
-/** What a member, or a pending invite, gives. */
 export type StaffAccess = Pick<
   MemberRow,
   'role' | 'leagueNames' | 'tournamentNames' | 'campNames' | 'trainingNames' | 'coaches'
 >;
 
-/** What the server holds, and compares a change with. */
 export interface StoredAccess extends ChosenIds {
   role: Role;
 }
@@ -25,7 +23,6 @@ export interface StoredAccess extends ChosenIds {
 export interface StaffChange {
   member: MemberRow;
   role: StaffRole;
-  /** Empty for every role but Manager. */
   chosen: ChosenIds;
 }
 
@@ -42,7 +39,6 @@ export function storedAccess({ role, leagueIds = [], programIds = [] }: MemberRo
   return { role, leagueIds, programIds };
 }
 
-/** On the staff with nothing to do, after everything they managed went. */
 export function hasNoAccess(access: StaffAccess): boolean {
   return (
     !isOrganizationWide(access.role) &&
@@ -57,7 +53,6 @@ export function sameIds(a: ChosenIds, b: ChosenIds): boolean {
   return left.size === right.size && [...left].every((id) => right.has(id));
 }
 
-/** The leagues and programs a manager runs, by name. */
 export function managedNames(access: StaffAccess): string[] {
   if (isOrganizationWide(access.role)) return [];
   const { leagueNames, tournamentNames = [], campNames = [], trainingNames = [] } = access;
@@ -69,11 +64,9 @@ export function staffRoleOf(access: StaffAccess): StaffRole {
   return managesNothing && !hasNoAccess(access) ? 'coach' : access.role;
 }
 
-/** One name, or how many there are. */
 const nameOrCount = (names: readonly string[]): string =>
   names.length === 1 ? names[0] : `${names.length} programs`;
 
-/** The one line that a row of the list says about someone. */
 export function staffSummary(access: StaffAccess): string {
   const { role, coaches = [], campNames = [], trainingNames = [] } = access;
   const managed = managedNames(access);
@@ -90,16 +83,13 @@ export function staffSummary(access: StaffAccess): string {
   return `Manager of ${nameOrCount(managed)}${alsoCoaches}`;
 }
 
-/** The `code` of a refusal the server words itself. */
 export function codeOf(failure: unknown): unknown {
   const data: unknown = failure instanceof ConvexError ? failure.data : null;
   return typeof data === 'object' && data !== null && 'code' in data ? data.code : null;
 }
 
-/** The server's reason, or `null` for a failure that has none. */
 export function refusalText(failure: unknown, name: string): string | null {
   const code = codeOf(failure);
-  // Only someone left with nothing to manage is refused for it, and they coached when the page read the list.
   if (code === 'leaguesEmpty') return `${name} no longer coaches anything.`;
   return typeof code === 'string' && code in ROLE_CHANGE_MESSAGES
     ? ROLE_CHANGE_MESSAGES[code as RoleChangeRefusal](name)

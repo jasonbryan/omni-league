@@ -24,7 +24,7 @@ export const PUSH_SUBSCRIPTION_INVALID_CODE = 'pushSubscriptionInvalid';
 export const PUSH_USER_CHANGED_CODE = 'pushUserChanged';
 export const PUSH_DEVICE_NOT_OWNED_CODE = 'pushDeviceNotOwned';
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: the VAPID public key is what every browser subscribes with, and the returns validator allows nothing else.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getConfig = query({
   args: {},
   returns: v.object({ vapidPublicKey: v.union(v.string(), v.null()) }),
@@ -67,7 +67,6 @@ export const subscribe = mutation({
   returns: v.id('users'),
   handler: async (ctx, { onlyFor, whileOwning, ...subscription }) => {
     const user = await requireUser(ctx);
-    // The Convex client re-sends an unfinished call under the identity it holds by then, which may be the next user's.
     if (onlyFor !== undefined && onlyFor !== user._id) {
       throw new ConvexError({ code: PUSH_USER_CHANGED_CODE });
     }
@@ -89,7 +88,6 @@ export const subscribe = mutation({
       await ctx.db.patch('pushSubscriptions', existing._id, fields);
       return user._id;
     }
-    // A row another user saved for this browser starts over as the caller's, with no send history.
     if (existing) await ctx.db.delete('pushSubscriptions', existing._id);
     await ctx.db.insert('pushSubscriptions', {
       ...fields,
@@ -195,7 +193,6 @@ function isUnused(row: Doc<'pushSubscriptions'>, cutoff: number): boolean {
   return row.lastSeenAt < cutoff && (row.lastSuccessAt === undefined || row.lastSuccessAt < cutoff);
 }
 
-// 404 and 410 arrive only on a send, so a row for a device that never gets one would otherwise stay.
 export const pruneUnseen = internalMutation({
   args: {
     cursor: v.optional(v.union(v.string(), v.null())),
@@ -204,7 +201,6 @@ export const pruneUnseen = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     if (env.IS_TEST === 'true') return null;
-    // Every page reads the same index range, so the cursor stays valid across runs.
     const cutoff = args.cutoff ?? Date.now() - UNSEEN_ROW_MAX_AGE_MS;
     const page = await ctx.db
       .query('pushSubscriptions')

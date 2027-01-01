@@ -1,7 +1,3 @@
-// A suspended host stops every process, so no timer fires while it sleeps, and at the wake every
-// test in flight times out at once. The only sign is a tick interval far longer than the tick. That
-// relies on `performance.now()` counting the sleep, as it does on macOS: where the clock stops in
-// sleep (Linux), timers stop with it, no test times out, and nothing is reported, which is correct.
 export const TICK_MS = 1_000;
 export const SUSPEND_GAP_MS = 10_000;
 
@@ -11,21 +7,6 @@ export function clockTime(epochMs) {
   return new Date(epochMs).toTimeString().slice(0, 8);
 }
 
-/**
- * @typedef {{ ms: number, from: number, to: number }} Suspension
- */
-
-/**
- * `awakeNow()` reads the clock itself, so a suspension that no tick has seen yet still counts.
- *
- * @param {{
- *   perfNow?: () => number,
- *   wallNow?: () => number,
- *   setInterval?: (callback: () => void, ms: number) => any,
- *   clearInterval?: (timer: any) => void,
- *   onSuspend?: (suspension: Suspension) => void,
- * }} [options]
- */
 export function watchSuspension({
   perfNow = () => performance.now(),
   wallNow = Date.now,
@@ -74,11 +55,6 @@ export function watchSuspension({
   };
 }
 
-/**
- * @template T
- * @param {() => Promise<T>} run
- * @param {Parameters<typeof watchSuspension>[0] & { error?: (line: string) => void }} [options]
- */
 export async function reportSuspensions(run, { error = console.error, ...clocks } = {}) {
   const watch = watchSuspension({
     ...clocks,

@@ -12,7 +12,6 @@ import { homeHeading } from './support/home';
 const LOCAL_ONLY = 'seeds a user or the throttle on the local Convex backend';
 const SIGN_IN_PATH = '/api/auth/sign-in/email';
 
-// Local runs have sending on, so the page offers reset; deployed previews have it off.
 const sendingOn = remoteBaseUrl === undefined;
 const FORGOT_LINK = '#forgot-password-link';
 const ALERT_RESET_LINK = '#form-error a[href^="/forgot-password"]';
@@ -60,8 +59,6 @@ async function signInAs(page: Page, user: TestUser, path = '/sign-in'): Promise<
 }
 
 test.describe('sign-in', () => {
-  // Remote runs: the production build's service worker would hide the auth requests these tests
-  // intercept and count.
   test.beforeEach(async ({ context }) => {
     if (remoteBaseUrl) await holdServiceWorkerRegistration(context);
   });
@@ -169,8 +166,6 @@ test.describe('sign-in', () => {
       return user;
     }
 
-    // The unknown address gets the same answer and needs no screenshot, focus or accessibility
-    // check, so it runs in one project; the known address runs at both widths with those checks.
     test('an unknown address: five 401s, then 429 with the wait, even for the correct password', async ({
       page,
     }) => {

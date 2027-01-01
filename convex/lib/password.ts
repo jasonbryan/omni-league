@@ -1,6 +1,3 @@
-// scrypt N=2^15, r=8, p=3 (32 MiB): an OWASP Password Storage Cheat Sheet setting, and the strongest
-// that fits the Convex runtime's 64 MB memory limit. `@noble/hashes` is pure JavaScript, so it runs
-// in the Convex V8 runtime. Each hash stores its parameters, so they can be raised later.
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { bytesToHex, hexToBytes, randomBytes } from '@noble/hashes/utils.js';
 
@@ -40,7 +37,6 @@ async function derive(
     r,
     p,
     dkLen,
-    // Without this, the library's 1 GiB default cap would reject the larger parameters `parse` accepts.
     maxmem: scryptWorkingMemoryBytes(r, logN) + SCRYPT_MAXMEM_HEADROOM_BYTES,
   });
 }
@@ -76,8 +72,6 @@ function parse(stored: string): Params | null {
   return { ...params, salt: hexToBytes(salt), key: hexToBytes(key) };
 }
 
-// A malformed hash never matches and never throws, so a bad row cannot turn a sign-in into a server
-// error.
 export async function verifyPassword({
   hash,
   password,
@@ -91,7 +85,6 @@ export async function verifyPassword({
   return constantTimeEqual(key, params.key);
 }
 
-// Lengths are not secret here: the stored key length is fixed.
 export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   let difference = 0;

@@ -2,7 +2,6 @@ import { text } from './admin-harness';
 
 const MARK = '[data-mark-offline-registration-id]';
 
-/** What the Payment cells of a list say, without the button that marks a price paid offline. */
 export const paymentTexts = (list: HTMLElement) =>
   [...list.querySelectorAll('[data-slot="registrant-payment"]')].map((cell) => {
     const copy = cell.cloneNode(true) as HTMLElement;

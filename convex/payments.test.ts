@@ -79,7 +79,6 @@ describe('payments.configured', () => {
   });
 
   test('is configured and not simulated when the key is set', async () => {
-    // Clearly fake and too short for Stripe's key format, so secret scanning never flags it.
     vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_fixture');
     const { a } = await setup();
     expect(await a.query(api.payments.configured, {})).toEqual({
@@ -118,7 +117,6 @@ async function refusal(call: Promise<unknown>): Promise<unknown> {
 
 const refusalCode = (code: PaymentRefusal) => code;
 
-/** The next Checkout Session create ends only when the test says so. */
 function holdNextCreate() {
   let finish!: (session: StripeCheckoutSession) => void;
   const session = new Promise<StripeCheckoutSession>((resolve) => {
@@ -149,7 +147,6 @@ function stubStripeFetch(respond: (paymentId: string) => { status: number; body:
 
 function useRealGateway() {
   vi.stubEnv('IS_TEST', undefined);
-  // Clearly fake and too short for Stripe's key format, so secret scanning never flags it.
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_fixture');
 }
 

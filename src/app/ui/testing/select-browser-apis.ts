@@ -6,7 +6,6 @@ class IdleResizeObserver {
   readonly disconnect = (): undefined => undefined;
 }
 
-/** jsdom has neither `ResizeObserver` (brain's trigger measures its width with it) nor `scrollIntoView` (an active option scrolls into view). Call it in a `describe` that opens a select. */
 export function stubSelectBrowserApis(): void {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', IdleResizeObserver);

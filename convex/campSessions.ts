@@ -15,7 +15,6 @@ import { sessionPriceLocked, setSessionPrice, takeNewSessionPrice } from './lib/
 import { deleteCampSession, insertCampSession } from './lib/tenantWrites';
 
 function refuse(error: CampSessionInputError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
@@ -67,7 +66,6 @@ export const listForCamp = query({
       registeredCount: v.number(),
       waitlistCount: v.number(),
       priceCents: v.optional(v.number()),
-      /** Set for a caller who may see payments, as the price is. */
       priceLocked: v.optional(v.boolean()),
     }),
   ),
@@ -114,7 +112,6 @@ export const setPrice = mutation({
   args: {
     campSessionId: v.id('campSessions'),
     priceCents: v.number(),
-    // What the organizer last saw, so a save never replaces a price someone else has set unseen.
     expected: v.object({ priceCents: v.number() }),
   },
   returns: v.null(),

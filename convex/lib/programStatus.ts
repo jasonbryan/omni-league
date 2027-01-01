@@ -1,4 +1,3 @@
-// Imports nothing from the server, so the badge and the archive check share one rule.
 import type { LeagueStatus } from './leagueStatus';
 import type { ProgramType } from './programs';
 import { dateAtUtcMinus12 } from './registration';
@@ -18,7 +17,6 @@ export function runsOf(dates: {
   return startDate === undefined || endDate === undefined ? [] : [{ startDate, endDate }];
 }
 
-/** A league stays open for its next season, so it is never Ended. */
 export const canEnd = (type: ProgramType): boolean => type !== 'league';
 
 export function programStatus(

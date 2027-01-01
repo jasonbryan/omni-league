@@ -63,7 +63,6 @@ export const SETS_PER_GAME_MESSAGES = {
 
 const setScoreValidator = v.object({ a: v.number(), b: v.number() });
 
-/** `a` is the first team of the game and `b` the second. */
 export const scoreValidator = v.union(
   v.object({ kind: v.literal('sets'), sets: v.array(setScoreValidator) }),
   v.object({ kind: v.literal('goals'), a: v.number(), b: v.number() }),
@@ -90,21 +89,18 @@ export function scoreKindOf(sport: Sport): ScoreKind {
 
 export const MAX_SCORE = 99;
 
-/** Per-sport defaults from the requirements (Schedule, scores, and standings): the owner may change them without restructuring. */
 export const FORFEIT_SCORES = {
   beachVolleyball: { winner: 21, loser: 0 },
   soccer: { winner: 3, loser: 0 },
   softball: { winner: 7, loser: 0 },
 } as const satisfies Record<Sport, { winner: number; loser: number }>;
 
-/** Whether a pool game may end level. A bracket game never may; beach volleyball cannot, because its sets each need a winner. */
 export const POOL_PLAY_TIES = {
   beachVolleyball: false,
   soccer: true,
   softball: true,
 } as const satisfies Record<Sport, boolean>;
 
-/** A run differential counts at most this many runs a game in softball's tiebreakers. */
 export const RUN_DIFFERENTIAL_CAP = 7;
 
 export type StandingsTiebreaker =
@@ -137,7 +133,6 @@ export interface StandingsRules {
   columns: readonly StandingsColumn[];
 }
 
-/** Per-sport defaults from the requirements (Schedule, scores, and standings): the owner may change them without restructuring. */
 export const STANDINGS_RULES = {
   beachVolleyball: {
     ranking: { kind: 'winPercentage', tieWorth: 0.5 },
@@ -161,7 +156,6 @@ export interface StatField {
   label: string;
 }
 
-/** Per-sport defaults: the owner may change them without restructuring. With an empty list, a stat line says only who played. */
 export const STAT_FIELDS: Readonly<Record<Sport, readonly StatField[]>> = {
   beachVolleyball: [
     { key: 'aces', label: 'Aces' },
@@ -209,7 +203,6 @@ const SET_FIELDS = ['set1', 'set2', 'set3'] as const;
 
 type Points = number | null;
 
-/** The rule for every number a person enters about a game. */
 export function wholeNumberIssue(value: number): string | null {
   const whole = Number.isInteger(value) && value >= 0 && value <= MAX_SCORE;
   return whole ? null : SCORE_MESSAGES.wholeNumber;
@@ -249,7 +242,6 @@ function setsIssue(
   const wins: [number, number] = [0, 0];
   for (const [index, set] of sets.entries()) {
     const number = index + 1;
-    // A set past the game's sets has no row on the page, so its refusal is about the whole score.
     const field = number > setsPerGame ? 'score' : (SET_FIELDS[number - 1] ?? 'score');
     if (wins[0] === toWin || wins[1] === toWin || number > setsPerGame) {
       return { field, message: SCORE_MESSAGES.extraSet(number) };

@@ -4,5 +4,4 @@ export const waitlistEntryStatusValidator = v.union(v.literal('waiting'), v.lite
 
 export type WaitlistEntryStatus = Infer<typeof waitlistEntryStatusValidator>;
 
-/** Positions and the organizer's list read at most this many waiting entries. */
 export const WAITLIST_READ_LIMIT = 200;

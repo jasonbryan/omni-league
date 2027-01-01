@@ -42,7 +42,6 @@ describe('registering as a free agent in a season with a player price', () => {
   const linkNamed = (name: string) =>
     [...o.page.querySelectorAll('main a')].find((link) => text(link) === name);
   const url = () => TestBed.inject(Router).url;
-  /** The server registers them; the page's own answer comes with it. */
   const registered = async () => {
     await o.answer(waiting(true));
     o.callsOf(REGISTER).at(-1)!.resolve(FREE_AGENT_ROW);

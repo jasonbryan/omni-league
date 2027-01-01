@@ -40,7 +40,6 @@ interface Change {
 const OFFLINE_TEXT = 'Sets per game is unchanged. Try again when you’re connected.';
 const FAILED_TEXT = 'Sets per game could not be changed. Try again.';
 
-/** A beach volleyball season's sets per game: chosen until the first score, then shown with the reason. */
 @Component({
   selector: 'app-season-sets-per-game',
   imports: [
@@ -172,7 +171,6 @@ export class SeasonSetsPerGame {
     } catch (failure) {
       if (failure instanceof ConvexOfflineError) return this.fail({ kind: 'offline' });
       const refusal = refusalOf(failure);
-      // A refusal says the season is not as the status left it.
       if (refusal) this.status.set(null);
       this.fail({ kind: 'failed', message: refusal?.message ?? FAILED_TEXT });
     } finally {
@@ -186,7 +184,6 @@ export class SeasonSetsPerGame {
     this.focusAfterRender(() => this.failureAlert()?.focus());
   }
 
-  /** The Undo button is gone, so a reply that arrives after the user went elsewhere leaves focus there. */
   private focusStatusUnlessMoved(): void {
     const active = this.document.activeElement;
     if (active === null || active === this.document.body) this.statusBox()?.nativeElement.focus();

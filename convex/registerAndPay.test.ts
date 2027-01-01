@@ -25,7 +25,6 @@ const UNAVAILABLE = { code: 'payments_unavailable', organizationName: 'Org A' };
 
 const routeOf = (world: PaymentWorld, who: Person) => registrationRoute(world.as(who), world);
 
-/** Every row a registration or a promotion writes. */
 const written = ({ t }: PaymentWorld) =>
   t.run(async (ctx) => ({
     teams: await ctx.db.query('teams').collect(),
@@ -276,7 +275,6 @@ describe('a tournament with a team price', () => {
   const tournament = (options: PaymentWorldOptions = {}) =>
     paymentWorld({ parent: 'tournament', teamPriceCents: 8_000, ...options });
 
-  /** What a tab opened before the waitlist sends. */
   const registerDirectly = ({ as }: PaymentWorld, who: Person, name = 'Net Results') =>
     as(who).mutation(api.teams.registerForTournament, { ...TOURNAMENT_SLUGS, name });
 

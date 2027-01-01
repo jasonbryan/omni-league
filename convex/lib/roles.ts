@@ -4,7 +4,6 @@ export const roleValidator = v.union(v.literal('owner'), v.literal('admin'), v.l
 
 export type Role = Infer<typeof roleValidator>;
 
-/** Someone's role in one camp or training program, as `programRole` answers it. */
 export const programRoleValidator = v.union(
   v.literal('owner'),
   v.literal('admin'),

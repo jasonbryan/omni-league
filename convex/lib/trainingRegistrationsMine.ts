@@ -14,28 +14,22 @@ import { classesToAttend } from './trainingRegistrationReads';
 import { positionIn, waitingQueueOf } from './trainingWaitlistQueue';
 
 export const trainingMineRowValidator = v.object({
-  /** The id of the registration or of the waiting entry, so each row of a list has its own key. */
   rowId: v.string(),
-  /** A series holds a place in every class; a class is one place. */
   kind: v.union(v.literal('series'), v.literal('class')),
   status: v.union(v.literal('registered'), v.literal('waiting')),
-  /** Set on a waiting row. */
   position: v.optional(v.number()),
   participant: participantValidator,
   organizationName: v.string(),
   organizationSlug: v.string(),
   trainingName: v.string(),
   trainingSlug: v.string(),
-  /** The class itself, or a series' next one as of this answer. */
   classDate: v.string(),
   startTime: v.string(),
   endTime: v.string(),
   locations: v.array(v.string()),
-  /** Set on a series: a query does not rerun as time passes, so the page picks the next class from these with its own clock. */
   upcomingClasses: v.optional(
     v.array(v.object({ date: v.string(), startTime: v.string(), endTime: v.string() })),
   ),
-  /** Set on a registration with a price. */
   payment: v.optional(
     v.object({ registrationId: v.id('trainingRegistrations'), ...registrationPaymentFields }),
   ),

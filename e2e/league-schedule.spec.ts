@@ -25,7 +25,6 @@ const FIRST_DATE = dateFromToday(3);
 const HELD_DATE = dateFromToday(10);
 const COURTS = 'North Beach Sand Courts';
 
-/** Unless its roster is full, Sunburnt is one player short, so it is not confirmed. */
 async function seedSeason(adminEmail: string, { fullRosters = false } = {}) {
   const { tenant, args } = newTenant({
     name: 'E2E Schedule',
@@ -82,7 +81,6 @@ const formStatus = (page: Page) => form(page).locator('[data-slot="game-status"]
 async function choose(page: Page, label: string, name: string): Promise<void> {
   await form(page).getByLabel(label).click();
   await page.getByRole('option', { name, exact: true }).click();
-  // A list that is still closing would be found by the next choice too.
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(form(page).getByLabel(label)).toHaveText(name);
 }
@@ -95,12 +93,10 @@ const runningAnimations = () =>
         playState === 'running' && effect?.getComputedTiming().endTime !== Infinity,
     ).length;
 
-/** `scan` runs at the phone's size, then axe alone at 1280px. */
 async function expectAccessibleAtBothWidths(
   page: Page,
   scan: (page: Page) => Promise<void> = expectAccessible,
 ): Promise<void> {
-  // A button that appears with the games fades in, and axe would read its colours part of the way.
   await expect.poll(() => page.evaluate(runningAnimations)).toBe(0);
   await scan(page);
   const phone = page.viewportSize()!;

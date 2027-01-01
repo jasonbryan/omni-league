@@ -93,7 +93,6 @@ export const FREE_AGENT_MESSAGES = {
   closedInvite: 'To play on a team that has already registered, ask its captain for an invite.',
 } as const;
 
-/** What the page shows after a refused submit, before the query catches up. */
 type Refusal = 'closed' | 'onTeam' | 'waiting' | 'waitlisted';
 
 type PageState = RegisterTeamState | 'payments-unavailable' | 'error';
@@ -436,8 +435,6 @@ export class RegisterFreeAgentPage {
 
   private readonly sessionKnown = signal(false);
 
-  // Asked signed out as well, so an unknown season shows the not-found view before any sign-in. Signed in, it waits until Convex has
-  // accepted the token, so its first answer holds the caller's own team and registration.
   private readonly registration = injectQuery(api.seasons.getForRegistration, () => {
     if (!this.sessionKnown()) return skipToken;
     if (this.auth.signedIn() && !this.auth.convexAuthenticated()) return skipToken;
@@ -448,7 +445,6 @@ export class RegisterFreeAgentPage {
 
   protected readonly season = computed(() => this.registration.value() ?? null);
 
-  /** Only a free agent's own payment matters here, so a season with a team price alone never asks for it. */
   private readonly availability = computed(() => {
     const season = this.season();
     return season?.freeAgentPayment ? season.payments : null;
@@ -458,19 +454,16 @@ export class RegisterFreeAgentPage {
   protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() =>
     this.payments.available() ? [this.registration, this.payments.configured] : [this.registration],
   );
-  /** What the press pays; `null` when it pays nothing. */
   protected readonly payment = computed(() =>
     this.payments.available() ? (this.season()?.freeAgentPayment ?? null) : null,
   );
 
   protected readonly refusal = registerRefusal<Refusal>(this.slugs, this.availability);
-  /** The refusal's place, shown until the query holds the caller's waiting entry. */
   private readonly refusedPlace = linkedSignal<unknown, WaitlistPlace | null>({
     source: this.slugs,
     computation: () => null,
   });
   protected readonly waitlistPlace = computed(() => this.season()?.waitlist ?? this.refusedPlace());
-  /** The time `register` answered, shown until the query holds the new row. */
   private readonly registeredAt = linkedSignal<unknown, number | null>({
     source: this.slugs,
     computation: () => null,
@@ -484,9 +477,7 @@ export class RegisterFreeAgentPage {
     }),
   );
 
-  /** Signed out, the page stays on its skeleton while it sends the visitor to sign in. */
   protected readonly state = computed<PageState>(() => {
-    // The press itself makes the caller wait, which must not take the form away while Checkout opens.
     if (this.submitting()) return 'form';
     if (this.registration.error()) return 'error';
     const first = this.firstState();
@@ -537,7 +528,6 @@ export class RegisterFreeAgentPage {
         replaceUrl: true,
       });
     });
-    // The not-found and server-error views set their own title.
     effect(() => {
       const season = this.season();
       if (season) {
@@ -564,7 +554,6 @@ export class RegisterFreeAgentPage {
       this.showAlert('offline');
       return;
     }
-    // The button's own words at the press decide whether it pays, whatever the season becomes since.
     const pays = this.payment() !== null;
     this.submitting.set(true);
     let registered: Awaited<ReturnType<typeof this.register.run>>;
@@ -607,7 +596,6 @@ export class RegisterFreeAgentPage {
       this.showAlert('failed');
       return;
     }
-    // The query answers with the caller's row, team, or the closed season soon after; the card's alert takes focus once it shows.
     if (refusal === 'waitlisted') this.refusedPlace.set(waitlistPlaceOf(failure));
     this.refusal.set(refusal);
     this.focusCardAlert.set(true);

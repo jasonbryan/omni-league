@@ -47,7 +47,6 @@ async function generateWorld() {
     locationIds: [...wanted.locationIds],
     teamIds: [...wanted.teamIds],
   });
-  /** What the page shows, planned from what it is given. */
   const shown = async (wanted = settings()) => {
     const games = await world.list();
     const plan = planRoundRobin(wanted, {
@@ -372,7 +371,6 @@ const restore = (world: ScheduleWorld, games: LeagueGameValues[]) =>
   world.organizer.mutation(api.leagueGames.undoRemoveDrafts, { seasonId: world.season, games });
 
 describe('deleting every draft of a season', () => {
-  /** Six published games, the first with a result, a report, and a stat line, then 28 drafts. */
   async function playedSeason() {
     const world = await scheduleWorld();
     const published: Id<'leagueGames'>[] = [];

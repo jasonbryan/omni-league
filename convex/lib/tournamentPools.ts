@@ -1,4 +1,3 @@
-// With `tournamentBracket.ts`, the only writer of `tournamentGames`; the only writer of `teams.pool`.
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { inSeedOrder } from './bracket';
@@ -44,12 +43,9 @@ export function poolHasResult(games: readonly Doc<'tournamentGames'>[]): boolean
 }
 
 export interface PoolSetup {
-  /** Every confirmed team, in seed order. */
   seeds: Doc<'teams'>[];
   unconfirmed: Doc<'teams'>[];
-  /** The confirmed teams of each pool, in seed order; a pool with no team is not in the map. */
   pools: Map<Pool, Doc<'teams'>[]>;
-  /** The confirmed teams that no pool holds. */
   unassigned: Doc<'teams'>[];
 }
 
@@ -69,14 +65,9 @@ const inPoolOrder = <T>(pools: ReadonlyMap<Pool, T>): Map<Pool, T> =>
 
 export interface PoolPlay extends PoolSetup {
   games: Doc<'tournamentGames'>[];
-  /** The teams that stopped being confirmed after their pool games were made, with the pool of those games. */
   kept: Map<Id<'teams'>, Pool>;
 }
 
-/**
- * For reading only: `pools` also holds each `kept` team, in its place in the seed order, which `poolSetup` leaves out so that nothing places one.
- * Once a pool game has a result the pools cannot change, so a confirmed team that has games but no pool stays in the pool of its games.
- */
 export async function poolPlay(ctx: ReadCtx, tournament: Doc<'tournaments'>): Promise<PoolPlay> {
   const setup = await poolSetup(ctx, tournament);
   const games = await poolGames(ctx, tournament._id);
@@ -107,7 +98,6 @@ export interface PoolChange {
   pool: Pool | null;
 }
 
-// Also clears the pool of a team that is no longer confirmed, so it does not return to a pool when it is confirmed again.
 export async function assignPools(
   ctx: MutationCtx,
   setup: Pick<PoolSetup, 'seeds' | 'unconfirmed'>,
@@ -128,7 +118,6 @@ export async function assignPools(
   return { earlier, written };
 }
 
-/** So a team the pool games are made without is in no pool when it is confirmed again. */
 export async function clearPools(ctx: MutationCtx, teams: readonly Doc<'teams'>[]): Promise<void> {
   for (const team of teams) {
     if (team.pool !== undefined) await ctx.db.patch('teams', team._id, { pool: undefined });
@@ -148,7 +137,6 @@ export async function moveToPool(ctx: MutationCtx, team: Doc<'teams'>, pool: Poo
   await ctx.db.patch('teams', team._id, { pool });
 }
 
-/** One round robin per pool, from the pools as they stand; the games they replace go with their score reports. */
 export async function replacePoolGames(
   ctx: MutationCtx,
   tournamentId: Id<'tournaments'>,

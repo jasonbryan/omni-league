@@ -12,7 +12,6 @@ export interface SeasonStatus {
   note: string | undefined;
 }
 
-/** Undefined for a row from a saved copy made before rows held their deadline: it cannot say which phase the season is in. */
 export function seasonStatus(
   season: {
     startDate: string;

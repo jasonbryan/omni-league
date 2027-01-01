@@ -21,7 +21,6 @@ import { describeOfflineTab } from './testing/offline-tab';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: '', component: AdminOverview }]);
 const URL = `/app/organizations/${COASTAL.slug}`;
-// The "Get set up" rule and the header counts read the organization's counters, not the admin list, which stops at 200 rows.
 const PUBLISHED_COUNT = 'leagues:publishedCount';
 const DRAFT_COUNT = 'leagues:draftCount';
 const STAFF_COUNT = 'memberships:staffCount';
@@ -43,7 +42,6 @@ async function open() {
 }
 
 describe('AdminOverview', () => {
-  // A saved copy of an earlier test's answer would fill a section that is still loading.
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
 
@@ -565,7 +563,6 @@ describe('AdminOverview', () => {
   });
 
   describe('Registration open', () => {
-    // 18:00 UTC is 06:00 the same date at UTC-12.
     const at = (date: string) => Date.parse(`${date}T18:00:00Z`);
     const BASE = `/app/organizations/${COASTAL.slug}`;
     const row = (

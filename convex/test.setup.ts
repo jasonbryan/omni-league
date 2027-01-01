@@ -5,7 +5,6 @@ import type { MutationCtx } from './_generated/server';
 import { defaultDivision, programEndFields } from './lib/tenantWrites';
 import type schema from './schema';
 import type { Sport } from './lib/sports';
-// The docs' "./**/!(*.*.*)*.*s" pattern matches nothing on Vite 8.
 export const modules = import.meta.glob(['./**/*.{js,ts}', '!./**/*.*.{js,ts}']);
 
 export async function setTeamCounts(
@@ -136,7 +135,6 @@ export async function insertLeagueWithProgram(
   return leagueId;
 }
 
-/** What an insert takes to write a stored row again. */
 export function fieldsOf<Row extends { _id: unknown; _creationTime: number }>(
   row: Row,
 ): Omit<Row, '_id' | '_creationTime'> {

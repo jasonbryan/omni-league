@@ -1,4 +1,3 @@
-/** Convex text search takes at most 16 terms per query. */
 export const SEARCH_QUERY_MAX_WORDS = 16;
 
 export const SEARCH_QUERY_MAX_LENGTH = 100;
@@ -7,7 +6,6 @@ export function joinSearchText(parts: readonly (string | undefined)[]): string {
   return parts.filter((part): part is string => part !== undefined && part !== '').join(' ');
 }
 
-/** Uses the first `q` only, so a repeated parameter cannot change the query; the server and the browser share it. */
 export function parseSearchQuery(values: readonly string[]): string {
   const [first = ''] = values;
   const words = first.split(/\s+/).filter(Boolean).slice(0, SEARCH_QUERY_MAX_WORDS);
@@ -18,7 +16,6 @@ export const SEARCH_SUGGESTION_LIMIT = 3;
 
 const POSSESSIVE_ENDING = /['\u2019]s$/iu;
 
-/** A division label has no possessive word, so "men's soccer" must search for "men soccer" to find a Men league. */
 export function stripPossessives(q: string): string {
   return q
     .split(/\s+/)
@@ -46,7 +43,6 @@ function holdsEveryWord(held: readonly string[], wanted: readonly string[]): boo
   );
 }
 
-/** Convex text search takes any word, so this keeps what it found only if every word of `q` is a word of the text; the last may be the start of one, as Convex matches it. */
 export function matchesEveryWord(searchText: string, q: string): boolean {
   return holdsEveryWord(searchWords(searchText), searchWords(stripPossessives(q)));
 }

@@ -13,10 +13,8 @@ import {
 } from './myRegistrations';
 
 export const campMineRowValidator = v.object({
-  /** The id of the registration or of the waiting entry, so each row of a list has its own key. */
   rowId: v.string(),
   status: v.union(v.literal('registered'), v.literal('waiting')),
-  /** Set on a waiting row. */
   position: v.optional(v.number()),
   participant: participantValidator,
   organizationName: v.string(),
@@ -29,7 +27,6 @@ export const campMineRowValidator = v.object({
   dailyStartTime: v.optional(v.string()),
   dailyEndTime: v.optional(v.string()),
   locations: v.array(v.string()),
-  /** Set on a registration with a price. */
   payment: v.optional(
     v.object({ registrationId: v.id('campRegistrations'), ...registrationPaymentFields }),
   ),

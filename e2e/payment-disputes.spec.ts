@@ -17,7 +17,6 @@ const NOON_UTC = Date.UTC(2099, 0, 11, 12) / 1000;
 test('a payer disputes a payment: the admin sees it on the Overview, opens it on Payments with the date to answer by, and it goes once it is won', async ({
   page,
 }) => {
-  // The captain also runs the organization, so one account does both halves of the journey.
   const admin = newUser('Admin');
   await signUp(page, admin);
   const tenant = await seedTenant({
@@ -106,7 +105,6 @@ test('a payer disputes a payment: the admin sees it on the Overview, opens it on
     status: 'needs_response',
     evidence_details: { due_by: NOON_UTC },
   });
-  // The page is not reloaded.
   await expect(attention.getByRole('listitem').first()).toContainText('1 payment is disputed');
 
   await attention.getByRole('link', { name: 'Open Payments' }).click();

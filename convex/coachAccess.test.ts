@@ -43,7 +43,6 @@ const TUESDAYS = {
   ...{ placesPerClass: 12, registrationDeadline: '2030-06-03', allowSingleRegistration: true },
 };
 
-/** A draft camp with a session and a draft training program with its classes, both named by the slug. */
 async function insertCampAndTraining(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -81,10 +80,6 @@ async function insertCampAndTraining(
 
 type Coached = Awaited<ReturnType<typeof insertCampAndTraining>>;
 
-/**
- * The stranger of the registration world is on the staff with nothing assigned, and coaches its camp and its training program.
- * Beside them, organization A has a camp and a training program they don't coach, and organization B has a pair of its own.
- */
 async function coachWorld() {
   const world = await registrationWorld();
   const { t, as, a, b, campId, trainingId, sessionId, classIds, admin } = world;
@@ -141,7 +136,6 @@ const campPage = (caller: Caller, campSlug: string, orgSlug = 'org-a') =>
 const trainingPage = (caller: Caller, trainingSlug: string, orgSlug = 'org-a') =>
   caller.query(api.trainings.getForManagement, { orgSlug, trainingSlug });
 
-/** Every read a coach gets, of one camp and one training program. */
 const reads = (
   caller: Caller,
   of: Coached,
@@ -192,13 +186,11 @@ const answered = async (calls: Record<string, Promise<unknown>>) =>
 const canRead = async (caller: Caller, of: Coached, orgSlug?: string) => {
   const result = await answered(reads(caller, of, orgSlug));
   const values = new Set(Object.values(result));
-  // One answer for the whole program, so a read that differs from the rest shows by name.
   return values.size === 1 ? [...values][0] : result;
 };
 
 const GUARDIAN = { name: 'Name guardian', email: emailOf('guardian') };
 
-/** Every key and string in a result, at any depth, but for the guardian's own name and address under `guardian`. */
 function partsOf(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (Array.isArray(value)) return value.flatMap(partsOf);
@@ -602,7 +594,6 @@ const SLUG_FIELDS: Record<string, string> = {
   ...{ campSlug: CAMP_SLUGS.campSlug, trainingSlug: TRAINING_SLUGS.trainingSlug },
 };
 
-/** Arguments of the right types for a function, that name the coach's camp and training program and rows of organization A. */
 function argumentsOf(
   name: string,
   fn: PublicFunction,
@@ -656,7 +647,6 @@ const functionFiles = import.meta.glob<Record<string, unknown>>(
   { eager: true },
 );
 
-/** The public functions of the files, as `file.name`. */
 function publicFunctions(files: readonly string[]): [string, PublicFunction][] {
   return files.flatMap((file) =>
     Object.entries(functionFiles[`./${file}.ts`]).flatMap(([name, value]) => {
@@ -679,7 +669,6 @@ function callFunction(
   return caller.action(reference, args);
 }
 
-/** A row of each table that a function can name: of the coach's own programs where they have one, or else of organization A. */
 async function sampleIds(world: World): Promise<Record<string, string>> {
   const { t, a, season: seasonId, gulf, captain, guardian, player, coached, register } = world;
   await register(guardian, minor('Ana R.'), 'camp');
@@ -762,7 +751,6 @@ const LISTED_FILES = [
   'programCoaches',
 ];
 
-/** What a coach may call for the programs they coach, and nobody without a role there may. */
 const COACH_READS = new Set([
   ...['camps.getForManagement', 'campSessions.listForCamp', 'campRegistrations.listForSession'],
   ...['campWaitlist.listForSession', 'trainings.getForManagement'],
@@ -770,7 +758,6 @@ const COACH_READS = new Set([
   ...['trainingWaitlist.listForTraining', 'programCoaches.listForManagement'],
 ]);
 
-/** What asks for more than reading a program. */
 const REFUSED = new Set([
   ...['camps.isSlugAvailable', 'camps.create', 'camps.listForOrganization', 'camps.publish'],
   ...['campSessions.add', 'campSessions.updatePlaces', 'campSessions.setPrice'],
@@ -785,7 +772,6 @@ const REFUSED = new Set([
   ...['payments.offlineQuote', 'payments.markOffline'],
 ]);
 
-/** What any account may call, for its own registrations or a public page. */
 const ANY_ACCOUNT = new Set([
   ...['camps.getPublicPage', 'camps.listPublic', 'camps.listOpenForOrganization'],
   ...['campRegistrations.register', 'campRegistrations.getForRegistration'],
@@ -799,7 +785,6 @@ const ANY_ACCOUNT = new Set([
   'trainingWaitlist.listMineForClasses',
 ]);
 
-/** Outside the camp and training files, what any account may call. Every other function there needs a role a coach doesn't have. */
 const OPEN_ELSEWHERE = new Set([
   ...['freeAgents.register', 'freeAgents.listMine', 'invites.getByToken', 'invites.accept'],
   ...['leagueGames.listPublic', 'leagueStandings.forSeason', 'leagues.getPublicPage'],
@@ -817,10 +802,8 @@ const OPEN_ELSEWHERE = new Set([
   'tournaments.listOpenForOrganization',
 ]);
 
-/** The signed-in account's own settings, and search over public pages. */
 const ACCOUNT_AND_SEARCH_FILES = ['auth', 'authEmail', 'minors', 'push', 'search', 'users'];
 
-/** What the coach and a person with no role get from each function. */
 async function outcomesOfBoth(functions: [string, PublicFunction][]) {
   const world = await coachWorld();
   const ids = await sampleIds(world);
@@ -836,7 +819,6 @@ async function outcomesOfBoth(functions: [string, PublicFunction][]) {
   return outcomes;
 }
 
-/** Whether the coach and a person with no role are refused each function. */
 const refusals = async (functions: [string, PublicFunction][]) =>
   Object.fromEntries(
     Object.entries(await outcomesOfBoth(functions)).map(([name, { coach, stranger }]) => [

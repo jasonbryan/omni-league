@@ -49,7 +49,6 @@ function waitingLine(participant: Participant, position: number): string {
   return `${who} on the waitlist, position ${position}`;
 }
 
-/** The dates are written from the stored text (`seasonDateParts`), never through `Date`, so the server and a browser in any time zone render the same text. */
 @Component({
   selector: 'app-public-camp-content',
   imports: [
@@ -257,14 +256,12 @@ function waitingLine(participant: Participant, position: number): string {
 export class PublicCampContent {
   readonly camp = input.required<PublicCampData>();
   readonly savedAt = input<number | undefined>(undefined);
-  /** The viewer's clock, so each session's status follows its deadline after hydration. */
   readonly now = input.required<number>();
   readonly registeredSessionIds = input<readonly string[]>([]);
   readonly registeredMinors = input<readonly { sessionId: string; minorName: string }[]>([]);
   readonly waitlist = input<
     readonly { sessionId: string; participant: Participant; position: number }[]
   >([]);
-  /** The sessions where a payment of the viewer's is due, for themselves or a minor. */
   readonly paymentDueSessionIds = input<readonly string[]>([]);
 
   protected readonly registerButton = OUTLINE_BUTTON;

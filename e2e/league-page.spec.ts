@@ -16,7 +16,6 @@ import {
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
 const PUBLIC_PAGE_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
-/** Netlify removes the spaces after the commas. */
 const noSpaces = (value: string | undefined) => value?.replace(/\s+/g, '');
 
 const LEAGUE = 'Sunday Reverse Coed 4s';
@@ -24,7 +23,6 @@ const LEAGUE_SLUG = 'sunday-reverse-coed-4s';
 const DRAFT_SEASON: SeasonSeed = {
   name: 'Draft Season',
   slug: 'draft-season',
-  // Later than every published season, so a draft taking a place would show on page 1.
   startDate: '2030-01-01',
   endDate: '2030-03-01',
   status: 'draft',
@@ -32,7 +30,6 @@ const DRAFT_SEASON: SeasonSeed = {
 
 const DIVISION = { gender: 'coed', playersPerSide: 4, level: 'bb', ageGroup: 'adult' } as const;
 
-/** Dated from today, so each keeps its phase however long the suite runs. */
 const OPEN_SEASON: SeasonSeed = {
   name: 'Open Season',
   slug: 'open-season',
@@ -114,7 +111,6 @@ function sectionById(html: string, id: string): string {
   );
 }
 
-/** The names in the Seasons section, which leaves out the open season card and the locations. */
 function seasonNames(html: string): string[] {
   return [...sectionById(html, 'seasons').matchAll(/<h3\b[^>]*>\s*(?:<a\b[^>]*>)?([^<]*)/g)].map(
     ([, name]) => name.trim(),

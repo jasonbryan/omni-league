@@ -70,11 +70,6 @@ async function postFile(url: string, file: File): Promise<Id<'_storage'>> {
   return body.storageId as Id<'_storage'>;
 }
 
-/**
- * The file input sits before its label, which is drawn as the button, and covers it with no opacity: the keyboard and a press reach the input, and its focus ring shows on the label.
- * A status takes focus after a change, because the pressed control may have changed; the Remove dialog hands focus back through `dismissed`.
- * Only the admin area renders this page, and only once the caller is known to be an admin of this organization.
- */
 @Component({
   selector: 'app-admin-logo',
   imports: [
@@ -247,7 +242,6 @@ export class AdminLogo {
   private readonly noticeAlert = viewChild<AdminAlert | AdminOfflineAlert>('noticeAlert');
   private readonly removeDialog = viewChild(RemoveLogoDialog);
 
-  /** So the page behind can be made inert. */
   readonly dialogOpen = computed(() => this.removeDialog()?.isOpen() ?? false);
 
   protected blockPickerWhenBusyOrOffline(event: Event): void {
@@ -265,7 +259,6 @@ export class AdminLogo {
   protected async picked(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const chosen = input.files?.[0];
-    // Cleared so choosing the same file again, after a fix, still raises a change.
     input.value = '';
     if (!chosen || this.uploading()) return;
     this.notice.set(null);
@@ -300,7 +293,6 @@ export class AdminLogo {
     this.removeDialog()?.open(organizationId);
   }
 
-  /** A removed logo moves focus to the status, because the button that had it is gone; a cancelled dialog puts focus back on Remove. */
   protected removeDismissed(outcome: RemoveOutcome): void {
     if (outcome.removed) {
       this.show('removed');

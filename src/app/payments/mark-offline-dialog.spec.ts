@@ -62,7 +62,6 @@ const PLAYER_QUOTE = offlineQuote({ name: 'Tasha Greene', priceCents: 6_000, fee
 const PAYMENTS_PATH = '/app/organizations/gulf-coast-sport-social/payments';
 const PAST_DUE = "Your organization's platform bill is past due.";
 const ASK_AN_OWNER = 'Ask an owner to pay it.';
-/** A mark needs a Stripe account first, so its reader is never told to set one up. */
 const UNCONFIRMED_BECAUSE =
   'because its Stripe account is disconnected. Contact support to settle it.';
 const VIEWERS = { owner: OWNER, admin: ADMIN, assigned: MANAGER };

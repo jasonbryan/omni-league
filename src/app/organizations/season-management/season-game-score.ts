@@ -50,9 +50,7 @@ import type { ScheduleGame } from './season-game-form-state';
 import { gameName, scoreFromText, waitingOnText } from './season-schedule-text';
 
 interface Undo {
-  /** The result the game holds until something else changes it; `null` after a clear. */
   resultEnteredAt: number | null;
-  /** What the undo puts back, or `null` to leave the game with no result. */
   restore: ResultBody | null;
   teamIds: string;
 }
@@ -63,7 +61,6 @@ interface Status {
 }
 
 interface Change {
-  /** The button that shows it is working: a report's team, or the action. */
   busy: string;
   offline: string;
   failed: (refusal: string | null) => AlertText;
@@ -75,7 +72,6 @@ interface Stored {
   forfeitTeamId?: Id<'teams'> | null;
 }
 
-/** These say the page acted on a report or a result that is gone, so its status no longer holds. */
 const STALE_CODES = ['resultExists', 'resultChanged', 'reportChanged'];
 
 const bodyOf = ({ score, forfeitTeamId }: Stored): ResultBody =>
@@ -84,7 +80,6 @@ const bodyOf = ({ score, forfeitTeamId }: Stored): ResultBody =>
 const TEXT_BUTTON =
   'inline-flex items-center gap-1 rounded-md font-medium underline underline-offset-4 pointer-coarse:min-h-11';
 
-/** A published game's reports and result in its schedule row, with what the organizer can do about them now. */
 @Component({
   selector: 'app-season-game-score',
   imports: [AdminAlert, AdminOfflineAlert, AskFirst, GameResultForm, HlmBadge, HlmSpinner, NgIcon],
@@ -234,7 +229,6 @@ export class SeasonGameScore {
   readonly game = input.required<ScheduleGame>();
   readonly sport = input.required<Sport>();
   readonly setsPerGame = input.required<SetsPerGame>();
-  /** The page's clock as a calendar date (`dateAtUtcMinus12`). */
   readonly today = input.required<string>();
 
   private readonly injector = inject(Injector);
@@ -250,7 +244,6 @@ export class SeasonGameScore {
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly textButton = TEXT_BUTTON;
 
-  /** `expected` is the result the form was opened on, so one entered since is not overwritten unseen. */
   protected readonly formMode = signal<{ correcting: boolean; expected?: number } | null>(null);
   protected readonly status = signal<Status | null>(null);
   protected readonly failure = signal<ConfirmAlertView | null>(null);
@@ -293,7 +286,6 @@ export class SeasonGameScore {
     );
   });
 
-  /** Why the game takes no score now, or `null` when it does. */
   protected readonly blocked = computed(() => {
     const game = this.game();
     if (!scoreDateHasCome(game, this.today())) return scoreFromText(game.date);
@@ -466,7 +458,6 @@ export class SeasonGameScore {
     return teamId === this.teamIds()[0] ? nameA : nameB;
   }
 
-  /** A refusal about a team that is not confirmed yet keeps the status, so its Undo works once the team is. */
   private async change({ busy, offline, failed, run }: Change): Promise<void> {
     if (this.busy() !== null) return;
     this.failure.set(null);
@@ -480,7 +471,6 @@ export class SeasonGameScore {
       }
       const refusal = refusalOf(failure);
       if (refusal && STALE_CODES.includes(refusal.code)) this.status.set(null);
-      // An Undo sends a score that was accepted before, so only the sets per game can now refuse it.
       const outdated = busy === 'undo' && refusal?.code === 'invalidScore';
       const reason = outdated ? UNDO_AFTER_SETS_CHANGE : (refusal?.message ?? null);
       this.fail({ kind: 'failed', ...failed(reason) });
@@ -489,7 +479,6 @@ export class SeasonGameScore {
     }
   }
 
-  /** The pressed button has gone with the form or the status; a reply that arrives after the user went elsewhere leaves focus there. */
   private showStatus(status: Status): void {
     this.status.set(status);
     this.focusAfterRender(() => {

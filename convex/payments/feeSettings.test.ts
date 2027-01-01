@@ -3,7 +3,6 @@ import { env } from '../_generated/server';
 import { PREVIEW_ORIGIN_PATTERN } from '../lib/previewOrigin';
 import { feeSettings, FeeSettingsError, type FeeSettingsEnv } from './feeSettings';
 
-// scripts/check-deploy-env.test.mjs runs the same values, so its copy of the rules agrees.
 const VALID = {
   APPLICATION_FEE_PERCENT_BPS: ['0', '750', '9999'],
   APPLICATION_FEE_FLOOR_CENTS: ['0', '200', '9007199254740991'],

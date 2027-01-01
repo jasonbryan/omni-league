@@ -33,7 +33,6 @@ const LOCATIONS = [
   { locationId: 'loc_tern', name: 'Tern Point Softball Complex' },
 ];
 
-/** The season page of a season with eight teams, two locations, and no games. */
 async function openForm(): Promise<void> {
   const screen = screenNamed('the season management page');
   const root = await openScreen(screen);

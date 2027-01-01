@@ -7,7 +7,6 @@ function leagueCount(published: number | undefined, drafts: number | undefined):
   return published === undefined || drafts === undefined ? null : published + drafts;
 }
 
-/** The queries wait until Convex has accepted the token, so the first answer is the caller's own. */
 export function injectAdminCounts(organizationId: () => Id<'organizations'>) {
   const auth = inject(AuthService);
   const args = () =>

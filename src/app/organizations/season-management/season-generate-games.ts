@@ -52,7 +52,6 @@ import { previewOf, type Preview } from './season-generate-games-text';
 
 export interface GamesMade {
   made: FunctionReturnType<typeof api.leagueGames.generate>['made'];
-  /** What the form held, which Undo opens it with again. */
   draft: RoundRobinDraft;
 }
 
@@ -421,7 +420,6 @@ export class SeasonGenerateGames implements OnInit {
 
   readonly seasonId = input.required<Id<'seasons'>>();
   readonly source = input.required<RoundRobinSource>();
-  /** What to open with, instead of what the season's games suggest. */
   readonly initial = input<RoundRobinDraft | null>(null);
   readonly made = output<GamesMade>();
 
@@ -432,7 +430,6 @@ export class SeasonGenerateGames implements OnInit {
   private readonly latestPreview = computed(() =>
     previewOf(this.state.plan(), this.source(), this.state.settings()),
   );
-  /** Held from the press on, as the games made join the schedule the preview is made from. */
   protected readonly preview = linkedSignal<{ latest: Preview; held: boolean }, Preview>({
     source: () => ({
       latest: this.latestPreview(),
@@ -545,7 +542,6 @@ export class SeasonGenerateGames implements OnInit {
 
   private focusField(field: RoundRobinField): void {
     if (field !== 'startTimes') return this.focusOn(FOCUS[field]);
-    // A refusal of the server's names no time, so the first takes focus then.
     this.focusAfterRender(() => {
       const form = this.formElement().nativeElement;
       const time =

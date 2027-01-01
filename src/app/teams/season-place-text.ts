@@ -1,7 +1,6 @@
 import type { PublicLeagueStandings } from '../../../convex/lib/publicPage';
 import { ordinalText } from '../organizations/ordinal';
 
-/** A team's place in its season's table, such as "Tied for 2nd of 4", found by its name, which no other team of the season has. */
 export function seasonPlaceText(
   standings: PublicLeagueStandings | null | undefined,
   teamName: string,

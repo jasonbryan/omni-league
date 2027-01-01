@@ -31,10 +31,6 @@ import { api } from './api';
 export interface OfflineSavedQuery {
   readonly query: FunctionReference<'query'>;
   readonly returns: GenericValidator;
-  /**
-   * Bump it when the result keeps its shape but changes meaning (a field now holds something else), so copies saved by the earlier
-   * build are dropped. A shape change needs no bump: `returns` catches it.
-   */
   readonly version: number;
 }
 
@@ -91,10 +87,6 @@ const FIND_PAGE_QUERIES: readonly OfflineSavedQuery[] = [
   savedQuery(api.search.programsBrowse, searchProgramsBrowseValidator, 1),
 ];
 
-/**
- * A query is listed only if it is deliberately public (no `ctx.auth` check) and its result does not depend on the caller, so a saved
- * copy never holds signed-in or per-user data. A query that reads the caller's identity, or ever may, is never listed.
- */
 export const OFFLINE_SAVED_QUERIES: readonly OfflineSavedQuery[] = [
   ...ORGANIZATION_PAGE_QUERIES,
   ...LEAGUE_PAGE_QUERIES,

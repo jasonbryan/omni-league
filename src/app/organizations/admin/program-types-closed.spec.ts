@@ -33,7 +33,6 @@ type Opened = Awaited<ReturnType<typeof openAdmin>>;
 type Publishable = 'closed' | 'production' | 'all' | 'unanswered';
 
 const ALL_TYPES = ['league', 'tournament', 'camp', 'training'];
-/** Closes each type this file covers, whichever of them production opens. */
 const LEAGUES_ONLY = ['league'];
 
 async function openWith(routes: Routes, url: string, publishable: Publishable): Promise<Opened> {

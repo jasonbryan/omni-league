@@ -9,7 +9,6 @@ const STATUSES: ReadonlyMap<string, StripeInvoiceStatus> = new Map([
   ['uncollectible', 'uncollectible'],
 ]);
 
-/** `payments` and each PaymentIntent are there only when the request expands them, and a list can stop short. Stripe marks an invoice paid a moment after its payment succeeds, so until then the answer does not say. */
 function paymentProcessingOf({
   payments,
   status: invoiceStatus,

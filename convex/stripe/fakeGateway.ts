@@ -68,7 +68,6 @@ const checkoutSessionValidator = v.object({
   paymentIntentStatus: v.union(v.null(), v.string()),
 });
 
-/** The session a create on this account returned: paid in the simulation, else open until a test sets it. */
 export const checkoutSession = internalQuery({
   args: { sessionId: v.string(), account: v.string() },
   returns: v.union(v.null(), checkoutSessionValidator),
@@ -122,7 +121,6 @@ export const expireCheckoutSession = internalMutation({
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Stripe forgets a key after a day, and refuses one that comes back with other parameters. */
 function replayed<Row extends { params: string; createdAt: number }>(
   rows: readonly Row[],
   params: string,
@@ -134,7 +132,6 @@ function replayed<Row extends { params: string; createdAt: number }>(
   return row;
 }
 
-/** The id names the record, and a second object for one record gets a number. */
 const numbered = (id: string, earlier: number) => (earlier === 0 ? id : `${id}_${earlier + 1}`);
 
 function fakeInvoice(ctx: Pick<QueryCtx, 'db'>, invoiceId: string) {
@@ -152,7 +149,6 @@ function invoiceAnswer({ invoiceId, account, status, items, createdAt }: Doc<'te
     currency: PAYMENT_CURRENCY,
     total: items.reduce((total, { amountCents }) => total + amountCents, 0),
     hostedInvoiceUrl: status === 'draft' ? null : `https://invoice.example.test/${invoiceId}`,
-    // Stripe's times are whole seconds.
     dueAt: Math.floor(createdAt / 1000) * 1000 + BILL_DAYS_UNTIL_DUE * DAY_MS,
   };
 }
@@ -308,7 +304,6 @@ export class FakeStripeGateway implements StripeGateway {
         account: params.account,
         idempotencyKey: request.idempotencyKey,
       });
-      // Stripe's hosted onboarding is skipped: the browser comes straight back to the app.
       return { url: params.returnUrl, expiresAt: Date.now() + ACCOUNT_LINK_LIFETIME_MS };
     },
   };
@@ -327,7 +322,6 @@ export class FakeStripeGateway implements StripeGateway {
           amount: params.lineItems.reduce((total, { amount }) => total + amount, 0),
           ...(params.applicationFee > 0 && { fee: params.applicationFee }),
         });
-        // Stripe's Checkout page is skipped: the browser goes straight to where a payer comes back.
         return { id: `${CHECKOUT_SESSION_PREFIX}${paymentId}`, url: params.successUrl };
       },
 

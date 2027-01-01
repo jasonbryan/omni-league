@@ -6,7 +6,6 @@ import { divisionFilterQuery } from '../organizations/division-filters';
 
 export const FIND_PATH = '/programs';
 
-/** Built from a page number, an integer, never copied from the current URL. */
 export function organizationsPath(page: number): string {
   return page > 1 ? `${FIND_PATH}?page=${page}` : FIND_PATH;
 }
@@ -18,7 +17,6 @@ export interface FindView {
   readonly page?: number;
 }
 
-/** In the order the form submits them: the type, the search, the sport, the filters, the page. */
 export function findQuery(q: string, view: FindView = {}): Params {
   const { type, sport, filters = NO_DIVISION_FILTERS, page = 1 } = view;
   return {
@@ -30,7 +28,6 @@ export function findQuery(q: string, view: FindView = {}): Params {
   };
 }
 
-/** Built from the parsed search, type, sport, filters, and page, never copied from the current URL, which can carry other parameters. */
 export function findPath(q: string, view: FindView = {}): string {
   const query = Object.entries(findQuery(q, view))
     .flatMap(([name, value]) =>

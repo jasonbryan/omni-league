@@ -13,7 +13,6 @@ test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex bac
 
 const SIZE_100_KB = 100 * 1024;
 
-/** Decoders ignore bytes after the end chunk. */
 const paddedPng = (size = SIZE_100_KB) =>
   Buffer.concat([Buffer.from(logoPngBytes()), Buffer.alloc(size - logoPngBytes().length)]);
 

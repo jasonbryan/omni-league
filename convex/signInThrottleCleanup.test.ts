@@ -25,7 +25,6 @@ const pendingExpiries = (t: T) =>
     ),
   );
 
-// A direct call leaves the first scheduled run pending, so only a rescheduled run is later than it.
 const expiriesAfter = async (t: T, time: number) =>
   (await pendingExpiries(t)).filter((job) => job.scheduledTime > time);
 

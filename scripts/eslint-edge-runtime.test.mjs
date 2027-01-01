@@ -1,7 +1,3 @@
-// The Netlify edge function bundles `src/server*.ts` and every `src/` file they import, so each of
-// those files must get the server-entry restrictions: no environment reads, no Node built-ins, and
-// the `convex/browser` ban that applies to all of `src/`.
-
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -71,7 +67,6 @@ function edgeGraph() {
 
 describe('the edge function import graph', () => {
   it('reaches src/app/core/url-serializer.ts', () => {
-    // Guards the walk itself: if it found nothing under src/app, the coverage test below is empty.
     assert.ok(edgeGraph().includes('src/app/core/url-serializer.ts'), edgeGraph().join(', '));
   });
 

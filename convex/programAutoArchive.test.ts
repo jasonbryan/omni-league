@@ -16,7 +16,6 @@ const { AUTO_ARCHIVE_BATCH, ...runFunctions } = programAutoArchive;
 
 type AutoArchivedType = (typeof AUTO_ARCHIVED_TYPES)[number];
 
-/** The last day of each published program that `archiveWorld` makes and the run can archive. */
 const LAST_DAY: Record<AutoArchivedType, string> = {
   tournament: '2030-06-02',
   camp: '2030-06-14',
@@ -25,7 +24,6 @@ const LAST_DAY: Record<AutoArchivedType, string> = {
 
 const RUN_TIME = 'T12:11:00Z';
 
-/** What the cron does on a day, with everything it schedules. */
 async function runOn({ t }: Pick<ArchiveWorld, 't'>, date: string) {
   vi.setSystemTime(Date.parse(date + RUN_TIME));
   await t.mutation(internal.programAutoArchive.start, {});
@@ -142,7 +140,6 @@ describe.each(AUTO_ARCHIVED_TYPES)('a finished %s', (type) => {
   });
 });
 
-/** Moves the program's last day, as a new session or class, or an edit of its dates does. */
 async function finishLater(w: ArchiveWorld, type: AutoArchivedType, endDate: string) {
   await patchProgram(w, type, { endDate });
   await w.t.run(async (ctx) => {
@@ -373,7 +370,6 @@ describe('the daily run', () => {
     const w = await archiveWorld();
     const { tournament, camp, training } = w.programs.published;
     const [other, unread, spare] = await w.t.run((ctx) => insertTournaments(ctx, w, 3));
-    // Two tournaments of one program make its lookup throw.
     await w.t.run(async (ctx) => {
       const tournament = await ctx.db
         .query('tournaments')
@@ -442,7 +438,6 @@ describe.each(AUTO_ARCHIVED_TYPES)('the management page of a %s', (type) => {
     }[type]();
   }
 
-  /** Someone on the staff with no role over the organization, who runs the program or coaches it. */
   const assigned = (w: ArchiveWorld, coaches: boolean) =>
     w.t.run(async (ctx) => {
       const program = (await ctx.db.get('programs', w.programs.published[type]))!;

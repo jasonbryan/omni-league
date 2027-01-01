@@ -32,7 +32,6 @@ import { STRIPE_DASHBOARD } from './stripe-dashboard';
 
 const SKELETON_ROWS = [0, 1];
 
-/** Answers for itself, so disputes that fail to load leave the rest of the page usable. */
 @Component({
   selector: 'app-disputes-section',
   imports: [AdminAlert, HlmCard, HlmSkeleton, KeepFocusInSection, NgIcon, OfflineLine],
@@ -158,9 +157,7 @@ const SKELETON_ROWS = [0, 1];
 export class DisputesSection {
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly retryHref = input.required<string>();
-  /** Whether a Stripe Dashboard holds the organization's payments. */
   readonly hasDashboard = input.required<boolean>();
-  /** Whether the content above has its final height, so the section does not show and then move. */
   readonly ready = input.required<boolean>();
 
   protected readonly hasShown = shownOnceReady(() => ({
@@ -176,7 +173,6 @@ export class DisputesSection {
   protected readonly failed = computed(() => this.query.error() !== undefined);
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.query]);
 
-  /** False while the skeleton shows, whose height an answer can change. */
   readonly settled = computed(() => this.answer() !== undefined || this.failed() || this.offline());
 
   private readonly now = injectNowAtDeadlines(

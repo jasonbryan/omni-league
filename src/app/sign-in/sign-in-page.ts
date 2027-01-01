@@ -63,17 +63,12 @@ function googleAlert(error: string | null): FormAlert | null {
   return google === null ? null : { google };
 }
 
-/** The address the sign-up page passes in navigation state, so the field is filled after verifying elsewhere. */
 function emailFromState(state: unknown): string {
   if (typeof state !== 'object' || state === null) return '';
   const email: unknown = (state as Record<string, unknown>)['email'];
   return typeof email === 'string' ? email : '';
 }
 
-// Class strings are the approved mockup's, written as static attributes so Angular sets them before the element is inserted: a `[class]` binding could land after the first style pass, and `transition-all` would then animate it.
-// The buttons carry `buttonVariants` output unmerged, as the mockup draws it, so `border-transparent` stays beside `border-border` and the outline button shows no edge.
-
-/** A wrong password and an address with no account get the same alert, with neither field marked invalid, so the page reveals nothing about which addresses exist. */
 @Component({
   selector: 'app-sign-in-page',
   imports: [
@@ -237,7 +232,6 @@ function emailFromState(state: unknown): string {
               >
                 <label hlmFieldLabel for="password">Password</label>
                 <div class="flex items-center gap-2">
-                  <!-- No maxlength: a long paste is never cut silently (WCAG 3.3.8). -->
                   <input
                     hlmInput
                     #password
@@ -254,7 +248,6 @@ function emailFromState(state: unknown): string {
                     [attr.data-matches-spartan-invalid]="errors.password() ? 'true' : null"
                     class="flex-1"
                   />
-                  <!-- The space after the sr-only span (&ngsp;) is kept on purpose: Chrome lays it out as a flex item, so the button gets the approved mockup's width. -->
                   <button
                     type="button"
                     data-slot="button"
@@ -293,7 +286,6 @@ function emailFromState(state: unknown): string {
               </div>
             </div>
             @if (forgotLinkSpaceKept()) {
-              <!-- Sized for the link while the email status loads, so the submit button does not shift. -->
               <p class="mt-3 flex min-h-5 text-sm pointer-coarse:min-h-11">
                 @if (sendingOn()) {
                   <a
@@ -367,7 +359,6 @@ export class SignInPage {
         ? undefined
         : { kind: 'email', message: MESSAGES.emailMalformed };
     });
-    // No length check: older passwords are not re-checked against today's policy.
     required(path.password, { message: MESSAGES.passwordEmpty });
   });
 
@@ -377,7 +368,6 @@ export class SignInPage {
   protected readonly forgotLinkSpaceKept = computed(
     () => this.sendingStatus.status()?.enabled !== false,
   );
-  /** The address goes in navigation state, so it never reaches a URL. */
   protected readonly forgotState = computed(() => ({ email: this.model().email.trim() }));
   protected readonly online = injectOnline();
   protected readonly offlineTitle = injectOfflineTitle();
@@ -500,7 +490,6 @@ export class SignInPage {
         this.formAlert.set({ unverified: this.model().email.trim() });
         break;
       case 'incorrect':
-        // Shown on every such answer, so it says nothing about whether the address has an account.
         this.formAlert.set({
           title: MESSAGES.incorrectTitle,
           description:

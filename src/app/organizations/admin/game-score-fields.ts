@@ -118,11 +118,9 @@ const SET_ROWS: readonly SetRow[] = [
 })
 export class GameScoreFields {
   readonly draft = input.required<GameResultDraft>();
-  /** Starts every box's id, so two games on one page keep theirs apart. */
   readonly idPrefix = input.required<string>();
   readonly sport = input.required<Sport>();
   readonly setsPerGame = input.required<number>();
-  /** In the order of the game, `a` first. */
   readonly teamNames = input.required<readonly [string, string]>();
 
   protected readonly sides: readonly BracketSide[] = [0, 1];

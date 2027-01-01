@@ -2,7 +2,6 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 
-/** The navigation `state` of the `RouterLink` on an anchor, which the DOM does not show. */
 export function routerLinkState(
   fixture: ComponentFixture<unknown>,
   anchor: Element | null | undefined,

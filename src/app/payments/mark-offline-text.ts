@@ -14,10 +14,8 @@ export type OfflineRefusal = NonNullable<OfflineQuote['refusal']>;
 
 export type OfflineProgram = 'season' | 'tournament' | 'camp' | 'training';
 
-/** What a registrant's price is for. */
 export type RegisteredPlace = 'session' | 'series' | 'class';
 
-/** `name` is the team's, the player's, the free agent's, or the registrant's. */
 export type OfflineSubject =
   | { kind: 'team' | 'player' | 'free_agent'; name: string }
   | { kind: 'registration'; place: RegisteredPlace; name: string };
@@ -42,7 +40,6 @@ const REFUSAL_CODES: Record<OfflineRefusal['code'], true> = {
   billed_fee_cap: true,
 };
 
-/** `null` for any failure but a refusal: its message is server detail the page never shows. */
 export function offlineRefusalOf(error: unknown): OfflineRefusal | null {
   if (!(error instanceof ConvexError)) return null;
   const data: unknown = error.data;
@@ -91,12 +88,10 @@ export function offlineRefusalText(
     case 'billed_fee_cap':
       return overFeeLimitLine(feeLimit ?? null, viewer, 'The price can still be paid online.');
     default:
-      // A page left open can meet a code that is newer than it.
       return "It can't be marked paid offline right now.";
   }
 }
 
-/** For someone the page's list no longer holds as it did when the dialog opened. */
 export function changedText(subject: OfflineSubject): string {
   return `${changedThing(subject)} has changed. Check the list.`;
 }
@@ -113,7 +108,6 @@ function changedThing({ kind }: OfflineSubject): string {
   }
 }
 
-/** `priceCents` is `null` until the price is known. */
 export function offlineConditionText(subject: OfflineSubject, priceCents: number | null): string {
   const payer = subject.kind === 'team' ? 'the team' : subject.name;
   return `Mark it only once ${payer} has paid the ${owedText(subject, priceCents)} outside Omni League.`;
@@ -124,7 +118,6 @@ function pricedThing(subject: OfflineSubject): 'team' | 'player' | RegisteredPla
   return subject.kind === 'team' ? 'team' : 'player';
 }
 
-/** A series can cost less than its price, so its text names what is due. */
 function owedText(subject: OfflineSubject, priceCents: number | null): string {
   const what = pricedThing(subject);
   if (what === 'series') {

@@ -3,10 +3,6 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleCheck } from '@ng-icons/lucide';
 import { FIELD_NOTE } from './field-note';
 
-/**
- * A polite status that is in the page from the first render, so a screen reader announces its text when it appears. It sits at the end of the
- * label's line in a `relative` field, so the form below does not move when it arrives.
- */
 @Component({
   selector: 'app-web-address-status',
   imports: [NgIcon],

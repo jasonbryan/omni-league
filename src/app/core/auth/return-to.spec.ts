@@ -76,8 +76,6 @@ describe('returnToOrApp', () => {
   );
 });
 
-// Dot segments and encoded dots resolve to a path that starts with `//` or `/\` after parsing. The router gets the parsed result,
-// so the result itself must never name another host (`//host` is protocol-relative to `history.pushState` and to any later `callbackURL` use).
 describe('safeReturnTo, dot segments that resolve to another host', () => {
   it.each([
     '/..//evil.example/x',

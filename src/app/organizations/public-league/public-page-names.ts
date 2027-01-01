@@ -68,10 +68,6 @@ function readRegistration(value: unknown): SeasonRegistration | undefined {
   return { deadline, startDate, isFull };
 }
 
-/**
- * Navigation state is whatever the history entry holds, so the names are used only when each field is
- * text and the slugs are the route's: a stale or edited entry falls back to the plain skeleton.
- */
 export function readPublicPageNames(
   state: unknown,
   route: { orgSlug: string; leagueSlug: string; seasonSlug?: string },

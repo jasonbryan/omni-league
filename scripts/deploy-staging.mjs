@@ -10,19 +10,13 @@ const DEPLOY =
 const CHECK = `node scripts/check-deploy-env.mjs preview --preview-name ${STAGING}`;
 const SEED = `npx convex run seed:demo --preview-name ${STAGING}`;
 
-/**
- * @param {(command: string) => Promise<{ code: number | null, output: string }>} run
- * @returns {Promise<void>}
- */
 export async function deployStaging(run) {
-  /** @param {string} command */
   const step = async (command) => {
     const { code } = await run(command);
     if (code !== 0) throw new Error(`failed: ${command}`);
   };
   const { code, output } = await run(DEPLOY);
   if (code !== 0) {
-    // Staging holds demo data only, so rows the new schema refuses are deleted, not migrated.
     if (!output.includes(SCHEMA_MISMATCH)) throw new Error(`failed: ${DEPLOY}`);
     await step(RESET);
     await step(DEPLOY);
@@ -32,7 +26,6 @@ export async function deployStaging(run) {
   await step(SEED);
 }
 
-/** @param {string} command @returns {Promise<{ code: number | null, output: string }>} */
 function runShell(command) {
   console.log(`$ ${command}`);
   return new Promise((resolve, reject) => {

@@ -1,4 +1,3 @@
-// Imports only `convex/values` and other `convex/lib` files that do the same, so the app can import it.
 import {
   ageGroupValidator,
   isLevelOfSport,
@@ -31,7 +30,6 @@ export function tournamentHasRoom({ teamCount, maximumTeams }: TournamentTeamLim
   return (teamCount ?? 0) < maximumTeams;
 }
 
-/** Full for registration: while any team waits, a new team joins the waitlist behind it even when there is room. */
 export function tournamentIsFull(tournament: TournamentTeamLimit): boolean {
   return !tournamentHasRoom(tournament) || (tournament.waitlistCount ?? 0) > 0;
 }
@@ -51,7 +49,6 @@ export type TournamentField =
   | 'teamPrice'
   | 'playerPrice';
 
-// The order of the page, which is the order focus follows to the first invalid field.
 export const TOURNAMENT_FIELDS: readonly TournamentField[] = [
   'name',
   'slug',
@@ -135,29 +132,22 @@ export const TOURNAMENT_MESSAGES = {
 export interface TournamentValues {
   name: string;
   slug: string;
-  /** `null` while none is chosen, which only the form can be in. */
   sport: Sport | null;
-  /** `null` while none is chosen, which only the form can be in. */
   playersPerSide: number | null;
   level: StandardLevel;
   ageGroup: string;
   locationCount: number;
   startDate: string;
-  /** Blank is a one-day tournament, which ends on its start date. */
   endDate: string;
   registrationDeadline: string;
-  /** `undefined` while none is entered; text that is not a number is `NaN`. */
   maximumTeams: number | undefined;
 }
 
 export interface TournamentDetailsValues {
   startDate: string;
-  /** Blank is a one-day tournament, which ends on its start date. */
   endDate: string;
   registrationDeadline: string;
-  /** `undefined` while none is entered; text that is not a number is `NaN`. */
   maximumTeams: number | undefined;
-  /** The teams already registered, which the maximum cannot go below. */
   teamCount: number;
 }
 

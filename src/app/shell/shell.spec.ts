@@ -75,7 +75,6 @@ function menuButton(harness: RouterTestingHarness): HTMLButtonElement {
 
 const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>('[role="dialog"]');
 
-/** The shell attaches the sheet's host view there: it has no view container in its template, so the sheet's host element is in no document. */
 function trackAppViews(onAttach?: (view: ViewRef) => void): {
   attached: ViewRef[];
   detached: ViewRef[];
@@ -128,7 +127,6 @@ describe('Shell', () => {
       expect(skipLink(harness).getAttribute('href')).toBe('/organizations/x?y=1#main');
     });
 
-    // An href starting with `//` (or `/\`, which browsers read the same way) would leave the site.
     for (const url of [
       '//evil.com/x',
       '///evil.com/x',
@@ -145,8 +143,6 @@ describe('Shell', () => {
       });
     }
 
-    // A leading `//` or `/\` would leave the site, and skipLinkHref does not trust the serializer to
-    // avoid one, so these assert where the href points rather than one router's exact output.
     for (const url of ['/(//evil.com)', '//(//evil.com:)']) {
       it(`skipLinkHref keeps ${url} on this site`, () => {
         expectOnThisSite(skipLinkHref(emptyRouter(), url));
@@ -393,21 +389,15 @@ describe('Shell', () => {
   });
 
   describe('phone sheet', () => {
-    // jsdom lays nothing out, so the document is made taller than the viewport for the CDK block
-    // scroll strategy to apply (it checks scrollHeight), and window.scroll, which jsdom does not
-    // implement, is stubbed for the strategy's restore on close.
     beforeEach(() => {
       Object.defineProperty(document.documentElement, 'scrollHeight', {
         configurable: true,
         get: () => window.innerHeight * 5,
       });
       vi.spyOn(window, 'scroll').mockImplementation(() => undefined);
-      // jsdom has no scrollIntoView either; the link-close path calls it on the link's target.
       Element.prototype.scrollIntoView = () => undefined;
     });
     afterEach(() => {
-      // Destroys a sheet left open while the stubs are still in place: its scroll strategy calls
-      // window.scroll as it detaches.
       TestBed.resetTestingModule();
       Reflect.deleteProperty(document.documentElement, 'scrollHeight');
       Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
@@ -491,7 +481,6 @@ describe('Shell', () => {
       expect(sheet?.querySelector('nav[aria-label="Test organization"]')).not.toBeNull();
       expect(sheet?.querySelector('app-account-row')).not.toBeNull();
       expect(menuButton(harness).getAttribute('aria-expanded')).toBe('true');
-      // The helm content's own "Close" button is hidden, so "Close navigation" is the only one.
       const buttons = sheet?.querySelectorAll('button') ?? [];
       expect([...buttons].map((button) => button.getAttribute('aria-label'))).toEqual([
         'Close navigation',
@@ -504,8 +493,6 @@ describe('Shell', () => {
       expect(document.documentElement.classList).toContain('cdk-global-scrollblock');
     });
 
-    // The sheet has no view container in the server-rendered template: its host view is attached to ApplicationRef, and its host element stays out of the document.
-    // Only the CDK overlay container, which holds the dialog, is added to the body.
     it('keeps the sheet host out of the document: only the overlay container joins the body', async () => {
       const harness = await render(SidebarTestPage);
       views = trackAppViews();
@@ -592,7 +579,6 @@ describe('Shell', () => {
       const target = host(harness).querySelector<HTMLElement>('#row-2');
       if (!target) throw new Error('no target row');
       const scrolled: boolean[] = [];
-      // Records whether the dialog was still open when the jump ran (jsdom has no scrollIntoView).
       target.scrollIntoView = () => scrolled.push(dialog() !== null);
 
       dialog()?.querySelector<HTMLElement>('a.sidebar-link')?.click();
@@ -649,7 +635,6 @@ describe('Shell', () => {
       expect(TestBed.inject(Router).url).toBe('/organizations/test?utm_source=x');
     });
 
-    /** Macrotasks only: whenStable would also wait for a navigation held by a guard. */
     async function flush(): Promise<void> {
       for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
     }
@@ -1130,8 +1115,6 @@ describe('Shell', () => {
         expectNoSheetLeft();
       });
 
-      // The chunk is already in the module cache here, so the sheet is created and opened within
-      // the same navigation that replaces the page.
       it('leaves nothing on the next page when a navigation follows the first press in the same turn', async () => {
         const harness = await render(SidebarTestPage, '/', pageRoutes);
         views = trackAppViews();

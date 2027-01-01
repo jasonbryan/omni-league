@@ -1,6 +1,5 @@
 import { formatSavedTime } from './saved-time';
 
-/** Intl puts a narrow no-break space before AM/PM in current ICU data; compare with plain spaces. */
 const plain = (text: string) => text.replace(/\s/g, ' ');
 
 const CHICAGO = { locale: 'en-US', timeZone: 'America/Chicago' };
@@ -29,7 +28,6 @@ describe('formatSavedTime', () => {
   });
 
   it('counts days in the given time zone, not UTC', () => {
-    // 03:30 UTC on Oct 10 is still Oct 9 in Chicago (yesterday) but Oct 10 in UTC (today).
     const saved = Date.UTC(2026, 9, 10, 3, 30);
     expect(plain(formatSavedTime(saved, NOW, CHICAGO).text)).toBe('yesterday at 10:30 PM');
     expect(plain(formatSavedTime(saved, NOW, { locale: 'en-US', timeZone: 'UTC' }).text)).toBe(
@@ -45,7 +43,6 @@ describe('formatSavedTime', () => {
       locale: 'en-GB',
       timeZone: 'Europe/London',
     });
-    // Oct 9, 00:05 BST is yesterday in London.
     expect(plain(saved.text)).toBe('yesterday at 00:05');
     expect(saved.datetime).toBe('2026-10-09T00:05+01:00');
   });

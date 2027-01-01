@@ -1,6 +1,5 @@
 import { publicProgramPath } from '../public-program/public-program-path';
 
-/** Built from the slugs, never copied from the current URL, which can carry other parameters or a fragment. */
 export function registerTrainingPath(
   orgSlug: string,
   trainingSlug: string,

@@ -5,7 +5,6 @@ interface Dispatched {
 }
 
 function dispatch(target: Element, event: Event, replayed: boolean): Dispatched {
-  // Angular's replay patches the instance the same way, and a real dispatch leaves an own property alone.
   if (replayed) Object.defineProperty(event, 'eventPhase', { value: EventPhase.REPLAY });
   let calls = 0;
   event.preventDefault = () => {

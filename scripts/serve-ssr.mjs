@@ -1,29 +1,22 @@
-// It must not import the Node adapter of `@angular/ssr` (its `/node` entry point): that loads a
-// second, unlinked copy of Angular.
 import { open, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, sep } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 
-// Set before the import: the runtime then adds no Netlify hostnames to the allowed hosts.
 process.env.NETLIFY_LOCAL = 'true';
 
 const distDir = join(import.meta.dirname, '..', 'dist', 'omni-league');
-// Real path, so a symlink inside browser/ that points elsewhere is caught (staticFile).
 const browserRoot = await realpath(join(distDir, 'browser'));
 const { netlifyAppEngineHandler } = await import(
   pathToFileURL(join(distDir, 'server', 'server.mjs')).href
 );
 
-// Kept in step with src/server-security-headers.ts, which the runner cannot import (it is bundled
-// into server.mjs), and with the [[headers]] rule for /* in netlify.toml.
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "frame-ancestors 'none'",
   'Cross-Origin-Opener-Policy': 'same-origin',
   'X-Frame-Options': 'DENY',
 };
-// Mirrors the [[headers]] paths in netlify.toml.
 const HASHED = /^\/(?:media\/.+|(?:main|chunk|polyfills)-[^/]+\.js|styles-[^/]+\.css)$/;
 const MIME = {
   '.css': 'text/css; charset=utf-8',
@@ -43,14 +36,12 @@ async function realPathInside(path) {
   return real === browserRoot || real?.startsWith(browserRoot + sep) ? real : undefined;
 }
 
-// A directory is answered with its index.html (a prerendered route, as Netlify serves it), never a
-// listing.
 async function staticFile(pathname) {
   let decoded;
   try {
     decoded = decodeURIComponent(pathname);
   } catch {
-    return undefined; // the handler answers 400
+    return undefined;
   }
   if (decoded.includes('\0')) return undefined;
   let real = await realPathInside(join(browserRoot, decoded));
@@ -63,15 +54,12 @@ async function staticFile(pathname) {
   return { file: real, size: info.size, handle: await open(real) };
 }
 
-// Kept in step with redactedErrorText in src/server-error-response.ts, which the runner cannot
-// import (it is bundled into server.mjs and not exported).
 const UNPRINTABLE = '<unprintable thrown value>';
 const MAX_CAUSES = 5;
 
 function describeOrFallback(value) {
   try {
     if (value instanceof Error) {
-      // `stack` is an ordinary writable property, so it can hold anything (a number, a Symbol).
       const stack = value.stack;
       return typeof stack === 'string' ? stack : `${value.name}: ${value.message}`;
     }
@@ -84,7 +72,6 @@ function describeOrFallback(value) {
   }
 }
 
-// Every query string is removed from the log: it can carry a one-time token.
 function redactQuery(error) {
   let text = describeOrFallback(error);
   try {
@@ -95,9 +82,7 @@ function redactQuery(error) {
       text += `\nCaused by: ${describeOrFallback(cause)}`;
       current = cause;
     }
-  } catch {
-    // A `cause` getter or an `instanceof` check threw: keep the text collected so far.
-  }
+  } catch {}
   return text.replace(/\?\S+/g, '?<redacted>');
 }
 
@@ -144,8 +129,6 @@ function plainError(res, status, body) {
 }
 
 function sendFile(found, req, res, pathname) {
-  // Closed explicitly on every path: Node ends the process when a FileHandle is garbage-collected
-  // while still open, and a stream piped into a closed response does not always close it.
   const close = () => found.handle.close().catch(() => undefined);
   if (res.destroyed || req.method === 'HEAD') {
     close();
@@ -155,10 +138,6 @@ function sendFile(found, req, res, pathname) {
   res.writeHead(200, staticHeaders(found, pathname));
   pipeline(found.handle.createReadStream({ autoClose: false }), res, (error) => {
     close();
-    // A client that disconnected is not a server error. Every other error (a failed read) is
-    // logged. `res.destroyed` cannot tell them apart: `pipeline` destroys `res` before this callback
-    // in both cases. No 500 is possible here: the 200 headers are already written, and destroying
-    // the response cuts the body short, so the client sees an incomplete transfer.
     if (!error || error.code === 'ERR_STREAM_PREMATURE_CLOSE') return;
     logError(req, pathname, error);
   });
@@ -177,11 +156,6 @@ function staticHeaders(found, pathname) {
 }
 
 async function handle(req, res) {
-  // The URL is `http://` + Host + the raw request target, so a target starting with `//` stays a
-  // path (Netlify's behaviour) instead of naming a host. A target that is not a path (absolute
-  // form, `*`), a Host that would change the URL's shape (`a@b`, `x/y`), or a URL or Web Request
-  // that cannot be built is a client error. So is an empty or missing Host: `http://` + '' + target
-  // would make the first path segment the host.
   const host = req.headers.host ?? '';
   const target = req.url ?? '/';
   let url;
@@ -213,16 +187,12 @@ async function handle(req, res) {
     const response = await netlifyAppEngineHandler(request);
     await writeWebResponse(response, req, res);
   } catch (error) {
-    // A client that disconnected aborts the request; that is not a server error.
     if (res.destroyed) return;
     logError(req, url.pathname, error);
     plainError(res, 500, 'Internal Server Error');
   }
 }
 
-// Loopback only: the build is not reachable from the network. Both families, because `localhost`
-// resolves to ::1 first on macOS and to 127.0.0.1 first on most Linux hosts. ::1 is skipped when
-// the host has no IPv6 loopback.
 function listen(server, port, host) {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -233,8 +203,6 @@ function listen(server, port, host) {
   });
 }
 
-// With PORT=0 the port comes from 127.0.0.1, and it can already be taken on ::1; then both are
-// retried on a new port, a few times.
 async function listenOnLoopback(requested) {
   for (let attempt = 1; ; attempt++) {
     const ipv4 = createServer(handle);

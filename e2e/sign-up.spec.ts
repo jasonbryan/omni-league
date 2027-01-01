@@ -32,8 +32,6 @@ async function signUp(page: Page, user: TestUser, path = '/sign-up'): Promise<vo
 }
 
 test.describe('sign-up', () => {
-  // Remote runs: the production build's service worker would hide the auth requests these tests
-  // intercept and count.
   test.beforeEach(async ({ context }) => {
     if (remoteBaseUrl) await holdServiceWorkerRegistration(context);
   });
@@ -41,7 +39,6 @@ test.describe('sign-up', () => {
   test('signs up, lands on /app, and Sign out on Account settings goes to /', async ({
     page,
   }, testInfo) => {
-    // The mockup's name, so the screenshot compares with the mockup; the email is unique.
     const user = { ...newUser(), name: 'Maya Okafor' };
     const before = Date.now();
     await signUp(page, user);
@@ -115,8 +112,6 @@ test.describe('sign-up', () => {
     });
   }
 
-  // Sending is on in local runs, so a duplicate answers as a new address does; with sending off
-  // the 422 message is covered by the page's unit tests.
   test('an email that already has an account gets Check your email, and nothing is sent', async ({
     page,
   }, testInfo) => {

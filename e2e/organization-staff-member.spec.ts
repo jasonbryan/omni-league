@@ -1,5 +1,3 @@
-// Seeds its own organization and manager through the local Convex backend, so the test is
-// skipped with E2E_BASE_URL set.
 import type { Page } from '@playwright/test';
 import { expectAccessible, expectPanelAccessible } from './support/a11y';
 import { convexRun } from './support/convex';

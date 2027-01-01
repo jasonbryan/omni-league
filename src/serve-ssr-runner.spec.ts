@@ -15,8 +15,6 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SECURITY_HEADERS } from './server-security-headers';
 
-// The runner finds `dist/` relative to its own file, so the copy needs no configuration.
-
 const FAKE_SERVER = `
 export async function netlifyAppEngineHandler(request) {
   const { pathname } = new URL(request.url);
@@ -104,20 +102,10 @@ function raw(text: string, { close }: { close?: 'half' | 'reset' } = {}) {
 }
 
 const BIG_FILE_BYTES = 32 * 1024 * 1024;
-// Sizes no other fixture uses: the read-failure preload picks its files by size.
-// eio-mid.bin is larger than one read chunk (64 KiB), so the first chunk is sent before the failure.
 const EIO_MID_BYTES = 8 * 1024 * 1024 + 1;
 const EIO_FIRST_BYTES = 65_537;
-// Under the 15 s test timeout, with room for the 200 ms garbage-collection sleep.
 const READ_ERROR_DEADLINE_MS = 12_000;
 
-/**
- * Preload that makes `FileHandle.prototype.read` reject with `EIO` for the two eio fixtures: on
- * every read after the first for eio-mid.bin, on the first read for eio-first.bin. Any other file
- * is read unchanged. `FileHandle` is not exported, so its prototype comes from a probe handle,
- * which is closed: the GC preload ends the runner when it collects an open one. The file name must
- * not contain either fixture's name, since the error's stack names it.
- */
 const READ_FAILURE_PRELOAD = `
 import { open } from 'node:fs/promises';
 const probe = await open(new URL(import.meta.url));
@@ -194,7 +182,6 @@ function fetchOutcome(path: string, deadline: Deadline, targetPort = port) {
           fail(error);
           resolve(outcome);
         });
-        // Node closes an aborted request before its response reports the error and close.
         req.on('close', () => setImmediate(() => resolve(outcome)));
         req.end();
       }),
@@ -226,7 +213,6 @@ function disconnect(
   });
 }
 
-/** The log arrives on the runner's stderr, which is not ordered with the HTTP reply: poll for it. */
 async function waitForOutput(text: string, timeoutMs = 5_000, signal?: AbortSignal) {
   const deadline = Date.now() + timeoutMs;
   while (!output.includes(text)) {
@@ -269,7 +255,6 @@ describe('local SSR runner (scripts/serve-ssr.mjs)', () => {
     writeFileSync(join(root, 'dist', 'omni-league', 'server', 'server.mjs'), FAKE_SERVER);
     writeFileSync(join(root, 'secret', 'key.txt'), 'TOPSECRET');
     writeFileSync(join(browser, 'favicon.ico'), 'icon');
-    // Larger than the loopback socket buffers, so a client can disconnect mid-transfer.
     writeFileSync(join(browser, 'big.bin'), Buffer.alloc(BIG_FILE_BYTES));
     writeFileSync(join(browser, 'data.xyz'), 'unknown type');
     writeFileSync(join(browser, 'eio-mid.bin'), Buffer.alloc(EIO_MID_BYTES));
@@ -288,8 +273,6 @@ describe('local SSR runner (scripts/serve-ssr.mjs)', () => {
     writeFileSync(join(browser, 'about', 'index.html'), '<h1>about</h1>');
     mkdirSync(join(browser, 'media'));
 
-    // Frequent garbage collection: Node ends the process when it collects a FileHandle that is
-    // still open, so a leaked static-file handle fails the specs instead of passing silently.
     const gcEvery25ms = 'data:text/javascript,setInterval(globalThis.gc,25).unref()';
     const script = join(root, 'scripts', 'serve-ssr.mjs');
     runner = spawn(
@@ -321,9 +304,7 @@ describe('local SSR runner (scripts/serve-ssr.mjs)', () => {
     if (!root) return;
     try {
       chmodSync(join(root, 'dist', 'omni-league', 'browser', 'locked.txt'), 0o644);
-    } catch {
-      // beforeAll failed before locked.txt existed; remove the temp dir anyway.
-    }
+    } catch {}
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -401,8 +382,6 @@ describe('local SSR runner (scripts/serve-ssr.mjs)', () => {
     expect((await get('http://evil.example/favicon.ico')).status).toBe(400);
   });
 
-  // Without a port in Host, `http://localhost` + `http://evil.example/...` still parses (host
-  // `localhosthttp`, path `//evil.example/...`), so only the "target starts with /" check gives 400.
   it.each(['http://evil.example/favicon.ico', 'http://evil.example/x'])(
     'answers the absolute-form target %s with 400 when Host has no port',
     async (path) => {
@@ -490,7 +469,6 @@ describe('local SSR runner (scripts/serve-ssr.mjs)', () => {
     expect(lines[0]).toContain('GET');
     expect(lines[0]).toContain('EIO');
     expect(output).not.toContain('SECRET');
-    // Long enough for the runner's garbage collection (every 25 ms) to find a leaked handle.
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(runner.exitCode).toBeNull();
     expect((await getWithin('/', deadline)).status).toBe(200);
@@ -540,7 +518,6 @@ describe('local SSR runner (scripts/serve-ssr.mjs)', () => {
     expect(output).not.toContain('SECRET');
   });
 
-  // An empty Host would make the first path segment the URL's host (`http://` + '' + `/x/...`).
   it.each([
     ['/favicon.ico', 'HTTP/1.1', 'Host: \r\n'],
     ['/x/favicon.ico', 'HTTP/1.1', 'Host: \r\n'],
@@ -564,9 +541,7 @@ describe('local SSR runner (scripts/serve-ssr.mjs)', () => {
       for (let i = 0; i < 5; i++) {
         await raw('GET /about/ HTTP/1.1\r\nHost: localhost\r\n\r\n', { close });
       }
-      // Long enough for the runner's garbage collection (every 25 ms) to find a leaked handle.
       await new Promise((resolve) => setTimeout(resolve, 200));
-      // A later request's log line shows the runner has logged whatever the disconnects caused.
       await get(`/throw-after-${close}-close`);
       await waitForOutput(`error handling GET /throw-after-${close}-close:`);
 
@@ -588,7 +563,6 @@ describe('local SSR runner (scripts/serve-ssr.mjs)', () => {
         );
         expect(received).toBeLessThan(BIG_FILE_BYTES);
       }
-      // Long enough for the runner's garbage collection (every 25 ms) to find a leaked handle.
       await new Promise((resolve) => setTimeout(resolve, 200));
       await get(`/throw-after-${how}-mid-transfer`);
       await waitForOutput(`error handling GET /throw-after-${how}-mid-transfer:`);
@@ -607,7 +581,6 @@ describe('local SSR runner (scripts/serve-ssr.mjs)', () => {
         afterMs: 20,
       });
     }
-    // The handler notices the abort after its 200 ms render.
     await new Promise((resolve) => setTimeout(resolve, 400));
     await get('/throw-after-render-disconnect');
     await waitForOutput('error handling GET /throw-after-render-disconnect:');

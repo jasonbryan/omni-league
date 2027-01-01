@@ -49,24 +49,18 @@ export interface TournamentCreateValues {
   customLevelId?: Id<'customLevels'>;
   ageGroup: AgeGroup;
   startDate: string;
-  /** Left out for a one-day tournament. */
   endDate?: string;
   registrationDeadline: string;
   maximumTeams: number;
-  /** Left out for no price. */
   teamPriceCents?: number;
-  /** Left out for no price. */
   playerPriceCents?: number;
-  /** Sent by a copy of a Pools, then bracket tournament; left out otherwise. */
   structure?: Structure;
-  /** Sent by a copy of a Double elimination tournament, with its grand final; left out otherwise. */
   bracketType?: BracketType;
   grandFinal?: GrandFinal;
 }
 
 export type TournamentCopy = NonNullable<FunctionReturnType<typeof api.tournaments.getForCopy>>;
 
-/** What `tournaments.getPricing` answers; `undefined` until it has. */
 export type TournamentPricing = FunctionReturnType<typeof api.tournaments.getPricing>;
 
 export type TournamentFormAlertKind = 'offline' | 'failed' | 'pricesUnavailable';
@@ -120,7 +114,6 @@ export function inputErrorOf(failure: unknown): TournamentInputError | null {
   return { field: field as TournamentField, code: code as TournamentInputError['code'], message };
 }
 
-/** The rules and messages are `convex/lib/tournamentInput.ts`, which `tournaments.create` applies again. */
 export class TournamentForm {
   readonly model: WritableSignal<TournamentTextModel> = signal({ ...EMPTY });
   readonly fields: FieldTree<TournamentTextModel>;
@@ -138,7 +131,6 @@ export class TournamentForm {
   private readonly clientErrors: Signal<Partial<Record<TournamentField, TournamentInputError>>>;
   private readonly shown: Record<TournamentField, ShownUntilValid>;
   private readonly locationsChanged = signal(false);
-  // The source's name, whose division the copy already holds.
   private copiedName: string | null = null;
   private copiedStructure: Structure | null = null;
   private copiedBracket: { bracketType: BracketType; grandFinal?: GrandFinal } | null = null;
@@ -162,8 +154,6 @@ export class TournamentForm {
     pricing: () => TournamentPricing | undefined = () => undefined,
   ) {
     this.slugAnswer = new AnswerAtPress(webAddress, () => this.model().slug);
-    // `required` puts the attribute on the inputs; the messages are ours (`tournamentInput.ts`), so
-    // the form and `tournaments.create` agree.
     this.fields = form(this.model, (path) => {
       required(path.name);
       required(path.slug);
@@ -180,11 +170,8 @@ export class TournamentForm {
       typed: this.model,
       trees: () => this.fields,
       unavailable: () => pricing()?.available === false,
-      // The format sets the minimum roster size, which the lowest team price covers.
       rules: () => teamPriceRules(this.division.playersPerSide(), this.floorCents()),
     });
-    // The source is the only location's id, not the list, so a list that emits again with the same
-    // single location does not undo the user's choice.
     const onlyLocation = computed(() => {
       const ids = available();
       return ids.length === 1 ? ids[0] : null;
@@ -235,7 +222,6 @@ export class TournamentForm {
     const changed: Record<TournamentField, () => boolean> = {
       name: () => this.fields.name().dirty(),
       slug: slugChanged,
-      // A chosen radio is always valid, so leaving it cannot show an error.
       sport: () => false,
       format: () => false,
       level: () => false,
@@ -298,7 +284,6 @@ export class TournamentForm {
       teamPrice: priceFieldText(copy.teamPriceCents),
       playerPrice: priceFieldText(copy.playerPriceCents),
     }));
-    // Unedited, so renaming the copy still derives the address.
     this.slugEdited.set(false);
     this.copiedName = copy.name;
     this.copiedStructure = copy.structure;
@@ -348,7 +333,6 @@ export class TournamentForm {
     send: (values: TournamentCreateValues) => Promise<unknown>,
   ): Promise<TournamentSubmitOutcome> {
     this.alert.set(null);
-    // Enter in Name submits before Name is left.
     this.fillDivisionFromName();
     let firstInvalid: TournamentField | null = null;
     const errors = this.clientErrors();

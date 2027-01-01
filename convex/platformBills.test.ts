@@ -22,16 +22,13 @@ type Moment = 'before' | 'after';
 
 interface Stop {
   operation: string;
-  /** Which call of the operation, from 1. */
   nth: number;
   moment: Moment;
 }
 
-/** What the gateway is asked, and the one call that fails: before Stripe sees it, or once its answer is lost. */
 const stripe = vi.hoisted(() => ({
   sent: [] as { operation: string; args: unknown[] }[],
   stop: null as Stop | null,
-  /** Changes what a retrieve answers, or does something before its answer is used. */
   onRetrieve: null as ((invoice: StripeInvoice) => StripeInvoice | Promise<StripeInvoice>) | null,
 }));
 
@@ -89,7 +86,6 @@ type NewGroup = Partial<
   amountCents: number;
 };
 
-/** Organization A, with an active account and these fees waiting, at the time of the monthly run. */
 async function billWorld(groups: readonly NewGroup[] = TWO_GROUPS) {
   const world = await paymentWorld();
   const { t } = world;
@@ -117,7 +113,6 @@ async function billWorld(groups: readonly NewGroup[] = TWO_GROUPS) {
       expect(rows).toHaveLength(1);
       return rows[0];
     },
-    /** As the cron does. */
     runMonth: async () => {
       await t.mutation(internal.platformBills.closeBills, {});
       await settle();
@@ -137,7 +132,6 @@ async function billWorld(groups: readonly NewGroup[] = TWO_GROUPS) {
 }
 type BillWorld = Awaited<ReturnType<typeof billWorld>>;
 
-/** What an insert takes to make a second row like this one. */
 function fieldsOf<Row extends { _id: string; _creationTime: number }>(
   row: Row,
 ): Omit<Row, '_id' | '_creationTime'> {
@@ -156,7 +150,6 @@ const DESCRIPTIONS = [
   "Coed 4s · Summer 2030 · Fee a payment couldn't fully carry: 1 payment",
 ];
 
-/** Deployments that send no platform bill. */
 const UNBILLED = [
   { state: 'no Stripe key', variables: { IS_TEST: undefined } },
   {
@@ -173,7 +166,6 @@ const UNBILLED = [
 const sentOf = (operation: string) =>
   stripe.sent.filter((each) => each.operation === operation).map(({ args }) => args);
 
-/** One open bill for both groups, one invoice with one item each, and nothing sent twice under another key or with other parameters. */
 async function expectBilledOnce(world: BillWorld) {
   const bill = await world.onlyBill();
   expect(bill).toMatchObject({ period: PERIOD, amountCents: 600, status: 'open' });
@@ -515,7 +507,6 @@ describe('the monthly run', () => {
 });
 
 describe('the hourly check of unpaid bills', () => {
-  /** A bill of $12.00, opened 15 days ago and due yesterday. */
   async function dueWorld(fields: Partial<Doc<'platformBills'>> = {}) {
     const world = await billWorld([{ amountCents: 1_200 }]);
     await world.runMonth();
@@ -532,7 +523,6 @@ describe('the hourly check of unpaid bills', () => {
         const [{ _id }] = await world.invoices();
         await world.t.run((ctx) => ctx.db.patch('testInvoices', _id, patch));
       },
-      /** As the cron does. */
       check: async () => {
         await world.t.mutation(internal.platformBills.checkUnpaidBills, {});
         await world.settle();

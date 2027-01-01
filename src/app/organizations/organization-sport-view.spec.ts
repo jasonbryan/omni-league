@@ -666,7 +666,6 @@ describe('the sport view with a full open tournament', () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-    // 18:00 UTC is 06:00 on that date at UTC-12.
     vi.setSystemTime(Date.parse('2027-04-01T18:00:00Z'));
   });
 

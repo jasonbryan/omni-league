@@ -28,7 +28,6 @@ const pool = (name: Pool, teamIds: string[], games: StandingsGame[]): PoolStandi
 const labels = (sport: Sport, pools: PoolStanding[]) =>
   seedsFromPools(sport, pools).map((seed) => seed.teamId);
 
-/** A pool of three where team 1 beats teams 2 and 3, and team 2 beats team 3, by the given scores. */
 const trio = (name: Pool, scores: [Score, Score, Score]): PoolStanding => {
   const [one, two, three] = [1, 2, 3].map((number) => `${name.toLowerCase()}${number}`);
   return pool(
@@ -39,7 +38,6 @@ const trio = (name: Pool, scores: [Score, Score, Score]): PoolStanding => {
 };
 
 describe('seedsFromPools: two equal pools', () => {
-  // Both winners win every game, so the sport's tiebreakers that need no head-to-head decide.
   const pools = [
     trio('A', [set(21, 10), set(21, 10), set(21, 5)]),
     trio('B', [set(21, 19), set(21, 19), set(21, 19)]),
@@ -120,7 +118,6 @@ describe('seedsFromPools: teams level in a pool', () => {
   });
 
   test('applies the points rule again to the teams it leaves level: 40, 38, and 38 points', () => {
-    // Each team beats one and loses to one by 6, so they score 40 (a), 38 (b), and 38 (c); b beat c 21 to 15.
     const aBeatsB = game('a', 'b', set(23, 17));
     const bBeatsC = game('b', 'c', set(21, 15));
     const cBeatsA = game('c', 'a', set(23, 17));
@@ -147,7 +144,6 @@ describe('seedsFromPools: teams level in a pool', () => {
 });
 
 describe('seedsFromPools: teams level that did not all play each other', () => {
-  // A, B, and C are level on points, goal difference, and goals scored; A beat B, and C played neither.
   const games = [
     game('A', 'B', goals(2, 0)),
     game('D', 'A', goals(2, 1)),
@@ -249,7 +245,6 @@ describe('checkAdvancing', () => {
 });
 
 describe('seedsFromPools: unequal pools', () => {
-  // Pool A has 4 teams and plays 3 games each; Pools B and C have 3 teams and play 2.
   const pools = [
     pool(
       'A',
@@ -276,13 +271,11 @@ describe('seedsFromPools: unequal pools', () => {
   ];
 
   test('compares the winners by points per game played, not by total points', () => {
-    // Totals: A1 7 points, B1 and C1 6 each. Per game: A1 2.33, B1 and C1 3.
     const winners = labels('soccer', pools).slice(0, 3);
     expect(winners).toEqual(['b1', 'c1', 'a1']);
   });
 
   test('breaks a level points-per-game place by the goal difference per game', () => {
-    // B1 is +3 a game and C1 is +1 a game, both on 3 points a game; B2 and C2 are level on 1.5 and split by -1 and 0.
     expect(labels('soccer', pools).slice(0, 2)).toEqual(['b1', 'c1']);
     expect(labels('soccer', pools).slice(3, 6)).toEqual(['a2', 'c2', 'b2']);
   });

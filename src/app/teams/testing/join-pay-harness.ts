@@ -50,7 +50,6 @@ export const TEAM_PAYING: Invite = {
   playerPayment: { ...NEW_ENTRY, teamPaymentInProgress: true },
 };
 export const UNAVAILABLE: Invite = { ...PRICED, payments: 'unavailable' };
-/** One place is paid for, while no payment can be taken. */
 export const COVERED: Invite = {
   ...PRICED,
   playerPayment: SPLIT_QUOTE,
@@ -85,7 +84,6 @@ export const JOINED_BOTH: Joined = {
   rosterEntryId: OWN_ENTRY,
 };
 
-/** `replaced` and `loaded` collect the addresses the page leaves for, in place of itself and after itself. */
 export async function openJoin(
   invite: Invite,
   { signedIn = true, ...payments }: { signedIn?: boolean } & Partial<Payments> = {},
@@ -140,7 +138,6 @@ export async function openJoin(
     await o.flush();
   };
   const callsOf = (name: string) => o.convex.calls.filter((call) => call.name === name);
-  /** The server uses the invite up; the invite's own answer comes first. */
   const joins = async (joined: Joined = JOINED_SELF) => {
     o.subscription(GET_BY_TOKEN)!.emit({ status: 'invalid' });
     callsOf(ACCEPT).at(-1)!.resolve(joined);

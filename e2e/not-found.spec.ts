@@ -11,7 +11,6 @@ const NOT_FOUND_H1 = /<h1\b[^>]*>\s*Page not found\s*<\/h1>/g;
 const HOME_H1 = /<h1\b[^>]*>\s*Find your next game\s*<\/h1>/;
 const FIND_LINK_BEFORE_HOME =
   /<main\b[\s\S]*<a\b[^>]*\bhref="\/programs"[^>]*>(?:(?!<\/a>)[\s\S])*Find a program\s*<\/a>[\s\S]*Go to the home page/;
-// The home link's text is "Go to the home page"; Angular may leave comment nodes beside it.
 const HOME_LINK = /<a\b[^>]*\bhref="\/"[^>]*>(?:(?!<\/a>)[\s\S])*Go to the home page\s*<\/a>/;
 
 test.describe('not-found page', () => {
@@ -20,11 +19,9 @@ test.describe('not-found page', () => {
   test('raw server HTML: 404 with the public Cache-Control for unknown paths, 200 for /', async ({
     request,
   }) => {
-    // `/application/x` is not under /app, so the server renders it.
     for (const path of [UNKNOWN, '/application/x']) {
       const { status, headers, html } = await fetchRawHtml(request, path);
       expect(status, path).toBe(404);
-      // Netlify removes the spaces after the commas.
       expect(headers['cache-control']?.replace(/\s+/g, ''), path).toBe(
         PUBLIC_PAGE_CACHE.replace(/\s+/g, ''),
       );
@@ -73,8 +70,6 @@ test.describe('not-found page', () => {
 
     await page.keyboard.press(tab);
     await expect(find).toBeFocused();
-    // Polled, because the button's `transition-all` animates the width from the unfocused `medium`
-    // (3px) over 150ms.
     await page.keyboard.press(tab);
     await expect(home).toBeFocused();
     await expect

@@ -45,7 +45,6 @@ function meetingsByPair(games: readonly { teamAId: string; teamBId: string }[]) 
   return counts;
 }
 
-/** Every game against every other game, as the server checks a game it is sent. */
 function refusals(
   wanted: RoundRobinSettings,
   games: ReturnType<typeof planned>['games'],
@@ -207,7 +206,6 @@ describe('planRoundRobin', () => {
         ({ teamAId, teamBId, startTime }) =>
           startTime === time && [teamAId, teamBId].includes(team),
       ).length;
-    /** The most games any team has at one start time more than another team has at it. */
     const unevenness = (teamIds: readonly string[], games: readonly Timed[]) =>
       Math.max(
         ...TIMES.map((time) => {
@@ -229,7 +227,6 @@ describe('planRoundRobin', () => {
       }
       return counts;
     };
-    /** With one game a day for each team, every day but the last plays as many games as it can, the earliest times first. */
     const fullestSlots = (games: readonly ScheduledSlot[], gamesADay: number, atOnce: number) =>
       new Map(
         onDate(games).flatMap((date, day) => {

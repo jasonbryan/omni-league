@@ -32,7 +32,6 @@ import {
 import { newEntryPayment, newEntryPaymentFields } from './payments/playerEntry';
 
 function refuse(error: TeamInviteInputError): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
@@ -42,9 +41,7 @@ async function teamOf(ctx: Pick<QueryCtx, 'db'>, teamId: Id<'teams'>): Promise<D
   return team;
 }
 
-// An action: Convex seeds the randomness of queries and mutations, which does not suit a bearer
-// secret.
-// eslint-disable-next-line @convex-dev/require-access-control -- an action has no database: it turns away a caller with no identity, then insertPending authorizes the caller as the team's captain or an organizer who runs its league or tournament inside the transaction that writes the invite.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const create = action({
   args: { teamId: v.id('teams'), email: v.string() },
   returns: v.object({
@@ -56,7 +53,6 @@ export const create = action({
     ctx,
     args,
   ): Promise<{ inviteId: Id<'teamInvites'>; token: string; expiresAt: number }> => {
-    // Before any token is made; `insertPending` does the real check.
     if (!(await ctx.auth.getUserIdentity())) throw new Error('Sign in required');
     const token = generateInviteToken();
     const tokenHash = await hashInviteToken(token);
@@ -84,8 +80,6 @@ async function isOnTeam(
   return entry?.teamId === team._id;
 }
 
-// Someone on another team of the season or tournament is not refused here, so a captain learns nothing about
-// other teams; accepting refuses them.
 export const insertPending = internalMutation({
   args: { teamId: v.id('teams'), email: v.string(), tokenHash: v.string() },
   returns: v.object({ inviteId: v.id('teamInvites'), expiresAt: v.number() }),
@@ -122,7 +116,6 @@ export const revoke = mutation({
   args: { inviteId: v.id('teamInvites') },
   returns: v.null(),
   handler: async (ctx, { inviteId }) => {
-    // Signed-in first, so an unknown id and another team's invite look alike.
     await requireUser(ctx);
     const invite = await ctx.db.get('teamInvites', inviteId);
     if (!invite) throw new Error('Not allowed');
@@ -161,15 +154,13 @@ export const listPending = query({
   },
 });
 
-// All unusable tokens answer alike, so the answer says nothing about which.
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public (convex.md, Functions): the visitor has no account yet, the argument is a 256-bit bearer token that is hashed and looked up, and the answer holds no address, id, hash, captain, or roster. It also gives the season's player price, the quote for the entry the press would add, and a three-value payments availability, never the account's status, id, or requirements.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getByToken = query({
   args: { token: v.string() },
   returns: v.union(
     v.object({
       status: v.literal('valid'),
       teamName: v.string(),
-      /** A tournament team's `seasonName` and `leagueName` hold the tournament's name and the organization's, as the previous frontend reads them. */
       seasonName: v.string(),
       leagueName: v.string(),
       organizationName: v.string(),
@@ -214,7 +205,6 @@ function refuseAccept(code: Extract<TeamInviteAcceptCode, 'invalid' | 'emailMism
   throw new ConvexError({ code });
 }
 
-/** `joinSelf` and `minorName` are optional, so a frontend that sends only `token` keeps joining the caller. */
 export const accept = mutation({
   args: { token: v.string(), joinSelf: v.optional(v.boolean()), minorName: v.optional(v.string()) },
   returns: v.object({
@@ -244,8 +234,6 @@ export const accept = mutation({
       refuseAccept('emailMismatch');
     }
 
-    // The writer refuses this too; here the refusal also carries the id, so the page links to the
-    // caller's own team.
     const entry = joinSelf ? await adultEntryInTeamParent(ctx, team, user._id) : null;
     if (entry?.teamId === team._id) {
       throw new ConvexError({

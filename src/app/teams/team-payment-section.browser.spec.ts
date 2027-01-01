@@ -65,7 +65,6 @@ const simulated = (payment: TeamPayment) => async () => {
   return o;
 };
 
-/** The team page's own links and buttons. */
 const PAGE_STOPS = { phone: 7, desktop: 7 };
 
 const STATES = [

@@ -19,7 +19,6 @@ export interface TrainingRegistrant extends NamedParticipant, RegistrantPayment 
 const kindOf = ({ classId }: Doc<'trainingRegistrations'>) =>
   classId === undefined ? 'series' : 'class';
 
-/** A cancelled class has no registrants: the series takes no place in it, and cancelling needs none registered. */
 export async function trainingClassRegistrantsOf(
   ctx: Pick<QueryCtx, 'db' | 'runQuery'>,
   training: Doc<'trainings'>,

@@ -2,7 +2,6 @@ import type { ProgramType } from '../../../../convex/lib/programs';
 import { programStatus, runsOf } from '../../../../convex/lib/programStatus';
 import { filterPrograms, filterQueryString, type ProgramFacts } from './program-filters';
 
-// 2027-03-10 has begun everywhere from 12:00 UTC on, and has not ended until 12:00 UTC the next day.
 const TODAY = '2027-03-10';
 const NOW = Date.parse(`${TODAY}T18:00:00Z`);
 

@@ -141,8 +141,6 @@ describe('stripKitFromHtml', () => {
   });
 });
 
-// The build itself is `ng build`; here the same Tailwind engine (@tailwindcss/postcss, as in the
-// Angular build) runs on a stand-in entry, which is fast enough for `ci`.
 describe('the kit build reads mockups without their own earlier kit block', () => {
   const entryFile = join(dirname(fileURLToPath(import.meta.url)), '..', 'design', 'kit-test.css');
 

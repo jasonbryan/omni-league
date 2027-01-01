@@ -1,6 +1,3 @@
-// A team's confirmation is only as good as its writers: each table and field has one file that writes
-// it, so no other write can leave a team confirmed, or paid, by mistake.
-
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -33,7 +30,6 @@ function sourceFiles(dir) {
   });
 }
 
-/** The one file that may make this write; `undefined` for anything but a write to a table with one writer. */
 const writerOf = (node) =>
   ts.isCallExpression(node) &&
   ts.isPropertyAccessExpression(node.expression) &&
@@ -43,7 +39,6 @@ const writerOf = (node) =>
     ? WRITER_OF.get(node.arguments[0].text)
     : undefined;
 
-/** An object that carries the field, whether it is written here or passed to something that writes it. */
 const setsConfirmationField = (node) => {
   if (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) {
     return (
@@ -59,7 +54,6 @@ const setsConfirmationField = (node) => {
   );
 };
 
-/** What `file` may not write, as `path:line`. */
 function strayWrites(file, source) {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const found = [];

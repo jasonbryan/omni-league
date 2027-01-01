@@ -482,7 +482,6 @@ export class TournamentManagement {
     source: this.tournamentId,
     computation: () => null,
   });
-  // Someone else's save leaves the tournament holding neither set of values, and Undo would revert it.
   protected readonly undoOffered = computed(() => {
     const notice = this.notice();
     const tournament = this.tournament();
@@ -504,7 +503,6 @@ export class TournamentManagement {
 
   constructor() {
     effect(() => this.landOnceAnswered());
-    // The no-access and not-found views set their own title.
     effect(() => {
       const tournament = this.tournament();
       if (tournament) {
@@ -528,7 +526,6 @@ export class TournamentManagement {
     );
   }
 
-  /** Waits for a running Undo, which would otherwise put back values under the open form. */
   protected startEdit(opener: HTMLElement): void {
     if (this.savedNotice()?.undoing()) return;
     this.notice.set(null);
@@ -559,7 +556,6 @@ export class TournamentManagement {
     this.publishDialog()?.open({ tournamentId: tournament.tournamentId, name: tournament.name });
   }
 
-  /** A published tournament moves focus to the status, because the button that had it is gone; a dialog that was cancelled puts focus back on Publish. */
   protected publishDismissed(outcome: PublishTournamentOutcome): void {
     if (outcome.published) {
       this.published.set(true);

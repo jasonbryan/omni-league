@@ -1,15 +1,3 @@
-// It runs two production builds and its own SSR server, and waits out the 30 s registration window
-// twice (about 4 minutes in all), so `npm run e2e` skips it and the `e2e-production` job runs
-// it. Run it with a free port:
-//
-//   E2E_PWA_UPDATE=1 E2E_BASE_URL=http://localhost:4101 npx playwright test e2e/pwa-update.spec.ts --project=chromium-mobile
-//
-// The first build uses Convex URL A and the second URL B, as a staging slot or a preview does when
-// its deployment is replaced. Convex sockets are mocked: A stays open for two of the clients, as a
-// deployment that is still alive, and is closed for the third, as one that was deleted. The second
-// build differs from the first by one attribute on `<app-root>`, which `src/app/app.ts` gets for
-// that build and loses afterwards, even when the spec fails. It leaves the second build in dist/
-// and stops the server it started.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -26,9 +14,7 @@ const CONVEX_SOCKET = /\/api\/[^/]+\/sync$/;
 const PROMPT_SEEN_KEY = 'e2e-update-prompt-seen';
 const NOTE_SEEN_KEY = 'e2e-offline-note-seen';
 const OFFLINE_NOTE = '[data-offline-note]';
-/** registerWhenStable:30000 registers at the latest 30 s after the app starts; a little more. */
 const REGISTRATION_WINDOW_MS = 45_000;
-/** The worker checks for a new version about 5 s after the page opens, then downloads it. */
 const UPDATE_WITHIN_MS = 15_000;
 
 const port = (() => {
@@ -95,7 +81,6 @@ async function stopServer(): Promise<void> {
   await exited;
 }
 
-// sessionStorage survives the reload, so a prompt or note shown before it still counts.
 async function recordWhatShows(context: BrowserContext): Promise<void> {
   await context.addInitScript(
     ({ promptKey, noteKey, noteSelector }) => {
@@ -111,7 +96,6 @@ async function recordWhatShows(context: BrowserContext): Promise<void> {
   );
 }
 
-/** A deployment that is gone refuses the socket without ever opening it, as a deleted Convex deployment does. */
 type Deployments = Map<string, 'alive' | 'gone'>;
 
 async function newClient(
@@ -174,7 +158,6 @@ test.describe('a new version of the app (local production builds)', () => {
 
   test.afterAll(async () => {
     await stopServer();
-    // A timeout abandons the test body before its `finally` runs.
     if (originalAppSource !== undefined) await writeFile(APP_SOURCE, originalAppSource);
   });
 
@@ -250,7 +233,6 @@ test.describe('a new version of the app (local production builds)', () => {
     await test.step('a page whose Convex deployment is gone ends on the new version with no offline note and no prompt', async () => {
       moved.deployments.set(new URL(FIRST_CONVEX_URL).hostname, 'gone');
       await moved.page.reload();
-      // A touched page, so only the rule for a socket that never connected can reload it.
       await moved.page.keyboard.press('Shift');
       await expect
         .poll(() => runningBundle(moved.page), { timeout: UPDATE_WITHIN_MS })

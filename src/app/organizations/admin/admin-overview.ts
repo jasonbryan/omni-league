@@ -18,10 +18,6 @@ import { HlmSkeleton } from '../../ui/skeleton';
 const COUNT_LINK =
   'rounded-sm hover:text-foreground hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center';
 
-/**
- * The header counts read the organization's published and draft league counters and its staff counter, which hold past the 200 rows the lists stop at.
- * The setup list hides once any league is published (by the counter), stays hidden when all of them are archived, and is not drawn while the counter loads, so an established organization never sees it flash.
- */
 @Component({
   selector: 'app-admin-overview',
   imports: [
@@ -198,7 +194,6 @@ export class AdminOverview {
   protected readonly leaguesPath = computed(() => adminPath(this.context.slug(), 'leagues'));
   protected readonly staffPath = computed(() => adminPath(this.context.slug(), 'staff'));
 
-  /** A failed count is left out, because a 0 in its place would be false. */
   protected readonly counts = computed(() => {
     const leagueCounts = [this.published, this.drafts];
     const pending = [...leagueCounts, this.locations, this.staff].some(
@@ -223,7 +218,6 @@ export class AdminOverview {
     ].filter((count) => count !== false);
   });
 
-  /** A failed counter shows it, because it cannot say a league is published. */
   protected readonly showSetup = computed(() => {
     if (this.organization()?.publishedLeaguesArchived) return false;
     if (this.published.error()) return true;
@@ -238,7 +232,6 @@ export class AdminOverview {
 
   private readonly data = inject(AdminOverviewData);
 
-  // The sidebar holds the first four, so offline they answer at once. The panels' queries are the ones that stay open.
   protected readonly offline = injectAdminTabOffline({
     section: '',
     queries: () => [

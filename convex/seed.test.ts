@@ -205,7 +205,6 @@ async function insertRaw(t: T): Promise<void> {
   });
 }
 
-// 18:00 UTC on Oct 27 is 06:00 on Oct 27 at UTC-12.
 const RUN = Date.UTC(2026, 9, 27, 18);
 
 beforeEach(() => {
@@ -582,7 +581,6 @@ describe('seed:demo', () => {
       organizations: await ctx.db.query('organizations').collect(),
       leagues: await ctx.db.query('leagues').collect(),
     }));
-    // Deleting the seasons directly bypasses the writers: reset the counters with them.
     await t.run(async (ctx) => {
       for (const season of await ctx.db.query('seasons').collect()) {
         if (season.slug !== 'upcoming-season') continue;
@@ -1288,7 +1286,6 @@ describe('seed:demo tournaments', () => {
     const beach = { organizationSlug: slug, page: 1, sport: 'beachVolleyball' as const };
     const names = (rows: { name: string }[]) => rows.map((row) => row.name);
     const OPEN = ['Gulf Coast Beach Open', 'Gulf Coast King of the Beach'];
-    // The Labor Day Sand Slam, the Fall Pool Play Open, the Harvest Pools Classic, and the Double Trouble Doubles have closed registration and end first, so only the lists of upcoming tournaments hold them. They fill the first page of 5 with the Gulf Coast Beach Open, and the King of the Beach is on page 2.
     const UPCOMING = [
       'Labor Day Sand Slam',
       'Fall Pool Play Open',

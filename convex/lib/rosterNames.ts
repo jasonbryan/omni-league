@@ -1,10 +1,8 @@
-// The one rule for how a roster entry is named to a reader.
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import type { TeamReader } from './access';
 import { shortMinorName } from './minorName';
 
-/** Requirements, Accounts: players on other teams see a minor's first name and last initial. */
 export const seesFullMinorNames = (
   { organizes, rosteredTeamIds }: Pick<TeamReader, 'organizes' | 'rosteredTeamIds'>,
   teamId: Id<'teams'>,

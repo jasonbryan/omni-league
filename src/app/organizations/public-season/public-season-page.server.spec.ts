@@ -33,7 +33,6 @@ import {
   teamsPage,
 } from './testing/season-data';
 
-// renderApplication swaps jsdom's DOM classes for domino's on the global; put them back after each test.
 let restoreDomGlobals: () => void;
 beforeEach(() => {
   restoreDomGlobals = snapshotDomGlobals();
@@ -45,15 +44,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 const at = (date: string) => Date.parse(`${date}T18:00:00Z`);
 
-/**
- * `Meta` with its tags created in the render's own document. `Meta` creates them through the root
- * DOM adapter, which @angular/common sets once per process (`_DOM ??= adapter`): in this shared
- * unit-test worker that is the browser adapter, whose jsdom elements domino's head rejects. A real
- * server sets only domino's adapter, so the app itself needs no such provider.
- */
 function metaInRenderDocument(): Meta {
   const meta = new Meta();
   const doc = inject(DOCUMENT);
@@ -228,7 +220,6 @@ describe('PublicSeasonPage server render', () => {
       'Sign in',
     ]);
 
-    // Neither the token nor any other query parameter reaches the cacheable HTML.
     expect(html).not.toContain('SECRET');
     expect(html).not.toContain('ott=');
     expect(html).not.toContain('x=1');
@@ -426,7 +417,6 @@ describe('PublicSeasonPage server render', () => {
     expect(meta(head, 'og:url')).toBe(`${ORIGIN}${SEASON_PATH}?page=2`);
   });
 
-  // `?page=9` is a whole number, so the query gets it and answers page 1 (`teams.listPublic`'s Convex test).
   it.each([
     ['?page=0', 1],
     ['?page=9', 9],
@@ -473,7 +463,6 @@ describe('PublicSeasonPage server render', () => {
   });
 
   it('writes the same dates whatever the server’s time zone: from the stored text, not an instant', async () => {
-    // 2027-01-01 parsed as UTC midnight reads as 31 Dec 2026 west of UTC.
     const { body } = await render(
       SEASON_PATH,
       answer({ season: { ...SUMMER_2027, startDate: '2027-01-01', endDate: '2027-03-01' } }),

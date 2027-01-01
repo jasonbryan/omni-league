@@ -117,8 +117,6 @@ async function press(harness: RouterTestingHarness, control: HTMLElement): Promi
 
 beforeEach(() => {
   localStorage.clear();
-  // jsdom lays nothing out, so the CDK block scroll strategy needs a document taller than the window, and
-  // window.scroll, which jsdom lacks, for its restore on close.
   Object.defineProperty(document.documentElement, 'scrollHeight', {
     configurable: true,
     get: () => window.innerHeight * 5,

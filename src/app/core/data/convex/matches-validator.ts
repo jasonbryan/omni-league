@@ -9,10 +9,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   );
 }
 
-/**
- * One difference from Convex's own check: an object may carry fields the validator does not name, so a copy saved by a build whose
- * result gained a field still reads. A validator kind this function does not know fails the check.
- */
 export function matchesValidator(value: unknown, validator: GenericValidator): boolean {
   switch (validator.kind) {
     case 'any':

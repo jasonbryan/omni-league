@@ -23,7 +23,7 @@ Same structure. At least two options; include "build it ourselves" or "do nothin
 
 ## Recommendation
 
-The option the system recommends and why, in a few sentences.
+The recommended option and why, in a few sentences.
 
 ## Consequences
 

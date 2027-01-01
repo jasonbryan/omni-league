@@ -52,7 +52,6 @@ export interface OwnCustomLevel {
   standardLevel: StandardLevel;
 }
 
-// Only an admin may list or add custom levels, so a manager's form passes `canAddCustomLevel` false and the league's own level in `ownCustomLevel`.
 @Component({
   selector: 'app-league-division-fields',
   imports: [
@@ -224,11 +223,9 @@ export class LeagueDivisionFields {
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly errors = input.required<DivisionErrors>();
   readonly formatDescription = input.required<string>();
-  /** A tournament's minimum roster size is its format's, so its form has no minimum field. */
   readonly program = input<'league' | 'tournament'>('league');
   readonly canAddCustomLevel = input(true);
   readonly ownCustomLevel = input<OwnCustomLevel | null>(null);
-  /** Ids are page-wide: a page holding another form with the same fields gives this one a prefix. */
   readonly idPrefix = input('');
 
   readonly minimumLeft = output<void>();
@@ -308,7 +305,6 @@ export class LeagueDivisionFields {
   });
 
   private readonly minimumOpened = signal(false);
-  // A typed value keeps the field in view, so a hidden minimum is never sent.
   protected readonly minimumShown = computed(
     () => this.minimumOpened() || this.division().minimumText() !== '',
   );

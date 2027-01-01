@@ -27,14 +27,9 @@ const SECTIONS: Record<ProgramType, Section> = {
 interface Crumb {
   label: string;
   path: string;
-  /** A fixed label, unlike a name, is short and never needs shortening. */
   fixedLabel: boolean;
 }
 
-/**
- * A manager who is not an admin is sent to `/app`, because the admin area shows them the no-access view.
- * The trail stays on one line so its height is known before the program loads, which keeps the h1 where the skeleton drew it.
- */
 @Component({
   selector: 'app-program-breadcrumb',
   imports: [HlmBreadcrumbImports],

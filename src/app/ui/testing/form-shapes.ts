@@ -56,7 +56,6 @@ export interface FormShape {
   attributes: Record<string, string>;
 }
 
-/** Signal forms number each form (`a.form12.email`), so the number depends on the specs that ran before. */
 const withoutFormCounter = (name: string) => name.replace(/^a\.form\d+\./, 'form.');
 
 const tokens = (value: string) => value.split(/\s+/).filter(Boolean).sort();

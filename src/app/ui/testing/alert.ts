@@ -1,7 +1,6 @@
 import { expect } from 'vitest';
 import { slotsOf } from './helm-slots';
 
-// Written out in full, so a change to the helm strings shows in the checks below.
 const BASE =
   "group/alert relative w-full grid gap-0.5 rounded-lg border px-2.5 py-2 text-start text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pe-18 has-[>ng-icon]:grid-cols-[auto_1fr] has-[>ng-icon]:gap-x-2 *:[ng-icon]:row-span-2 *:[ng-icon]:translate-y-0.5 *:[ng-icon]:text-current *:[ng-icon:not([class*='text-'])]:text-[length:--spacing(4)]";
 const ROOT = {
@@ -48,7 +47,6 @@ const FIND_ROOT_GAINS =
 const RETRY_LINK =
   'col-start-2 mt-1 inline-flex w-fit items-center rounded-md font-medium text-foreground underline underline-offset-4 pointer-coarse:min-h-11';
 
-/** The description's colour turns destructive through the root's descendant rule, not through its own classes. */
 export function expectFindAlert(box: Element | null | undefined, callerClasses = ''): void {
   const root = present(box);
   expect(root.getAttribute('data-slot')).toBe('alert');

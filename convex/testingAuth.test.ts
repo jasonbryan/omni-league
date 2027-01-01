@@ -24,8 +24,6 @@ const scryptCalls = vi.hoisted(() => ({ count: 0 }));
 
 const CHEAP_SCRYPT_N = 2 ** 4;
 
-// Pure-JavaScript scrypt at the app's cost takes about a quarter of a second a hash, and a test that
-// times out cannot cancel the hashing it started, so the cost is cut here; password.test.ts keeps the real one.
 vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@noble/hashes/scrypt.js')>();
   return {
@@ -103,7 +101,6 @@ async function seedAuthDocs(t: T) {
   });
 }
 
-// The first Convex token creates the signing key; sign-in and sign-up create none.
 async function createSigningKey(t: T): Promise<void> {
   const signIn = await t.fetch('/api/auth/sign-in/email', {
     method: 'POST',
@@ -125,7 +122,6 @@ beforeEach(() => {
   vi.stubEnv('CONVEX_SITE_URL', 'http://127.0.0.1:3211');
   vi.stubEnv('SITE_URL', SITE_URL);
   vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-0123456789abcdef0123456789');
-  // No outside call even if the breached-password check were on.
   vi.stubGlobal('fetch', () => Promise.reject(new Error('no network in tests')));
 });
 

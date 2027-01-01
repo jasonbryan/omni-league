@@ -27,7 +27,6 @@ interface OutboxRow {
   url: string;
 }
 
-/** The newest reset link sent to `email`, once it is queued. */
 async function resetLink(email: string, count = 1): Promise<string> {
   const to = email.toLowerCase();
   let rows: OutboxRow[] = [];
@@ -46,7 +45,6 @@ async function resetLink(email: string, count = 1): Promise<string> {
   return rows[0]?.url ?? '';
 }
 
-/** Every request URL and Referer the page sends, so a test can look for the token in them. */
 function sentUrls(page: Page): string[] {
   const seen: string[] = [];
   page.on('request', (request) => {

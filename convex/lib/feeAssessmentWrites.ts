@@ -1,6 +1,3 @@
-// The only writer of `feeAssessments`, so a roster place is reserved by one payment at a time, and of
-// `billedFees` and `billedFeeGroups`, so a fee no payment carries is billed once and its group's totals hold.
-// Every exported write that touches a team's fees ends with the refresh, so its confirmation changes in the same transaction.
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { applicationFee } from '../payments/fee';
@@ -32,7 +29,6 @@ export interface ReservedPlaces {
   slots: number;
 }
 
-/** A payment of a team price or a player price, which is the only kind that reserves places. */
 export type TeamPayment = Doc<'payments'> & { teamId: Id<'teams'> };
 
 export async function reserveAssessments(
@@ -54,7 +50,6 @@ export async function reserveAssessments(
   await refreshTeamConfirmation(ctx, payment.teamId);
 }
 
-/** Bills what an offline payment owes, once, and writes the places of a team it is the first to pay for. Answers the billed fee, or `null` when nothing is owed. */
 export async function billOffline(
   ctx: MutationCtx,
   payment: Doc<'offlinePayments'>,
@@ -87,7 +82,6 @@ export async function billOffline(
   return billedFeeId;
 }
 
-/** Call it once the payment is stored as paid: the refresh reads the payment too. */
 export async function carryAssessments(ctx: MutationCtx, payment: TeamPayment): Promise<void> {
   for (const row of await reservedBy(ctx, payment._id)) {
     await ctx.db.patch('feeAssessments', row._id, {
@@ -108,7 +102,6 @@ export async function releaseAssessments(
   await refreshTeamConfirmation(ctx, teamId);
 }
 
-/** A roster entry on its team. */
 export interface EntryPlace {
   teamId: Id<'teams'>;
   rosterEntryId: Id<'rosterEntries'>;
@@ -119,7 +112,6 @@ type PaidBefore = Pick<
   'organizationId' | 'seasonId' | 'tournamentId' | 'paymentId' | 'offlinePaymentId' | 'billedFeeId'
 > & { status: 'carried' | 'billed' };
 
-/** Writes the place of an entry that what its player paid before they had a team already pays for. */
 export async function coverEntry(
   ctx: MutationCtx,
   { teamId, rosterEntryId }: EntryPlace,
@@ -129,7 +121,6 @@ export async function coverEntry(
   await refreshTeamConfirmation(ctx, teamId);
 }
 
-/** Leaves the team no free place, because what paid for it goes with the person. */
 export async function releaseEntry(
   ctx: MutationCtx,
   { teamId, rosterEntryId }: EntryPlace,
@@ -145,12 +136,6 @@ export async function releaseEntry(
   await refreshTeamConfirmation(ctx, teamId);
 }
 
-/**
- * Frees the paid places of players who left while places still pass on, gives the free places to the
- * rostered entries no payment has assessed, bills the organization for the entries it owes for, then
- * stores whether the team is confirmed. A gone team, season, or tournament is left alone, because
- * account deletion calls it and must not throw.
- */
 export async function refreshTeamConfirmation(
   ctx: Pick<MutationCtx, 'db'>,
   teamId: Id<'teams'>,
@@ -164,7 +149,6 @@ export async function refreshTeamConfirmation(
   await writeTeamConfirmation(ctx, found);
 }
 
-/** The row keeps naming the player who left, so one free place, with what paid for it, takes over from it. */
 async function releasePlaces(
   ctx: Pick<MutationCtx, 'db'>,
   teamId: Id<'teams'>,
@@ -189,7 +173,6 @@ async function releasePlaces(
   }
 }
 
-/** Whether the player left while places still pass on. An entry is gone once its account is deleted, which looks at the team again in the same transaction. */
 export async function leftInTime(
   ctx: Pick<QueryCtx, 'db'>,
   rosterEntryId: Id<'rosterEntries'>,
@@ -212,7 +195,6 @@ async function fillFreeSlots(ctx: Pick<MutationCtx, 'db'>, teamId: Id<'teams'>):
   }
 }
 
-/** `null` where a player's entry waits for a payment instead. */
 async function unassessedBilledAs(
   ctx: Pick<QueryCtx, 'db'>,
   teamId: Id<'teams'>,
@@ -222,7 +204,6 @@ async function unassessedBilledAs(
   return (await billsLateAdditions(ctx, teamId, parent)) ? 'team_only_late_addition' : null;
 }
 
-/** Without copied fee settings it was never published, so nothing is owed yet. */
 async function billUnassessedEntries(
   ctx: Pick<MutationCtx, 'db'>,
   teamId: Id<'teams'>,
@@ -262,7 +243,6 @@ async function billEntryFloor(
   });
 }
 
-/** What one person who takes a place owes, where no payment carries it. */
 function floorFee({ feePercentBps, feeFloorCents, feeShownToPayer }: CopiedFees) {
   const calculation = { base: 0, bps: feePercentBps, floorCents: feeFloorCents, count: 1 };
   const { shortfall } = applicationFee({
@@ -273,7 +253,6 @@ function floorFee({ feePercentBps, feeFloorCents, feeShownToPayer }: CopiedFees)
   return { ...calculation, amountCents: shortfall };
 }
 
-/** What the refresh would bill for this many new entries. `team` is `null` for a team not written yet. */
 export async function newBilledFeeCents(
   ctx: Pick<QueryCtx, 'db'>,
   parent: ParentDoc,
@@ -291,13 +270,11 @@ export async function newBilledFeeCents(
   return Math.max(0, newEntryCount - freeSlots) * floorFee(fees).amountCents;
 }
 
-/** What a registration with no price adds to the organization's bill. */
 export function freeRegistrationFeeCents(program: MayHoldFees): number {
   const fees = copiedFees(program);
   return fees === null ? 0 : floorFee(fees).amountCents;
 }
 
-/** Bills one person's place in a camp session, a training series, or a class. The caller has written the registration, and checked that nothing has collected this person's floor. */
 export async function billFreeRegistration(
   ctx: Pick<MutationCtx, 'db'>,
   program: MayHoldFees,
@@ -314,7 +291,6 @@ export async function billFreeRegistration(
   });
 }
 
-/** Once per payment, whichever path marks it paid. */
 async function billShortfall(ctx: Pick<MutationCtx, 'db'>, payment: TeamPayment): Promise<void> {
   if (payment.shortfall === 0) return;
   const billed = await ctx.db
@@ -347,7 +323,6 @@ type NewBilledFee = Pick<
     | { offlinePaymentId: Id<'offlinePayments'> }
   );
 
-/** The only insert into `billedFees`, so each one is in its group's totals. */
 async function recordBilledFee(
   ctx: Pick<MutationCtx, 'db'>,
   fee: NewBilledFee,
@@ -384,7 +359,6 @@ async function addToPendingGroup(
   return group._id;
 }
 
-/** The index follows the parent: every tournament's group has the same absent `seasonId`, so the season index would find another tournament's. */
 function pendingGroup(
   ctx: Pick<QueryCtx, 'db'>,
   parent: FeeParentFields,
@@ -419,7 +393,6 @@ function pendingGroup(
     .first();
 }
 
-/** Puts a waiting group on a bill for good, so the next fee of its parent and reason opens another group. */
 export async function closeFeeGroup(
   ctx: Pick<MutationCtx, 'db'>,
   group: Doc<'billedFeeGroups'>,
@@ -433,7 +406,6 @@ export async function closeFeeGroup(
   });
 }
 
-/** The first id stays: a second item for the group is one too many, and the invoice's total shows it. */
 export async function storeInvoiceItem(
   ctx: Pick<MutationCtx, 'db'>,
   billedFeeGroupId: Id<'billedFeeGroups'>,
@@ -448,7 +420,6 @@ export async function storeInvoiceItem(
   });
 }
 
-/** The rostered entries no assessment names, longest on the roster first. */
 async function unassessedEntries(
   ctx: Pick<QueryCtx, 'db'>,
   teamId: Id<'teams'>,
@@ -456,8 +427,6 @@ async function unassessedEntries(
 ): Promise<Doc<'rosterEntries'>[]> {
   const assessed = new Set(assessments.map(({ rosterEntryId }) => rosterEntryId));
   const rostered = await rosteredEntriesOf(ctx, teamId);
-  // The index gives the order the entries were written in, which the stable sort keeps for a guardian
-  // and a minor added at the same moment.
   return rostered.filter(({ _id }) => !assessed.has(_id)).sort((a, b) => a.addedAt - b.addedAt);
 }
 

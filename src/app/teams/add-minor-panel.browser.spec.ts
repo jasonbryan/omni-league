@@ -38,7 +38,6 @@ const open =
 const panel = () => document.querySelector<HTMLElement>('#add-minor-form')!;
 const sheet = () => panel().closest<HTMLElement>('hlm-sheet-content')!;
 
-/** The minor is on the team, and their Checkout is opening. */
 async function opening(): Promise<Opened> {
   const o = await open({ newEntry: FEE })();
   await userEvent.fill(panel().querySelector('#minor-name')!, 'Leo Ray');
@@ -63,7 +62,6 @@ const COVERED: Partial<PlayerPayments> = {
   newEntry: { ...NEW_ENTRY, freePrepaidSlots: 1 },
 };
 
-/** The place went to someone else, and the payments do not say so yet. */
 async function refusedWhileCovered(): Promise<Opened> {
   const o = await open(COVERED)();
   await userEvent.fill(panel().querySelector('#minor-name')!, 'Leo Ray');
@@ -102,7 +100,6 @@ const STATES = [
   { state: 'unavailable', open: open({ availability: 'unavailable' }), stops: 0 },
 ];
 
-/** The panel's Tab stops, with its Close button. */
 async function expectTabStops(stops: number): Promise<void> {
   const seen = new Set<Element>();
   for (let press = 0; press <= stops + 1; press++) {

@@ -8,7 +8,6 @@ import type { PublicPageNames } from './public-page-names';
 
 const BAR = 'block rounded-md';
 
-/** Its heading sits where the page's `h1` does, so the page replaces it without a jump. */
 @Component({
   selector: 'app-public-league-skeleton',
   imports: [HlmCard, HlmSkeleton, NgIcon],

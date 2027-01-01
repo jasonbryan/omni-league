@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
 import { OUTLINE_BUTTON } from '../admin/button-classes';
 import type { Preview } from './season-generate-games-text';
 
-/** The summary is announced as it changes; the games under it are not. */
 @Component({
   selector: 'app-round-robin-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,

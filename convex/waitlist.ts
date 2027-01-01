@@ -49,7 +49,6 @@ async function waitlistRows(ctx: QueryCtx, waiting: Doc<'waitlistEntries'>[]) {
   });
 }
 
-/** Captains' emails go only to the season's organizers, who contact them. */
 export const listForOrganizer = query({
   args: seasonSlugsValidator.fields,
   returns: v.union(v.null(), v.object({ rows: waitlistRowsValidator, waitlistCount: v.number() })),
@@ -69,17 +68,14 @@ export const listForOrganizer = query({
   },
 });
 
-/** Captains' emails go only to the tournament's organizers, who contact them. */
 export const listForTournament = query({
   args: tournamentSlugsValidator.fields,
   returns: v.union(v.null(), v.object({ rows: waitlistRowsValidator, waitlistCount: v.number() })),
   handler: async (ctx, { orgSlug, tournamentSlug }) => {
     const organization = await findOrganizationBySlug(ctx, orgSlug);
-    // Null for any caller: the public page already shows whether the organization exists.
     if (!organization) return null;
     const found = await findTournamentBySlugs(ctx, organization, tournamentSlug);
     if (!found) {
-      // Only staff learn that a web address is unused.
       await requireStaffOrForbidden(ctx, organization._id);
       return null;
     }
@@ -96,7 +92,6 @@ export const listForTournament = query({
   },
 });
 
-/** Organizers may promote in any order; the list shows the oldest first. */
 export const promote = mutation({
   args: { waitlistEntryId: v.id('waitlistEntries') },
   returns: v.object({
@@ -105,7 +100,6 @@ export const promote = mutation({
     maxTeams: v.optional(v.number()),
   }),
   handler: async (ctx, { waitlistEntryId }) => {
-    // Signed in first, so an unknown entry and another organization's look alike.
     await requireUser(ctx);
     const entry = await ctx.db.get('waitlistEntries', waitlistEntryId);
     if (!entry?.seasonId) throw new Error('Not allowed');
@@ -119,12 +113,10 @@ export const promote = mutation({
   },
 });
 
-/** Organizers may promote in any order; the list shows the oldest first. `maxTeams` is the tournament's maximum, named as the season's so one panel reads both. */
 export const promoteForTournament = mutation({
   args: { waitlistEntryId: v.id('waitlistEntries') },
   returns: v.object({ teamId: v.id('teams'), teamCount: v.number(), maxTeams: v.number() }),
   handler: async (ctx, { waitlistEntryId }) => {
-    // Signed in first, so an unknown entry and another organization's look alike.
     await requireUser(ctx);
     const entry = await ctx.db.get('waitlistEntries', waitlistEntryId);
     const tournament = entry?.tournamentId && (await ctx.db.get('tournaments', entry.tournamentId));

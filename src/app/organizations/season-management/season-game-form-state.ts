@@ -82,7 +82,6 @@ const fieldOf = (failure: unknown): LeagueGameField | null => {
   return LEAGUE_GAME_FIELDS.find((field) => field === name) ?? null;
 };
 
-/** The rules and messages are `convex/lib/leagueGameInput.ts`, which `convex/leagueGames.ts` applies again. */
 export class SeasonGameFormState {
   readonly model: WritableSignal<LeagueGameEntry>;
   readonly fields: FieldTree<LeagueGameEntry>;
@@ -110,7 +109,6 @@ export class SeasonGameFormState {
 
   constructor(private readonly source: () => GameFormSource) {
     this.model = signal({ ...EMPTY });
-    // `required` puts the attribute on the inputs; the messages come from `leagueGameInput.ts`.
     this.fields = form(this.model, (path) => {
       required(path.date);
       required(path.startTime);
@@ -130,7 +128,6 @@ export class SeasonGameFormState {
     ) as Record<LeagueGameField, Signal<string | null>>;
   }
 
-  /** Picks the only location there is, before anything is entered. */
   start(): void {
     const { locations } = this.source();
     this.load({ ...EMPTY, locationId: locations.length === 1 ? locations[0].locationId : '' });
@@ -140,13 +137,11 @@ export class SeasonGameFormState {
     this.model.update((entry) => ({ ...entry, [field]: value }));
   }
 
-  /** An untouched empty field is checked only when focus stays in the form, so opening a list or leaving the form scolds no one. */
   left(field: LeagueGameField, { stayedInForm }: { stayedInForm: boolean }): void {
     const entry = this.model();
     if (stayedInForm || entry[field] !== '' || this.fields[field]().dirty()) {
       this.shown[field].left();
     }
-    // A team is busy, or chosen twice, by what another field holds.
     for (const team of TEAM_FIELDS) if (entry[team] !== '') this.shown[team].left();
   }
 
@@ -165,7 +160,6 @@ export class SeasonGameFormState {
     });
   }
 
-  /** The next game of the week differs only by its teams. */
   clearTeams(): void {
     this.load({ ...this.model(), ...NO_TEAMS });
   }

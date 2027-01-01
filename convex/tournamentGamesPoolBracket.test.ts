@@ -19,7 +19,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The day after the Gulf Coast Beach Open's registration deadline, 2030-05-20. */
 const AFTER_DEADLINE = Date.parse('2030-05-21T12:00:00Z');
 
 const GAME_INDEX = 'by_tournamentId_and_stage_and_round_and_slot';
@@ -31,10 +30,6 @@ const set = (a: number, b: number): Score => ({ kind: 'sets', sets: [{ a, b }] }
 
 let registeredAt = 1_000;
 
-/**
- * Six teams in 2 pools of 3, with the pool games created and no result entered: Pool A holds Team 01, Team 04,
- * and Team 05, and Pool B holds Team 02, Team 03, and Team 06.
- */
 async function world() {
   vi.useFakeTimers({ now: AFTER_DEADLINE });
   const s = await tournamentWorld();
@@ -80,7 +75,6 @@ const bracketGames = (s: TournamentWorld) =>
       .collect(),
   );
 
-/** The lower-numbered team of each game wins 21 to 15, for the first `count` games, or every game. */
 async function playPoolGames(
   s: TournamentWorld,
   teamIds: readonly Id<'teams'>[],
@@ -101,7 +95,6 @@ const swapSides = (score: Score): Score =>
     ? { kind: 'sets', sets: score.sets.map(({ a, b }) => ({ a: b, b: a })) }
     : score;
 
-/** Sends the order the page would have shown, read as the admin just before, unless the test names the one it saw earlier. */
 const create = async (
   s: TournamentWorld,
   args: {
@@ -555,7 +548,6 @@ describe('teams tied in a pool', () => {
       .map((team) => [team.name, team.tie]);
 
   test('puts the team that scored more points against the others first: a head-to-head win', async () => {
-    // Each of Team 01, 04, and 05 beats one of the others by 6, so nothing separates them but the points they scored.
     const { s, teamIds } = await world();
     const results: [number, number, Score][] = [
       [1, 4, set(21, 15)],
@@ -666,7 +658,6 @@ describe('access to the pool bracket functions', () => {
   });
 });
 
-/** Teams split into pools with the pool games created, then every pool game played as the lower-numbered team winning. */
 async function playedWorld(teamCount: number, poolCount: number) {
   vi.useFakeTimers({ now: AFTER_DEADLINE });
   const s = await tournamentWorld();
@@ -743,7 +734,6 @@ describe('tournamentGames.createBracketFromPools: the advance count', () => {
 });
 
 describe('tournamentGames.createBracketFromPools: ties at the advance line', () => {
-  /** Pool A in a circle, Team 01 over Team 04 over Team 05 over Team 01, each by 21 to 15; the rest follow the lower number. */
   async function circleInPoolA() {
     const { s, teamIds } = await world();
     const teamNumber = (teamId: Id<'teams'> | null) => teamIds.indexOf(teamId!) + 1;
@@ -797,7 +787,6 @@ describe('tournamentGames.createBracketFromPools: concurrent creates', () => {
 });
 
 describe('teams level in a pool of three: the points rule applied again', () => {
-  /** Pool A holds Team 01, Team 04, and Team 05. Each result is `[winner, loser, winner's points, loser's points]`, patched in directly so any points can be tested. */
   async function playedPoolA(results: [number, number, number, number][]) {
     const { s, teamIds } = await world();
     await s.t.run(async (ctx) => {
@@ -826,7 +815,6 @@ describe('teams level in a pool of three: the points rule applied again', () => 
       .map((team) => [team.name, team.tie?.level ?? null]);
 
   test('puts the team on 40 points first and the team that beat the other on 38 ahead of it, each at its own level', async () => {
-    // Team 01 beats Team 04 23 to 17, Team 04 beats Team 05 21 to 15, and Team 05 beats Team 01 23 to 17: 40, 38, and 38 points.
     const { s } = await playedPoolA([
       [1, 4, 23, 17],
       [4, 5, 21, 15],
@@ -840,7 +828,6 @@ describe('teams level in a pool of three: the points rule applied again', () => 
   });
 
   test('puts a team later in the seed order ahead of an earlier one when it won the game between the two on 38', async () => {
-    // Team 01 beats Team 05 23 to 17, Team 05 beats Team 04 21 to 15, and Team 04 beats Team 01 23 to 17: 40, 38, and 38 points.
     const { s } = await playedPoolA([
       [1, 5, 23, 17],
       [5, 4, 21, 15],

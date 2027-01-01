@@ -13,7 +13,6 @@ const SEASON = {
   endDate: '2027-08-25',
 };
 
-// 23:59 UTC-12 on a date is 11:59 UTC on the next date.
 const atUtcMinus12 = (date: string, hour: number, minute: number): number => {
   const [year, month, day] = date.split('-').map(Number) as [number, number, number];
   return Date.UTC(year, month - 1, day, hour + 12, minute);

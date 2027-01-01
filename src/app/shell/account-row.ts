@@ -12,9 +12,6 @@ import { pathWithoutQueryOrTrailingSlash } from './url-path';
 
 const ACCOUNT_PATH = '/app/account';
 
-/**
- * `users.me` is asked only once Convex has accepted the token, so the first answer is the caller's own and a shared device never shows the previous user's email.
- */
 @Component({
   selector: 'app-account-row',
   imports: [NgIcon, RouterLink],

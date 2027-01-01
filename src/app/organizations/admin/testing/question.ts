@@ -15,7 +15,6 @@ export async function goAhead({ flush }: Pick<Opened, 'flush'>): Promise<void> {
   await flush();
 }
 
-/** The question that `press` opens names what goes, sends nothing, and gives focus back when it is dismissed. */
 export async function expectQuestion(
   { flush, convex }: Opened,
   press: () => Promise<unknown>,

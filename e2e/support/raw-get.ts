@@ -10,11 +10,6 @@ export interface RawGetResponse {
   body: string;
 }
 
-/**
- * One GET with the request target exactly as given, no redirect followed. Playwright's request API
- * and `fetch` resolve `//evil.com/x` as a protocol-relative URL (another host), so they cannot
- * send it.
- */
 export function rawGet(path: string): Promise<RawGetResponse> {
   const base = new URL(baseURL);
   const send = base.protocol === 'https:' ? httpsRequest : httpRequest;

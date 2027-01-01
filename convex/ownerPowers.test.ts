@@ -71,7 +71,6 @@ const membershipIn = (
 const roleOf = async (world: World, who: Pick<Person, 'userId'>) =>
   (await membershipIn(world, world.a, who))?.role;
 
-/** Everything these functions write. */
 const written = ({ t }: World) =>
   t.run(async (ctx) => ({
     memberships: await ctx.db.query('memberships').collect(),
@@ -116,7 +115,6 @@ async function changeRole(
 
 interface Row {
   what: string;
-  /** Resolves to the press, so what it needs is written before the caller presses. */
   prepare: (world: World) => Promise<(caller: Caller) => Promise<unknown>>;
 }
 
@@ -213,7 +211,6 @@ async function expectRefused(world: World, press: () => Promise<unknown>, who: s
   expect(await written(world), who).toEqual(before);
 }
 
-/** The callers that no row lets in. */
 const outsidersOf = (world: World): [string, Caller][] => [
   ['a manager', world.as(world.otherOrganizer)],
   ['another organization’s owner', world.as(world.foreignOwner)],
@@ -318,7 +315,6 @@ describe('an organization keeps an owner when an account is deleted', () => {
   const staffCountOf = ({ t, a }: World) =>
     t.run(async (ctx) => (await ctx.db.get('organizations', a))!.staffCount);
 
-  /** `tournamentWorld` inserts its rows without the counter. */
   const countStaff = ({ t, a }: World) =>
     t.run(async (ctx) => {
       const rows = await ctx.db

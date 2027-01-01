@@ -11,7 +11,6 @@ import { MainFocusRecord } from '../../core/replaced-focus';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON } from './button-classes';
 
-/** In place of a panel whose person or invite someone else took away. */
 @Component({
   selector: 'app-staff-gone',
   imports: [AdminAlert],

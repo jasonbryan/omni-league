@@ -8,7 +8,6 @@ import { HlmCard } from '../ui/card';
 import { CheckoutFocusTarget } from './checkout-focus-target';
 import { SimulatedPaymentsNotice } from './simulated-payments-notice';
 
-/** The section around `CheckoutPanel`s, or what stands in for them when there is no answer. */
 @Component({
   selector: 'app-payment-card',
   imports: [HlmAlert, HlmAlertTitle, HlmCard, NgIcon, OfflineLine, SimulatedPaymentsNotice],
@@ -53,7 +52,6 @@ import { SimulatedPaymentsNotice } from './simulated-payments-notice';
   `,
 })
 export class PaymentCard extends CheckoutFocusTarget {
-  /** Names the section's heading and test id. */
   readonly name = input.required<string>();
   readonly heading = input.required<string>();
   readonly offlineText = input.required<string>();

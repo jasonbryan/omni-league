@@ -1,7 +1,6 @@
 import { priceLine } from '../../../convex/lib/priceLine';
 import type { PublicTeamPrices, PublicTrainingPrices } from '../../../convex/lib/publicPage';
 
-/** Undefined for a copy saved before programs had prices: the program may cost something, so it cannot read "Free". */
 function knownPriceLine(
   prices: readonly { label?: string; cents: number | undefined }[],
   feeShownToPayer: boolean | undefined,
@@ -13,7 +12,6 @@ function knownPriceLine(
   );
 }
 
-/** For a season and a tournament. */
 export function teamPriceLine(prices: PublicTeamPrices): string | undefined {
   return knownPriceLine(
     [
@@ -34,7 +32,6 @@ export function trainingPriceLine(prices: PublicTrainingPrices): string | undefi
   );
 }
 
-/** A camp session has one price, so its line needs no label. */
 export function campSessionPriceLine(
   { priceCents }: { priceCents?: number },
   { feeShownToPayer }: { feeShownToPayer?: boolean },

@@ -27,7 +27,6 @@ import { paymentsPath } from './lib/paymentsPath';
 import { gatewayFailureReason, stripeGateway, type StripeAccountStatus } from './stripe/gateway';
 
 const CHECK_INTERVAL_MS = 10_000;
-/** Longer than Stripe's client waits for one answer (80 seconds). */
 const CHECK_WINDOW_MS = 120_000;
 
 const organizationArgs = { organizationId: v.id('organizations') };
@@ -69,13 +68,11 @@ const FIRST_ACCOUNT = 1;
 const accountNumberOf = ({ accountNumber = FIRST_ACCOUNT }: Doc<'connectedAccounts'>): number =>
   accountNumber;
 
-/** Stripe answers a repeated key with the account it made first, which may be disconnected by now. */
 const accountCreateKey = (organizationId: Id<'organizations'>, accountNumber: number): string =>
   accountNumber === FIRST_ACCOUNT
     ? `account-create:${organizationId}`
     : `account-create:${organizationId}:${accountNumber}`;
 
-/** The email of whoever started onboarding first stays on the row: Stripe refuses a reused key whose parameters changed. */
 export const ensureRow = internalMutation({
   args: { ...organizationArgs, contactEmail: v.string() },
   returns: v.object({
@@ -228,7 +225,6 @@ export const checkStatus = mutation({
   },
 });
 
-/** A scheduled action that stops early is never run again, so it cannot report its own failure. */
 export const expireCheck = internalMutation({
   args: { ...connectedAccountArgs, requestedAt: v.number() },
   returns: v.null(),
@@ -243,7 +239,6 @@ export const expireCheck = internalMutation({
   },
 });
 
-/** `null` once the account is disconnected, because Stripe then answers nothing about it. */
 export const stripeAccountIdOf = internalQuery({
   args: connectedAccountArgs,
   returns: v.union(v.null(), v.string()),

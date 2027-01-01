@@ -1,25 +1,18 @@
 [build]
   publish = "dist/omni-league/browser"
 
-# Exit code 0 tells Netlify to skip the build. A PR is accepted on its checks, and staging shows the
-# merged result.
 [context.deploy-preview]
   ignore = "exit 0"
 
 [context.branch-deploy]
   command = "npm ci && node scripts/deploy-staging.mjs"
 
-# The check runs first: after the deploy, the new functions would already be on the production backend.
 [context.production]
   command = "npm ci && node scripts/check-deploy-env.mjs production && npx convex deploy --cmd 'npm run build' --cmd-url-env-var-name CONVEX_URL"
 
 [[plugins]]
   package = "@netlify/angular-runtime"
 
-# Static files only: edge-function responses get the same values from netlifyAppEngineHandler
-# (src/server-security-headers.ts), because Netlify applies no [[headers]] rule to them. No other
-# rule may set these names: a repeated Cross-Origin-Opener-Policy does not parse, and the browser
-# then applies unsafe-none.
 [[headers]]
   for = "/*"
   [headers.values]
@@ -27,15 +20,11 @@
     Content-Security-Policy = "frame-ancestors 'none'"
     X-Frame-Options = "DENY"
 
-# The web app manifest is a plain file in public/, so a changed name or icon reaches users on the
-# next load. Only its content type is set, so every deploy answers with the manifest media type, not
-# a guessed one.
 [[headers]]
   for = "/manifest.webmanifest"
   [headers.values]
     Content-Type = "application/manifest+json"
 
-# Nothing in public/ may use these hashed-output names.
 [[headers]]
   for = "/media/*"
   [headers.values]

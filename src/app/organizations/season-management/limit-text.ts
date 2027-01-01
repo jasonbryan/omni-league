@@ -19,7 +19,6 @@ export function maxTeamsDescription(teamCount: number): string {
     : range;
 }
 
-/** While teams wait, new teams still join the waitlist, so the text says to promote them into the room the change made. */
 export function maxTeamsSavedText(
   maxTeams: number | null,
   { teamCount, waitlistCount }: { teamCount: number; waitlistCount: number } = {

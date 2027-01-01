@@ -63,7 +63,6 @@ const FEE_CAP_WITHOUT_STRIPE = {
   says: 'Finish it on the Payments page.',
 };
 
-/** The buttons that publish what a pause of billing keeps a draft. */
 const PUBLISHING = [
   { screen: 'the league management page', press: [/^Publish/, /^Publish season$/] },
   { screen: 'the tournament management page', press: [/^Publish/, /^Publish tournament$/] },
@@ -74,7 +73,6 @@ const PUBLISHING_PLACES = [
 ];
 const PUBLISHING_ANYTHING = [...PUBLISHING, ...PUBLISHING_PLACES];
 
-/** The buttons that add a billed fee. */
 const BILLING = [
   { screen: 'the season management page', press: [/^Place on team/, /^Place on team$/] },
   {
@@ -112,7 +110,6 @@ async function press(root: HTMLElement, name: RegExp) {
   await settleLayout();
 }
 
-/** The screen as someone with that role sees it. */
 function screenAs(name: string, role: string): NamedScreen {
   const screen = screenNamed(name);
   const answers = Object.entries(screen.answers).map(([query, answer]) => [

@@ -1,4 +1,3 @@
-// Imports only `convex/lib` files that import nothing from the server, so the app can import it.
 import { LEAGUE_MESSAGES } from './leagueInput';
 import {
   HIDDEN_CHARACTER_MESSAGE,
@@ -12,7 +11,6 @@ import { ROSTER_SIZE_INPUT_MAX } from './sports';
 export const MAX_SEASON_NAME_LENGTH = 100;
 
 export const MIN_MAX_TEAMS = 2;
-/** The organizer season page reads at most this many teams. */
 export const MAX_MAX_TEAMS = 200;
 
 export type SeasonField =
@@ -158,7 +156,6 @@ export interface SeasonDates {
   registrationDeadline: string;
 }
 
-// Registration closes when the season starts, so a deadline after the start could never apply.
 export function checkSeasonDates(
   dates: SeasonDates,
 ): Partial<Record<SeasonDateField, SeasonInputError>> {
@@ -201,17 +198,14 @@ export interface SeasonTeamLimit {
   waitlistCount: number;
 }
 
-/** Room for one more team under the maximum: what promoting a waiting team needs. */
 export function seasonHasRoom({ teamCount, maxTeams }: SeasonTeamLimit): boolean {
   return maxTeams === undefined || teamCount < maxTeams;
 }
 
-/** Full for registration: while any team waits, a new team joins the waitlist behind it even when there is room. */
 export function seasonIsFull(season: SeasonTeamLimit): boolean {
   return !seasonHasRoom(season) || season.waitlistCount > 0;
 }
 
-/** `undefined` is no limit. */
 export function checkMaxTeams(maxTeams: number | undefined): SeasonInputError | null {
   if (maxTeams === undefined) return null;
   if (Number.isInteger(maxTeams) && maxTeams >= MIN_MAX_TEAMS && maxTeams <= MAX_MAX_TEAMS) {
@@ -224,7 +218,6 @@ export function teamIsFull(rosterCount: number, maxRosterSize: number | undefine
   return maxRosterSize !== undefined && rosterCount >= maxRosterSize;
 }
 
-/** `undefined` is no limit. The maximum is at least the minimum, so a team at the maximum meets it. */
 export function checkMaxRosterSize(
   maxRosterSize: number | undefined,
   minimumRosterSize: number,
@@ -249,7 +242,6 @@ export interface LargestRoster {
   rosterCount: number;
 }
 
-/** A whole number below the largest roster names that team; a largest roster below the minimum leaves the range message to say what fits. */
 export function checkMaxRosterSizeFor(
   maxRosterSize: number | undefined,
   minimumRosterSize: number,
@@ -271,7 +263,6 @@ export function checkMaxRosterSizeFor(
   return checkMaxRosterSize(maxRosterSize, minimumRosterSize);
 }
 
-/** Blank is no limit. Text other than digits reads as `NaN`, which the range checks refuse, so `1e1` is not 10. */
 export function limitFromText(text: string): number | undefined {
   const trimmed = text.trim();
   if (trimmed === '') return undefined;
@@ -283,7 +274,6 @@ export interface SeasonValues extends SeasonDates {
   slug: string;
   maxTeams?: number | undefined;
   maxRosterSize?: number | undefined;
-  /** Absent skips the maximum roster size check: the league has no format yet, which `seasons.create` refuses. */
   minimumRosterSize?: number | undefined;
 }
 

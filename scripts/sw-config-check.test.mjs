@@ -226,8 +226,6 @@ describe('swConfigCheck', () => {
     for (const line of lines) assert.match(line, /^sw-config-check: FAIL /);
   });
 
-  // A lazily loaded chunk must be prefetched, or the feature that imports it fails offline until it
-  // has been used online once.
   describe('content-hashed build files in browser/', () => {
     const BUILT = [
       'chunk-ABCDEF12.js',

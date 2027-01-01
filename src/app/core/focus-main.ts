@@ -26,8 +26,6 @@ export function provideFocusMainAfterNavigation(): EnvironmentProviders {
       const isPageLoad = shownPath === null;
       const onlyQueryOrFragmentChanged = path === shownPath;
       shownPath = path;
-      // A page load leaves the first Tab for the skip link; after a query or fragment change the
-      // page sets focus itself.
       if (isPageLoad || onlyQueryOrFragmentChanged) return;
       afterNextRender(() => document.getElementById('main')?.focus(), { injector });
     });

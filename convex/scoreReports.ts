@@ -21,7 +21,6 @@ const reportableGameValidator = v.object({
   stage: v.union(v.literal('bracket'), v.literal('pool')),
   roundName: v.string(),
   teams: v.array(v.object({ teamId: v.id('teams'), name: v.string() })),
-  /** The team's own report; the other team's stays with the organizer. */
   report: v.union(v.null(), reportedValidator),
 });
 
@@ -29,7 +28,6 @@ const teamReportValidator = v.object({
   sport: sportValidator,
   setsPerGame: v.number(),
   games: v.array(reportableGameValidator),
-  /** What the previous frontend reads: the current bracket game, never a pool game. */
   game: v.union(v.null(), reportableGameValidator),
 });
 
@@ -75,7 +73,6 @@ export const report = mutation({
       .query('scoreReports')
       .withIndex('by_gameId_and_teamId', (q) => q.eq('gameId', gameId).eq('teamId', teamId))
       .unique();
-    // Later than the report it replaces, even within one millisecond, so a Confirm shown the earlier one is refused.
     const reportedAt = Math.max(Date.now(), (existing?.reportedAt ?? 0) + 1);
     const row = { score, reportedAt, reportedByUserId: user._id };
     if (existing) await ctx.db.patch('scoreReports', existing._id, row);
@@ -84,11 +81,9 @@ export const report = mutation({
   },
 });
 
-/** Saves through the writer an organizer's entry uses, so the winner advances, the pools lock, and the standings follow. */
 export const confirm = mutation({
   args: {
     reportId: v.id('scoreReports'),
-    // The `reportedAt` the organizer was shown, so a score the team sent since is not confirmed unseen.
     expected: v.number(),
   },
   returns: savedValidator,

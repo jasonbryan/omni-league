@@ -40,7 +40,6 @@ export function minorNameRefusalOf(failure: unknown): MinorNameError | null {
   return typeof message === 'string' ? { kind: 'text', text: message } : null;
 }
 
-/** The name rules are `checkMinorName`'s, so the form and the server agree. */
 export class MinorNameForm {
   readonly model: WritableSignal<{ name: string }>;
   readonly fields: FieldTree<{ name: string }>;

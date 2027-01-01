@@ -11,7 +11,6 @@ interface TrainingSeed {
   maximumAge?: number;
 }
 
-/** Local runs only. */
 export async function seedTraining(tenant: Tenant, training: TrainingSeed): Promise<string> {
   const { slug } = (await convexRun('testing:seedTraining', {
     organizationSlug: tenant.slug,
@@ -26,7 +25,6 @@ export async function seedTraining(tenant: Tenant, training: TrainingSeed): Prom
   return slug;
 }
 
-/** Sets the count directly, so a class can be part-filled or full with no registrant. Local runs only. */
 export async function setTrainingClassRegistered(
   tenant: Tenant,
   trainingSlug: string,
@@ -42,7 +40,6 @@ export async function setTrainingClassRegistered(
 }
 
 interface TrainingClassesSeed {
-  /** Sunday is 0; `firstDate` falls on it. */
   weekday: number;
   startTime: string;
   endTime: string;
@@ -53,7 +50,6 @@ interface TrainingClassesSeed {
   allowSingleRegistration?: boolean;
 }
 
-/** Skips the rules of `trainingClasses.schedule`, so the classes may have passed. Local runs only. */
 export async function seedTrainingClasses(
   tenant: Tenant,
   trainingSlug: string,
@@ -73,7 +69,6 @@ export interface PublishedTrainingSeed extends TrainingSeed {
   status?: 'draft' | 'published';
 }
 
-/** Skips the rules of `trainings.publish`. Local runs only. */
 export async function seedPublishedTraining(
   tenant: Tenant,
   training: PublishedTrainingSeed,
@@ -90,7 +85,6 @@ export async function seedPublishedTraining(
   return `${tenant.path}/training/${slug}`;
 }
 
-/** Local runs only. */
 export async function cancelSeededTrainingClasses(
   tenant: Tenant,
   trainingSlug: string,

@@ -14,7 +14,6 @@ import type { Sport } from './lib/sports';
 import schema from './schema';
 import { modules } from './test.setup';
 
-// 2027-02-01, a Monday, at noon UTC.
 const NOW = Date.UTC(2027, 1, 1, 12, 0, 0);
 
 beforeEach(() => {
@@ -25,7 +24,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// 2027-02-02 is a Tuesday.
 const PATTERN: TrainingPattern = {
   weekday: 2,
   startTime: '18:00',

@@ -1,9 +1,7 @@
-// Imports only files that import nothing from the server, so the app can import it.
 import { centsOf, type PriceField, type Prices } from './priceFields';
 
 export type TrainingPriceField = 'seriesPrice' | 'classPrice';
 
-/** Absent and 0 are both no price. */
 export type TrainingPrices = Partial<
   Record<'seriesPriceCents' | 'classPriceCents', number | undefined>
 >;
@@ -42,7 +40,6 @@ export function takesSingleClasses({ pattern }: SingleClassRule): boolean {
   return pattern?.allowSingleRegistration === true;
 }
 
-/** The prices an organizer can set: a class price only while people can register for one class. */
 export function offeredTrainingPrices(
   training: SingleClassRule,
 ): readonly PriceField<TrainingPriceField>[] {

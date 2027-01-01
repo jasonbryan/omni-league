@@ -12,7 +12,6 @@ import type { ProgramAction } from './permissions';
 
 export const REMOVED_ACCOUNT_NAME = 'Removed account';
 
-/** The email is empty when the guardian's sign-in account is gone. */
 export const guardianValidator = v.object({ name: v.string(), email: v.string() });
 
 export interface NamedParticipant {
@@ -20,7 +19,6 @@ export interface NamedParticipant {
   guardian?: Infer<typeof guardianValidator>;
 }
 
-/** What the caller may do in the program, as `requireProgramReader` answers it. What they may not see is neither read nor returned. */
 export type May = (action: ProgramAction) => boolean;
 
 export type RegistrantPayment = ObjectType<typeof registrantPaymentField>;

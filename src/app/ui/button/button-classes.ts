@@ -1,5 +1,3 @@
-// Constants, not `buttonVariants()` calls, so the admin and public page chunks load no class-merging code (`../utils`).
-// The specs check them against `buttonVariants`, so a change to the helm button shows up there.
 export const BUTTON_BASE =
   "data-[matches-spartan-invalid=true]:ring-destructive/20 dark:data-[matches-spartan-invalid=true]:ring-destructive/40 data-[matches-spartan-invalid=true]:border-destructive dark:data-[matches-spartan-invalid=true]:border-destructive/50 rounded-lg border border-transparent bg-clip-padding text-sm font-medium active:not-aria-[haspopup]:translate-y-px data-[matches-spartan-invalid=true]:ring-3 [&_ng-icon:not([class*='text-'])]:text-[length:--spacing(4)] group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_ng-icon]:pointer-events-none [&_ng-icon]:shrink-0";
 
@@ -21,6 +19,5 @@ export const OUTLINE_BUTTON_LARGE = `${BUTTON_BASE} border-border! bg-card hover
 
 export const DESTRUCTIVE_BUTTON = `${BUTTON_BASE} bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30 ${SIZE}`;
 
-/** The link above a page's heading to the page it belongs to. */
 export const BACK_LINK =
   'inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground pointer-coarse:min-h-11';

@@ -27,7 +27,6 @@ test.describe('focus on page loads, redirects, and other route changes', () => {
   }) => {
     await page.goto('/app');
     await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fapp$/);
-    // Sign-in is a client-rendered route (no hydration log): its form is the sign the app is up.
     await expect(page.locator('#email')).toBeVisible();
     await page.waitForTimeout(500);
     await expect(page.locator('main#main')).not.toBeFocused();

@@ -203,7 +203,6 @@ export class PricesCard {
   readonly pricing = input.required<ProgramPricing>();
   readonly save = input.required<SavePrices>();
 
-  /** For a page whose cards carry their own margin; elsewhere the host element takes it. */
   readonly margin = input('');
 
   protected readonly panel = computed(() => `${this.margin()} ${PANEL}`.trim());
@@ -230,7 +229,6 @@ export class PricesCard {
   });
   protected readonly editable = computed(() => this.note() === null && !this.archived());
 
-  /** Someone else's save leaves the program holding neither set of prices, and Undo would revert it. */
   protected readonly undoable = computed<PriceChange | null>(() => {
     const notice = this.notice();
     if (!notice || !('previous' in notice) || this.archived()) return null;
@@ -264,13 +262,11 @@ export class PricesCard {
     this.editPanel().open(this.opener);
   }
 
-  /** The prices can have locked while the form was open, and then Edit has gone. */
   protected panelClosed(): void {
     if (this.opener?.isConnected !== false) return;
     this.focusAfterRender(() => (this.editButton() ?? this.heading()).nativeElement.focus());
   }
 
-  /** The notice takes focus, so the panel does not return it to Edit. */
   protected savedPrices(change: PriceChange): void {
     this.editPanel().close({
       returnFocus: false,
@@ -292,7 +288,6 @@ export class PricesCard {
     this.show({ kind: 'restored' });
   }
 
-  /** Runs before the template removes the button, which would drop focus to the page. */
   private moveFocusFromEdit(): void {
     if (!untracked(this.editButton)?.nativeElement.matches(':focus')) return;
     this.focusAfterRender(() => this.heading().nativeElement.focus({ preventScroll: true }));

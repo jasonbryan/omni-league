@@ -1,5 +1,3 @@
-// Tests that seed a tenant or a user need the local Convex backend and are skipped with
-// E2E_BASE_URL set.
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { documentRequests, gotoUnhydrated, settle } from './support/early-submit';

@@ -1,4 +1,3 @@
-// When a season's game takes a score, and what the score decides. Imports only `convex/values` and `convex/lib` files that import nothing from the server, so the app can import it.
 import { v, type Infer } from 'convex/values';
 import { formatGameDate, type LeagueGameStatus } from './leagueGameInput';
 import {
@@ -27,19 +26,15 @@ export const LEAGUE_RESULT_MESSAGES = {
   gameHasResult: 'This game has a result. Clear the result first.',
 } as const;
 
-/** What an organizer sends back to put a result back. */
 export const leagueResultValidator = v.object({
   score: scoreValidator,
   forfeitTeamId: v.optional(v.id('teams')),
 });
 
-/** A game's result as its organizers and its teams read it. */
 export const leagueResultViewValidator = v.object({
   score: scoreValidator,
-  /** `null` for a tie. */
   winnerTeamId: v.union(v.null(), v.id('teams')),
   forfeitTeamId: v.union(v.null(), v.id('teams')),
-  /** What a change sends back as `expected`, so it acts only on this result. */
   resultEnteredAt: v.number(),
 });
 
@@ -50,7 +45,6 @@ export interface LeagueResultRefusal {
   message: string;
 }
 
-/** Whether the game's date has come: `today` is the caller's clock as a calendar date (`dateAtUtcMinus12`). */
 export const scoreDateHasCome = ({ date }: { date: string }, today: string): boolean =>
   date <= today;
 
@@ -71,7 +65,6 @@ interface NamedTeam {
   confirmed: boolean;
 }
 
-/** The reporting team comes first, so a captain is told what they can put right themselves. */
 export function reportWaitsFor(own: NamedTeam, opponent: NamedTeam): LeagueResultRefusal | null {
   if (!own.confirmed) {
     return { code: 'teamNotConfirmed', message: LEAGUE_RESULT_MESSAGES.reportsWaitFor(own.name) };
@@ -96,12 +89,10 @@ export function checkLeagueScore(
 
 export interface LeagueOutcome<TeamId> {
   score: Score;
-  /** Absent for a tie. */
   winnerTeamId?: TeamId;
   forfeitTeamId?: TeamId;
 }
 
-/** `teamIds` are the game's teams in order, whose sides the score names `a` and `b`. */
 export function outcomeOfScore<TeamId>(
   teamIds: readonly [TeamId, TeamId],
   score: Score,
@@ -110,7 +101,6 @@ export function outcomeOfScore<TeamId>(
   return side === null ? { score } : { score, winnerTeamId: teamIds[side] };
 }
 
-/** `null` for a team that is not in the game. */
 export function outcomeOfForfeit<TeamId>(
   sport: Sport,
   setsPerGame: SetsPerGame,

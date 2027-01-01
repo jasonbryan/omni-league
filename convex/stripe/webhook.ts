@@ -11,7 +11,6 @@ function webhookSecret(endpoint: StripeEndpoint): string | undefined {
 
 const emptyResponse = (status: number) => new Response(null, { status });
 
-// A refused delivery logs nothing: the verification error holds the header and the body.
 export function stripeWebhook(endpoint: StripeEndpoint) {
   return httpAction(async (ctx, request) => {
     const secret = webhookSecret(endpoint);

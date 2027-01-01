@@ -10,7 +10,6 @@ const sourceFiles = (...dir) =>
     .filter((entry) => entry.isFile() && /(?<!\.(?:spec|test))\.(?:ts|html)$/.test(entry.name))
     .map((entry) => join(entry.parentPath, entry.name));
 
-// The space may be a line break, because a template wraps its text.
 const EARLIER_NAME = /\b(?:org(?:anization)?s?\s+admins?|league\s+organi[sz]ers?)\b/i;
 
 const namesEarlierRole = (path) => EARLIER_NAME.test(readFileSync(path, 'utf8'));

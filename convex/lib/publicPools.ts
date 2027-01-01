@@ -48,7 +48,6 @@ export async function publicPools(
   });
 }
 
-/** A forfeit is a side and never its stored score, which the page would otherwise show as a played game. */
 function gameView(game: Game, nameOf: (teamId: Id<'teams'> | null) => string): PublicGame {
   const base = { round: game.round, teams: game.teamIds.map(nameOf) };
   if (!gameHasResult(game)) return base;

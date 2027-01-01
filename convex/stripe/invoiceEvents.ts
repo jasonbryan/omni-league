@@ -11,7 +11,6 @@ import { stripeInvoiceOf } from './invoice';
 
 interface InvoiceEvent {
   invoice: Stripe.Invoice;
-  /** `null` for a failed payment, which leaves the invoice open to be paid again. */
   status: StripeInvoiceStatus | null;
 }
 

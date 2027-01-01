@@ -7,7 +7,6 @@ import { compare, openSeasonsBySoonestDeadline } from '../../src/app/organizatio
 
 interface ExpectedOpenCard {
   title: string;
-  /** A pattern for a camp with several open sessions, whose count leaves out the full ones. */
   subtitle: string | RegExp;
 }
 

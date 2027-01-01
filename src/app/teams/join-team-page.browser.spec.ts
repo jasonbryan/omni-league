@@ -45,7 +45,6 @@ async function onePlaceForTwo(): Promise<Opened> {
   return o;
 }
 
-/** The place went to someone else, and the invite does not say so yet. */
 async function refusedWhileCovered(): Promise<Opened> {
   const o = await openJoin(COVERED);
   await userEvent.click(o.submitButton()!);
@@ -66,7 +65,6 @@ async function paused(): Promise<Opened> {
   return o;
 }
 
-/** The two choices and the button, with the minor's name when it is asked for, or the notice's link. */
 const STATES = [
   { state: 'pay', open: () => openJoin(PRICED), stops: 3 },
   { state: 'pay, simulated', open: () => openJoin(FEE_SHOWN, { simulated: true }), stops: 3 },

@@ -1,6 +1,5 @@
 import { trainingSeriesStatus, upcomingClasses, upcomingTrainings } from './training-status';
 
-// 18:00 UTC is 06:00 on that date at UTC-12.
 const at = (date: string) => Date.parse(`${date}T18:00:00Z`);
 
 const SERIES = { firstDate: '2027-02-02', weeks: 3, registrationDeadline: '2027-02-01' };

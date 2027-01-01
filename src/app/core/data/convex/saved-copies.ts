@@ -8,15 +8,7 @@ import { OFFLINE_SAVED_QUERIES, type OfflineSavedQuery } from './offline-saved-q
 export const SAVED_COPY_PREFIX = 'cvx-saved:';
 export const SAVED_COPY_MAX_ENTRIES = 50;
 export const SAVED_COPY_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
-/**
- * A saved time later than now by more than this is not used, and is removed: the device clock was
- * set back, or the entry was not written by this app. The margin covers small clock corrections.
- */
 export const SAVED_COPY_MAX_FUTURE_MS = 60 * 1000;
-/**
- * The saved copies' keys and values together stay under this many UTF-16 code units (about 2 MB), well under the browser's `localStorage` quota,
- * so they never crowd out the rest of the app's storage (the sign-in session). A single result larger than this is not saved.
- */
 export const SAVED_COPY_MAX_TOTAL_LENGTH = 1_000_000;
 
 export interface SavedCopy {
@@ -31,7 +23,6 @@ interface StoredCopy {
   version: number;
 }
 
-/** Convex JSON with every object's keys sorted, so equal args always give one string. */
 function sortKeys(value: JSONValue): JSONValue {
   if (Array.isArray(value)) return value.map(sortKeys);
   if (value !== null && typeof value === 'object') {
@@ -48,7 +39,6 @@ export function savedCopyKey(query: FunctionReference<'query'>, args: object): s
   return `${SAVED_COPY_PREFIX}${getFunctionName(query)}:${JSON.stringify(sortKeys(convexToJson(args as Value)))}`;
 }
 
-/** Args are always a JSON object, so the function name ends at `:{`. */
 function functionNameOf(key: string): string {
   const rest = key.slice(SAVED_COPY_PREFIX.length);
   const end = rest.indexOf(':{');
@@ -79,7 +69,6 @@ function parseStored(raw: string, entry: OfflineSavedQuery, now: number): Stored
 function decodeValue(stored: StoredCopy, entry: OfflineSavedQuery): { value: Value } | undefined {
   try {
     const value = jsonToConvex(stored.v);
-    // `write` never stores null (a live null removes the entry), so a stored null is not ours.
     if (value === null || !matchesValidator(value, entry.returns)) return undefined;
     return { value };
   } catch {
@@ -87,10 +76,6 @@ function decodeValue(stored: StoredCopy, entry: OfflineSavedQuery): { value: Val
   }
 }
 
-/**
- * Every storage error (no storage in a private window, quota exceeded, a value that is not a saved copy) is ignored:
- * the page then behaves as if nothing were saved.
- */
 @Injectable({ providedIn: 'root' })
 export class ConvexSavedCopies {
   private readonly window = inject(DOCUMENT).defaultView;
@@ -152,9 +137,7 @@ export class ConvexSavedCopies {
       if (!this.trySet(storage, key, raw)) return;
       const grewTheStore = previous === null || raw.length > previous.length;
       if (grewTheStore) this.prune(storage, key);
-    } catch {
-      // A storage error leaves the page as if nothing were saved.
-    }
+    } catch {}
   }
 
   private prune(storage: Storage, keep: string): void {
@@ -207,7 +190,6 @@ export class ConvexSavedCopies {
     }
   }
 
-  /** `localStorage`, or `null` when it is missing or blocked (its getter can throw). */
   private storage(): Storage | null {
     try {
       return this.window?.localStorage ?? null;

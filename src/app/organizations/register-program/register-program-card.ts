@@ -5,7 +5,6 @@ import { lucideArrowLeft } from '@ng-icons/lucide';
 import { HlmCard } from '../../ui/card';
 import type { Fact } from './program-registration';
 
-/** Clips its overflow rather than hiding it, because a hidden overflow makes the card the sticky footer's scroll container. */
 @Component({
   selector: 'app-register-program-card',
   imports: [HlmCard, NgIcon, RouterLink],

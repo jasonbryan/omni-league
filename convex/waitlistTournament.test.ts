@@ -28,7 +28,6 @@ const ANY_TIME = expect.any(Number) as number;
 const join = (s: TournamentWorld, who: Person, name: string, slugs = TOURNAMENT_SLUGS) =>
   s.as(who).mutation(api.teams.registerForTournamentOrWaitlist, { ...slugs, name });
 
-/** Four teams fill the Gulf Coast Beach Open to its maximum. */
 async function fullTournament() {
   vi.useFakeTimers({ now: OPEN_NOW });
   const s = await tournamentWorld();

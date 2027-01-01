@@ -34,7 +34,6 @@ vi.mock('../stripe/gateway', async (importOriginal) => {
 
 type Sessions = StripeGateway['checkout']['sessions'];
 
-/** What Stripe answers in place of the fake gateway. */
 const stripe = {
   cardPaymentsActive: true,
   sessions: {} as Partial<Sessions>,
@@ -42,7 +41,6 @@ const stripe = {
 
 let sequence = 0;
 
-/** Stripe tells the system that the account changed. */
 function accountUpdated(
   { t }: PaymentRecords,
   account = ACCOUNT,
@@ -71,7 +69,6 @@ const lift = (world: PaymentRecords) => setCardPayments(world, true);
 const expires = async (world: PaymentRecords) =>
   (await world.calls()).filter(({ operation }) => operation === 'checkout.sessions.expire');
 
-/** The key ends in the time its closing started, which differs per run. */
 const expireKeyOf = (paymentId: Id<'payments'>): unknown =>
   expect.stringMatching(new RegExp(`^checkout-expire:${paymentId}:\\d+$`));
 
@@ -81,7 +78,6 @@ const expireOf = ({ _id, stripeAccountId }: Doc<'payments'>) => ({
   idempotencyKey: expireKeyOf(_id),
 });
 
-/** Everything a person holds a place with. */
 const places = ({ t }: PaymentRecords) =>
   t.run(async (ctx) => ({
     teams: await ctx.db.query('teams').collect(),
@@ -91,7 +87,6 @@ const places = ({ t }: PaymentRecords) =>
     trainingRegistrations: await ctx.db.query('trainingRegistrations').collect(),
   }));
 
-/** Another payment like this one, with a Checkout of its own. */
 function addPayment(
   { t }: PaymentRecords,
   payment: Doc<'payments'>,

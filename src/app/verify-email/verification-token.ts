@@ -1,6 +1,5 @@
 export interface VerificationClaims {
   email: string;
-  /** Seconds since the epoch, as the JWT's `exp`. */
   exp: number;
 }
 
@@ -16,7 +15,6 @@ function decodeBase64Url(part: string): string | null {
   }
 }
 
-/** Read for display only: the signature is not checked here, and the server decides whether the token is valid. */
 export function readVerificationClaims(token: string): VerificationClaims | null {
   const payload = token.split('.')[1];
   if (payload === undefined) return null;

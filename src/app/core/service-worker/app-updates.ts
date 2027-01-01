@@ -25,12 +25,10 @@ export const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 export const AUTO_APPLY_WINDOW_MS = 10_000;
 export const EARLY_CHECK_DELAY_MS = 1_000;
 export const EARLY_CHECK_INTERVAL_MS = 60_000;
-/** Half of the 14 days public functions keep accepting the previous release, so a tab that stays on one path still updates inside that window. */
 export const STALE_PAGE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const LEGACY_FIRST_RUN_KEY = 'omni-league:sw-version-first-run';
 
-/** A token so unit tests can observe it (jsdom cannot reload). */
 export const RELOAD_PAGE = new InjectionToken<() => void>('RELOAD_PAGE', {
   factory: () => {
     const document = inject(DOCUMENT);
@@ -52,11 +50,6 @@ function pathOf(url: string): string {
   return url.split(/[?#]/, 1)[0] ?? url;
 }
 
-/**
- * A socket that has not connected since the page loaded means the old bundle's Convex deployment is gone, so a ready version reloads the page at once.
- * The page is never reloaded because it became hidden: that would drop an Undo offer or a success status.
- * The visibility check runs at most every 30 minutes, for installed apps left open (ngsw itself checks whenever the app opens).
- */
 @Injectable({ providedIn: 'root' })
 export class AppUpdates {
   private readonly swUpdate = inject(SwUpdate);
@@ -150,7 +143,6 @@ export class AppUpdates {
     else if (this.safety.hasUnsavedField()) this.showPrompt();
   }
 
-  /** Only these events show the site answered: a resolved `checkForUpdate()` does not, because a network error or a captive portal resolves it `false` too. */
   private noteWhatTheSiteSaid(event: VersionEvent): void {
     if (
       event.type !== 'NO_NEW_VERSION_DETECTED' &&
@@ -163,7 +155,6 @@ export class AppUpdates {
     if (event.type !== 'NO_NEW_VERSION_DETECTED') this.connection.markNewerVersionDetected();
   }
 
-  /** A moved or deleted deployment never answers, and the worker's own idle check is 5 s away. */
   private scheduleEarlyCheck(delayMs: number | undefined): void {
     clearTimeout(this.earlyCheckTimer);
     if (delayMs === undefined) return;
@@ -205,7 +196,6 @@ export class AppUpdates {
     if (this.holds('visible')) this.tryApply('visible');
     if (this.lastCheck !== undefined && now - this.lastCheck < UPDATE_CHECK_INTERVAL_MS) return;
     this.lastCheck = now;
-    // Offline, or the worker is busy: the next visibility change after the interval tries again.
     this.swUpdate.checkForUpdate().catch(() => undefined);
   }
 
@@ -226,7 +216,6 @@ export class AppUpdates {
     }
   }
 
-  /** A version usually becomes ready a few seconds after the page became visible, so one that does on a long-open page counts as part of its return. */
   private triggerAtReady(): Trigger | undefined {
     if (this.holds('socket')) return 'socket';
     if (this.holds('load')) return 'load';
@@ -242,7 +231,6 @@ export class AppUpdates {
     return undefined;
   }
 
-  /** Safety is checked here, when the reload would happen, and never only when the version became ready. */
   private tryApply(trigger: Trigger): void {
     if (this.downloadedVersionHash === undefined || !this.autoReloadAllowed || this.applying)
       return;
@@ -257,10 +245,6 @@ export class AppUpdates {
     this.apply(this.downloadedVersionHash);
   }
 
-  /**
-   * The page reloads without `activateUpdate()`: a navigation then gets the new version from the worker, as it does after Reload.
-   * Activating first would switch this page to the new version while it still runs the old bundle, whose lazy chunks the worker no longer serves.
-   */
   private apply(hash: string): void {
     if (!tryRecordReloadForVersion(hash)) {
       this.autoReloadAllowed = false;
@@ -279,7 +263,5 @@ export class AppUpdates {
 function removeLegacyRecord(): void {
   try {
     localStorage.removeItem(LEGACY_FIRST_RUN_KEY);
-  } catch {
-    // Blocked storage: the stale record stays, and nothing reads it.
-  }
+  } catch {}
 }

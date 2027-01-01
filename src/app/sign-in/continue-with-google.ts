@@ -5,12 +5,6 @@ import { HlmSpinner } from '../ui/spinner';
 
 export const CONTINUE_WITH_GOOGLE = 'Continue with Google';
 
-// The button carries the outline `buttonVariants` output unmerged, as the sign-in mockup's Show button does.
-
-/**
- * Drawn only where the deployment has a Google client. Its space is kept, hidden and inert, while that answer loads,
- * so a deployment with Google does not push the page down when it arrives.
- */
 @Component({
   selector: 'app-continue-with-google',
   imports: [HlmSpinner, MousePressKeepsFocus],
@@ -52,7 +46,6 @@ export class ContinueWithGoogle {
   protected readonly loading = computed(() => this.status.enabled() === undefined);
 
   readonly pending = input(false);
-  /** Offline, or while the form's own request is in flight: still focusable, as the submit button is. */
   readonly dimmed = input(false);
   readonly pressed = output();
 }

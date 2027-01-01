@@ -20,7 +20,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** The stranger coaches the camp, and is the training program's only coach. They are on the staff of organization B too, and coach a camp there. */
 async function world() {
   const base = await registrationWorld();
   const { t, as, a, b, stranger, player, rival, campId, trainingId } = base;

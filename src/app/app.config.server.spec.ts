@@ -6,7 +6,6 @@ import { ConvexServerQueryLoader } from './core/data/convex/server-query-loader'
 const serverModeOnLoad = globalThis.ngServerMode;
 
 describe('server config', () => {
-  // provideServerRendering sets ngServerMode and never clears it, and spec files share one global.
   afterEach(() => {
     globalThis.ngServerMode = serverModeOnLoad;
   });

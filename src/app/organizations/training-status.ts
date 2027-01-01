@@ -7,7 +7,6 @@ export interface TrainingSeriesStatus {
   badge: string;
   badgeVariant: HlmBadgeVariant;
   registrationOpen: boolean;
-  /** The deadline while registration is open, which the badge does not say. */
   closes: string | null;
 }
 
@@ -48,7 +47,6 @@ export function trainingStatusLine(
   return { ...status, text: status.closes ? `${dates} · closes ${status.closes}` : dates };
 }
 
-/** The query keeps the classes that had not passed when it ran; the page drops those that have passed since. */
 export function upcomingClasses<T extends { date: string }>(
   classes: readonly T[],
   nowMs: number,
@@ -57,7 +55,6 @@ export function upcomingClasses<T extends { date: string }>(
   return classes.filter((row) => row.date >= today);
 }
 
-/** The query keeps the training programs whose last class had not passed when it ran; the page drops one that has passed since. */
 export function upcomingTrainings<T extends { lastClassDate: string }>(
   trainings: readonly T[],
   nowMs: number,

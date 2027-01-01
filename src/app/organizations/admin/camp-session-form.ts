@@ -297,7 +297,6 @@ export class CampSessionForm implements OnInit {
   private readonly add = injectMutation(api.campSessions.add);
 
   readonly campId = input.required<Id<'camps'>>();
-  /** Undefined while the payment settings are not ready. */
   readonly floorCents = input.required<number | undefined>();
 
   protected readonly online = injectOnline();
@@ -310,7 +309,6 @@ export class CampSessionForm implements OnInit {
   protected readonly buttonClass = `${PRIMARY_BUTTON} w-full`;
   protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
 
-  /** What the last session added here left for the next one. */
   readonly startingFrom = input<CampSessionTextModel | null>(null);
   readonly added = output<CampSessionTextModel>();
   readonly saving = this.form.submitting.asReadonly();

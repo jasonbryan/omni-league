@@ -26,7 +26,6 @@ export type PlaceAlertView =
 
 const players = (count: number) => `${count} ${count === 1 ? 'player' : 'players'}`;
 
-/** Only a refusal's code is read: any other failure's message is server detail the page never shows. */
 export function placeFailureOf(error: unknown): PlaceFailure {
   if (!(error instanceof ConvexError)) return { kind: 'failed' };
   const data: unknown = error.data;
@@ -97,7 +96,6 @@ const PAYMENT_TEXTS = {
   paid: 'Paid',
 } as const satisfies Record<FreeAgentPayment['state'], string>;
 
-/** A refund or a dispute stands in for "Paid", which it implies. */
 export function freeAgentPaymentText({
   state,
   adjustments,
@@ -108,7 +106,6 @@ export function freeAgentPaymentText({
 
 export const RETURN_BY_HAND = "Return their money yourself if you don't place them.";
 
-/** What the organization owes back once nobody places them; `null` for nothing. */
 export function freeAgentRefundText({
   refundableCents,
   paidOffline,

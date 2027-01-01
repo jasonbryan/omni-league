@@ -253,7 +253,6 @@ const TEXT_BUTTON =
 export class BracketGame {
   readonly game = input.required<ResultGameView>();
   readonly round = input.required<number>();
-  /** Only the first round of a winners' bracket has byes; an empty place anywhere else waits for a result. */
   readonly byes = input(true);
   readonly tournament = input.required<ManagedTournament>();
   readonly stage = input<GameStage>('bracket');
@@ -346,7 +345,6 @@ export class BracketGame {
     if (status === null || status.kind === 'ended' || this.archived()) return null;
     const stored = this.game().result?.resultEnteredAt ?? null;
     if (status.resultEnteredAt !== stored || this.locked()) return null;
-    // A correction of a feeding game can put another team here, and the cleared result is not theirs.
     return status.kind === 'cleared' && !sameIds(status.teamIds, this.teamIds()) ? null : status;
   });
 
@@ -484,7 +482,6 @@ export class BracketGame {
     });
   }
 
-  /** A worded refusal means the status acted on a result that changed; a connection failure keeps it so the press can be retried. */
   private async change({ pending, offline, failed, run }: Change): Promise<void> {
     if (this.clearing() || this.undoing() || this.confirming()) return;
     this.undoNote.set(null);
@@ -514,7 +511,6 @@ export class BracketGame {
     this.focusAfterRender(() => this.undoAlert()?.focus());
   }
 
-  /** The pressed button has gone with the form or the status; a reply that arrives after the user went elsewhere leaves focus there. */
   private focusStatusUnlessMoved(focus: () => void): void {
     afterNextRender(
       () => {

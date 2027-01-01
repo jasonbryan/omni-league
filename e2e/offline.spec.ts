@@ -1,5 +1,3 @@
-// `page.clock` skips the 5-second wait and the client's reconnect back-off, so the test takes a few
-// seconds of real time.
 import type { Page } from '@playwright/test';
 import { axeScan, describeViolations } from './support/a11y';
 import { remoteBaseUrl } from './support/env';
@@ -38,10 +36,6 @@ test.describe('offline note', () => {
     const status = page.locator('header + [role="status"]');
     const note = status.locator('[data-offline-note]');
 
-    // Field wifi with no internet: every Convex socket is closed at once while navigator.onLine
-    // stays true. The handler never calls connectToServer() while refusing: Playwright would
-    // otherwise open a mocked socket, which counts as connected. Playwright has no unroute for
-    // WebSocket routes, so "unrouting" switches the handler to pass sockets to the server.
     let refuse = true;
     await page.routeWebSocket(CONVEX_SOCKET, (ws) => {
       if (refuse) {
@@ -60,7 +54,6 @@ test.describe('offline note', () => {
     await expect(note).toHaveText("You're offline. Changes need a connection.");
     await expect.poll(() => scrollPaddingTop(page)).toBe('108px');
 
-    // Each fast-forward fires the client's pending reconnect at most once.
     refuse = false;
     await page.clock.fastForward(10_000);
     await expect(note).toBeHidden();
@@ -81,19 +74,14 @@ test.describe('offline note', () => {
       await page.screenshot({ path });
       await testInfo.attach(`offline-note-${width}.png`, { path, contentType: 'image/png' });
     }
-    // At 320px the note wraps to two lines (56px), so the scroll offset follows its measured
-    // height.
     await page.setViewportSize({ width: 320, height: 800 });
     await expect.poll(async () => (await note.boundingBox())?.height).toBe(56);
     const noteBox = await status.boundingBox();
     expect(noteBox).toMatchObject({ y: 65, height: 56 });
     await expect.poll(() => scrollPaddingTop(page)).toBe('128px');
-    // The header cancels the same amount on itself (shell.ts).
     expect(
       await page.locator('header').evaluate((header) => getComputedStyle(header).scrollMarginTop),
     ).toBe('-128px');
-    // The overview has no control of its own, so the test adds a button to main between two
-    // spacers: the page can then scroll the button to any offset.
     await page.locator('main').evaluate((main) => {
       const spacer = (height: string) => {
         const element = document.createElement('div');
@@ -111,7 +99,6 @@ test.describe('offline note', () => {
     });
     const button = page.locator('#e2e-focus-target button');
     await expect.poll(async () => (await button.boundingBox())?.y ?? 0).toBeLessThan(0);
-    // Chromium centres a focused element it scrolls to, in the scrollport less the padding.
     await button.focus();
     await expect(button).toBeFocused();
     expect((await button.boundingBox())?.y).toBeGreaterThanOrEqual(56 + 56 + 16);
@@ -169,7 +156,6 @@ test.describe('a tournament page offline', () => {
     await expect(note).toBeVisible();
     await expect(page.locator('#registration')).toContainText('Registration open · closes');
 
-    // The router follows a history entry the way it follows Back, so the page opens without a request.
     await page.evaluate((path) => {
       history.pushState({}, '', path);
       dispatchEvent(new PopStateEvent('popstate'));

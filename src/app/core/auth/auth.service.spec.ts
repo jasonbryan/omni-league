@@ -65,7 +65,6 @@ describe('AuthService', () => {
     it.each([
       ['nothing stored', ''],
       ['other cookies only', 'better-auth.two_factor=x'],
-      // The sign-out response stores an empty token until the session store's refetch removes it.
       ['an empty session token', 'better-auth.session_token='],
       ['an empty session token before another cookie', 'better-auth.session_token=; other=x'],
     ])('with %s, is signed out without subscribing to the session store', async (_, cookie) => {
@@ -77,7 +76,6 @@ describe('AuthService', () => {
       expect(client.tokenRequests).toBe(0);
     });
 
-    // The crossDomain plugin's getCookie() throws when the stored value is `null` or holds a `null` entry. That is no stored session, not a check that never settles.
     it('is signed out without subscribing when reading the stored session throws', async () => {
       client.getCookieThrows = new TypeError("Cannot read properties of null (reading 'expires')");
       const auth = configure();
@@ -107,8 +105,6 @@ describe('AuthService', () => {
       expect(client.tokenRequests).toBe(0);
     });
 
-    // The stored-session test runs on the crossDomain plugin's real store: the entry lives in localStorage under `better-auth_cookie` as
-    // `{ "<cookie name>": { value, expires: ISO date | null } }`, and getCookie() drops expired entries.
     describe('with the real crossDomain store', () => {
       const KEY = 'better-auth_cookie';
       const TOKEN = 'better-auth.session_token';
@@ -118,8 +114,6 @@ describe('AuthService', () => {
       const SESSION_DATA_KEY = 'better-auth_session_data';
       const JWT = 'better-auth.convex_jwt';
 
-      // Unit tests open no network connection. The real client's session store sends `GET <site>/api/auth/get-session` once subscribed,
-      // so `fetch` is stubbed to answer with a `null` session, and the tests count what reaches it.
       const SESSION_URL = 'https://happy-otter-123.convex.site/api/auth/get-session';
       const requestedUrl = (input: Parameters<typeof fetch>[0]) =>
         input instanceof Request ? input.url : String(input);
@@ -326,7 +320,6 @@ describe('AuthService', () => {
           await vi.waitFor(() => expect(auth.signedIn()).toBe(false));
           await vi.waitFor(() => expect(requests()).toContain(SIGN_OUT_URL));
           expect(storedToken()).toBe(false);
-          // Better Auth asks for the session once more after a sign-out; with no token stored, nothing follows.
           await vi.waitFor(() => expect(requests()).toHaveLength(3));
           await new Promise((resolve) => setTimeout(resolve, 50));
           expect(requests()).toEqual([SESSION_URL, SIGN_OUT_URL, SESSION_URL]);
@@ -406,11 +399,9 @@ describe('AuthService', () => {
       describe('sign-out while the session check is out', () => {
         const TOKEN_URL = 'https://happy-otter-123.convex.site/api/auth/convex/token';
         const LATER_ANSWER_MS = 30;
-        // Longer than Better Auth's 10 ms refetch after a sign-out plus a later answer.
         const SETTLE_MS = 100;
         const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-        // `by token`: the server still holds the session, as after a failed `/sign-out`, and answers it only to a request that carries the token.
         type ReplacingCheck = 'null' | '503' | 'rejected' | 'by token';
         const sentToken = (init?: RequestInit) =>
           /session_token=[^;]/.test(new Headers(init?.headers).get('Better-Auth-Cookie') ?? '');
@@ -658,7 +649,6 @@ describe('AuthService', () => {
           );
 
         afterEach(() => {
-          // Better Auth's online manager is one object for every client, so a test that took it offline puts it back.
           window.dispatchEvent(new Event('online'));
         });
 
@@ -1699,7 +1689,6 @@ describe('AuthService', () => {
       expect(client.tokenRequests).toBe(2);
     });
 
-    // The Convex client calls setAuth again when signedIn turns true while its first fetchToken waits, so two calls overlap. They share one request.
     it('shares one token request between overlapping calls', async () => {
       const auth = configure();
       client.nextToken = 'jwt-1';
@@ -1875,8 +1864,6 @@ describe('AuthService', () => {
       await expect(auth.fetchToken({ forceRefreshToken: true })).resolves.toBeNull();
     });
 
-    // The Convex client does not catch a rejected fetchToken, so a rejection would be an unhandled
-    // error. WebKit rejects a fetch that a page unload aborts with "TypeError: Load failed".
     it('returns null, and keeps no token, when the token request throws', async () => {
       const auth = configure();
       client.emitSession({ id: 's1' });
@@ -1999,7 +1986,6 @@ describe('AuthService', () => {
         ok: true,
         signedIn: true,
       });
-      // Known at once, so the /app guard lets it through.
       expect(auth.signedIn()).toBe(true);
       await expect(auth.isSignedIn()).resolves.toBe(true);
     });

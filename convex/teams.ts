@@ -52,23 +52,18 @@ import { MAX_MAXIMUM_TEAMS } from './lib/tournamentInput';
 import { findTournamentBySlugs, tournamentSlugsValidator } from './lib/tournamentLookup';
 import { getCurrentUser } from './lib/users';
 
-/** More than a roster holds, so the page always lists the whole roster. */
 export const ROSTER_READ_LIMIT = 200;
 
-/** A season list longer than this shows its first teams by name and the whole total. */
 export const SEASON_TEAMS_LIMIT = 200;
 
-/** A user on more teams than this sees the teams of their most recently added entries. */
 export const TEAMS_LIST_MINE_LIMIT = 50;
 
-/** A full season puts the team on its waitlist instead (`seasonIsFull`). */
 export const register = mutation({
   args: { ...seasonSlugsValidator.fields, name: v.string() },
   returns: v.union(
     v.object({
       status: v.literal('registered'),
       teamId: v.id('teams'),
-      /** The captain's own entry. */
       rosterEntryId: v.id('rosterEntries'),
     }),
     v.object({ status: v.literal('waitlisted'), position: v.number() }),
@@ -76,7 +71,6 @@ export const register = mutation({
   handler: async (ctx, { name, ...slugs }) => {
     const user = await requireUser(ctx);
     const found = await findSeasonBySlugs(ctx, slugs);
-    // A draft answers like an unknown season, as the register page's query does.
     if (found?.league.status !== 'published' || found.season.status !== 'published') {
       throw new ConvexError({ code: SEASON_NOT_FOUND_CODE });
     }
@@ -102,7 +96,6 @@ async function registrableTournament(
 ): Promise<Doc<'tournaments'>> {
   const organization = await findOrganizationBySlug(ctx, orgSlug);
   const found = organization && (await findTournamentBySlugs(ctx, organization, tournamentSlug));
-  // A draft answers like an unknown tournament, as the register page's query does.
   if (found?.program.status !== 'published') {
     throw new ConvexError({ code: TOURNAMENT_NOT_FOUND_CODE });
   }
@@ -122,7 +115,6 @@ async function registrableTournament(
   return tournament;
 }
 
-/** A full tournament refuses (`tournamentIsFull`); `registerForTournamentOrWaitlist` puts the team on the waitlist instead. */
 export const registerForTournament = mutation({
   args: { ...tournamentSlugsValidator.fields, name: v.string() },
   returns: v.object({ teamId: v.id('teams') }),
@@ -139,14 +131,12 @@ export const registerForTournament = mutation({
   },
 });
 
-/** A full tournament puts the team on its waitlist instead (`tournamentIsFull`). */
 export const registerForTournamentOrWaitlist = mutation({
   args: { ...tournamentSlugsValidator.fields, name: v.string() },
   returns: v.union(
     v.object({
       status: v.literal('registered'),
       teamId: v.id('teams'),
-      /** The captain's own entry. */
       rosterEntryId: v.optional(v.id('rosterEntries')),
     }),
     v.object({ status: v.literal('waitlisted'), position: v.number() }),
@@ -165,13 +155,12 @@ export const registerForTournamentOrWaitlist = mutation({
 
 const EMPTY_LIST = { rows: [], page: 1, pageCount: 0, total: 0 };
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only the names of a published season's teams.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listPublic = query({
   args: { ...seasonSlugsValidator.fields, page: v.number() },
   returns: publicTeamsValidator,
   handler: async (ctx, { page: requested, ...slugs }): Promise<PublicTeams> => {
     const found = await findSeasonBySlugs(ctx, slugs);
-    // A draft answers like an unknown season, as the season page's query does.
     if (found?.league.status !== 'published' || found.season.status !== 'published') {
       return EMPTY_LIST;
     }
@@ -204,13 +193,12 @@ const myTeamValidator = v.object({
   registrationDeadline: v.string(),
   minimumRosterSize: v.number(),
   rosterCount: v.number(),
-  /** Set for a tournament team, whose `seasonName` and `leagueName` hold the tournament's name and the organization's, as the season fields of the previous frontend read them. */
   tournamentName: v.optional(v.string()),
 });
 
 type MyTeamRole = 'captain' | 'player' | 'guardian';
 
-// eslint-disable-next-line @convex-dev/require-access-control -- the caller's own roster entries only, found from ctx.auth (getCurrentUser); no argument names a user, and an anonymous caller gets [].
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMine = query({
   args: {},
   returns: v.array(myTeamValidator),
@@ -290,31 +278,25 @@ function newestSeasonFirst(a: { startDate: string }, b: { startDate: string }): 
 
 const rosterRowValidator = v.object({
   rosterEntryId: v.id('rosterEntries'),
-  /** A minor's name reaches players on other teams only shortened, and their row is not marked as a minor's. */
   name: v.string(),
   isCaptain: v.boolean(),
   isViewer: v.boolean(),
   minor: v.union(v.null(), v.object({ guardianName: v.string() })),
   viewerCanRename: v.boolean(),
   viewerCanRemove: v.boolean(),
-  /** Set for the season's organizers, on an entry whose player price is due; a captain may not mark it. */
   viewerCanMarkOffline: v.optional(v.literal(true)),
-  /** Set for those who manage the team, on a placed free agent, who waits again once removed. `takesPayment` says that what they paid leaves with them. */
   placement: v.optional(v.object({ takesPayment: v.boolean() })),
 });
 
 const teamForMemberValidator = v.object({
   name: v.string(),
   organization: v.object({ name: v.string(), slug: v.string() }),
-  /** A tournament team's `season` and `league` are stand-ins for the previous frontend; `tournament` marks the team. */
   league: v.optional(v.object({ name: v.string(), slug: v.string() })),
   season: v.optional(
     v.object({
       name: v.string(),
       slug: v.string(),
-      /** Absent on a tournament team's stand-in. */
       startDate: v.optional(v.string()),
-      /** The earliest date any of its games has had while published. */
       earliestPublishedGameDate: v.optional(v.string()),
       hasPrice: v.optional(v.literal(true)),
     }),
@@ -325,15 +307,11 @@ const teamForMemberValidator = v.object({
       slug: v.string(),
       startDate: v.optional(v.string()),
       hasPrice: v.optional(v.literal(true)),
-      /** Set once a pool or bracket game has been made, also when none is left. */
       gamesCreated: v.optional(v.literal(true)),
-      /** Set once a start date that has come moved later. */
       startMoved: v.optional(v.literal(true)),
       sport: v.optional(sportValidator),
       setsPerGame: v.optional(v.number()),
-      /** What the previous frontend reads: the length of `reportableGames`. */
       reportableGameCount: v.optional(v.number()),
-      /** The games the captain's Report score panel lists, with the text it draws, which it holds space for while it loads; `[]` for any other viewer. */
       reportableGames: v.optional(
         v.array(
           v.object({
@@ -350,20 +328,14 @@ const teamForMemberValidator = v.object({
   maxRosterSize: v.optional(v.number()),
   rosterCount: v.number(),
   roster: v.array(rosterRowValidator),
-  /** The rostered players whose place is not paid for. A viewer who does not manage the team gets only their own and their minors'. */
   inactiveEntryIds: v.array(v.id('rosterEntries')),
   viewerIsCaptain: v.boolean(),
-  /** Set only for the captain of a team whose season or tournament has a team price, so no other page asks for a payment. */
   hasTeamPayment: v.optional(v.literal(true)),
-  /** Set only for a viewer who may read `payments.playerPayments`, on a team whose season or tournament has a player price. */
   hasPlayerPrice: v.optional(v.literal(true)),
   viewerCanManage: v.boolean(),
-  /** Set while the league or tournament is archived: it has no public page, and nothing but payments and a guardian's own minors can change. */
   archived: v.optional(v.literal(true)),
-  /** The caller has their own entry or a minor's entry on this team. */
   viewerOnTeam: v.boolean(),
   viewerTeamName: v.union(v.null(), v.string()),
-  /** Set only for the captain and for those who run the season or tournament. */
   confirmation: v.optional(v.object(confirmationFields)),
 });
 
@@ -372,7 +344,6 @@ async function teamById(ctx: Pick<QueryCtx, 'db'>, rawTeamId: string) {
   return teamId ? ctx.db.get('teams', teamId) : null;
 }
 
-/** A tournament team has no league, so it answers null. */
 async function teamAndLeague(ctx: Pick<QueryCtx, 'db'>, rawTeamId: string) {
   const team = await teamById(ctx, rawTeamId);
   const league = team?.leagueId ? await ctx.db.get('leagues', team.leagueId) : null;
@@ -393,7 +364,6 @@ interface TeamViewer {
   onTeam: boolean;
 }
 
-/** The part of the team page that follows the prices, the same for a season and a tournament. */
 async function teamFeesFor(
   ctx: Pick<QueryCtx, 'db'>,
   team: Doc<'teams'>,
@@ -448,7 +418,6 @@ async function tournamentTeamForMember(
         report: game.report && { score: game.report.score },
       })),
     },
-    // The previous frontend reads `season` and `league` without a check, so a tournament team answers with stand-ins.
     season: { name: program.name, slug: program.slug },
     league: { name: organization.name, slug: organization.slug },
     minimumRosterSize: tournament.minimumRosterSize,
@@ -468,7 +437,6 @@ async function tournamentTeamForMember(
   };
 }
 
-/** `teamId` is a string so a malformed id answers `null`, as an unknown one does, never a validator error. */
 export const getForMember = query({
   args: { teamId: v.string() },
   returns: v.union(v.null(), teamForMemberValidator),
@@ -582,9 +550,7 @@ const tournamentOrganizerTeamsValidator = v.object({
       pendingInviteCount: v.number(),
       confirmed: v.optional(confirmationFields.confirmed),
       reasons: v.optional(confirmationFields.reasons),
-      /** Set when the tournament has a team price. */
       teamPrice: v.optional(v.union(v.literal('due'), v.literal('processing'), v.literal('paid'))),
-      /** Set beside `paid`, which is all the previous frontend reads. */
       teamPricePaidOffline: v.optional(v.literal(true)),
       teamPriceAdjustment: teamPriceAdjustmentValidator,
     }),
@@ -611,11 +577,9 @@ export const listForTournamentOrganizer = query({
   returns: v.union(v.null(), tournamentOrganizerTeamsValidator),
   handler: async (ctx, { orgSlug, tournamentSlug }) => {
     const organization = await findOrganizationBySlug(ctx, orgSlug);
-    // Null for any caller: the public page already shows whether the organization exists.
     if (!organization) return null;
     const found = await findTournamentBySlugs(ctx, organization, tournamentSlug);
     if (!found) {
-      // Only staff learn that a web address is unused.
       await requireStaffOrForbidden(ctx, organization._id);
       return null;
     }

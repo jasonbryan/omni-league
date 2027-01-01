@@ -3,7 +3,6 @@ import { ConvexError } from 'convex/values';
 import type { FeeLimit } from '../../../../../convex/lib/billedFeeLimit';
 import { text } from './admin-harness';
 
-/** `lift` is what the server tells an owner or admin; `null` stands for a manager, who is told nothing. */
 export const overFeeLimitRefusal = (lift: FeeLimit['lift'] | null) =>
   new ConvexError({
     code: 'billed_fee_cap',
@@ -23,7 +22,6 @@ export const ASK_AN_OWNER_LINE =
 
 const GO_TO_PAYMENTS = ' Go to Payments';
 
-/** What each reader is told; `linked` is for the ones who can open the Payments page. */
 export const FEE_LIMIT_READERS = [
   {
     reader: 'an owner with an open bill',
@@ -69,7 +67,6 @@ export const FEE_LIMIT_READERS = [
   },
 ] as const;
 
-/** `paymentsPath` is where the reader's link goes; `null` for a reader who gets none. */
 export function expectFeeLimitAlert(
   alert: HTMLElement | null,
   { title, says, paymentsPath }: { title: string; says: string; paymentsPath: string | null },

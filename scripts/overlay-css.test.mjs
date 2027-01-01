@@ -19,7 +19,7 @@ describe('the vendored spartan preset', () => {
 
   it('accepts a copy whose only change is a comment', async () => {
     const inputs = await readPresetInputs(ROOT);
-    const copy = inputs.copy.replace('/* CDK fades', '/* A different note. CDK fades');
+    const copy = `/* A note. */\n${inputs.copy}`;
     assert.notEqual(copy, inputs.copy);
     assert.equal(await presetDrift({ ...inputs, copy }), null);
   });

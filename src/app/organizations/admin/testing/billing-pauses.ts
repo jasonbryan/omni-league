@@ -9,18 +9,14 @@ export const pastDueRefusal = () =>
 export const disconnectedRefusal = () =>
   new ConvexError({ code: 'stripe_disconnected', message: 'secret' });
 
-/** The server gives the Payments page to owners and admins only. */
 export const notActiveRefusal = (paymentsPath: string | null) => stripeNotActive(paymentsPath);
 
 interface PauseAlert {
   title: string;
-  /** The Payments page an owner or admin is linked to; `null` for a manager. */
   paymentsPath: string | null;
-  /** For an admin, who can read the page and not act there. */
   asksOwner?: boolean;
 }
 
-/** Who reads a refusal over billing, and what each may do about it. */
 export const billReaders = (paymentsPath: string) => [
   { role: 'owner', reader: 'an owner', paymentsPath, asksOwner: false },
   { role: 'admin', reader: 'an admin', paymentsPath, asksOwner: true },
@@ -55,7 +51,6 @@ export const expectPastDueAlert = alertThatSays({
   others: 'Ask an owner to pay it.',
 });
 
-/** What stops every new billed fee, and publishing. */
 export const BILLING_PAUSES = [
   {
     pause: 'a platform bill is past due',
@@ -73,7 +68,6 @@ export const BILLING_PAUSES = [
   },
 ];
 
-/** What a publish says until the organization's Stripe account can take payments. */
 export const expectNotActiveAlert = alertThatSays({
   what: "Your organization's Stripe account must be able to take payments before you publish.",
   owner: GO_TO_PAYMENTS,

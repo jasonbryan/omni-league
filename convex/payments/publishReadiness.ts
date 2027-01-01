@@ -7,7 +7,6 @@ import { availabilityOf } from './takesPayments';
 
 type Ctx = Pick<QueryCtx, 'auth' | 'db'>;
 
-/** Refuses to publish what people register for until the organization can be paid and billed. A free program needs it too, because its fees go on the platform bill. */
 export async function assertCanPublish(
   ctx: Ctx,
   organizationId: Id<'organizations'>,

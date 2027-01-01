@@ -45,7 +45,6 @@ async function setup() {
       const row = (await ctx.db.query('leagues').collect()).find((l) => l.name === name)!;
       return { leagueId: row._id, programId: row.programId };
     };
-    // No Better Auth user stands behind these rows; the list then shows an empty email.
     const person = async (
       authUserId: string,
       organizationId: Id<'organizations'>,

@@ -47,11 +47,6 @@ export function confirmAlertView(
 
 const BODY_CONTENT = 'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto]';
 
-/**
- * Its scrim is the phone-menu sheet's `bg-foreground/50` with no blur, not helm's. Escape is handled here, because the brain dialog reads `disableClose` only when it opens.
- * Focus is not restored by the dialog: the host reports how it ended, and the page puts focus where it belongs once the page behind is no longer inert.
- * `ng-icon` looks icons up through the injector, so the host component provides the icon it names.
- */
 @Component({
   selector: 'app-confirm-dialog',
   imports: [
@@ -172,9 +167,7 @@ export class ConfirmDialog {
   readonly alert = input<ConfirmAlertView | null>(null);
   readonly role = input<'alertdialog' | 'dialog'>('alertdialog');
   readonly withBody = input(false, { transform: booleanAttribute });
-  /** Looks disabled and stays focusable, as it does offline; the host still gets the press. */
   readonly confirmDisabled = input(false, { transform: booleanAttribute });
-  /** Leaves only Cancel, where there is nothing to confirm. */
   readonly withoutConfirm = input(false, { transform: booleanAttribute });
 
   readonly confirmed = output();

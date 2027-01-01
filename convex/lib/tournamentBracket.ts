@@ -1,4 +1,3 @@
-// With `tournamentPools.ts`, the only writer of `tournamentGames`; the only writer of `teams.seed`.
 import { ConvexError } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
@@ -17,14 +16,11 @@ type ReadCtx = Pick<QueryCtx, 'db'>;
 
 const STAGE = 'bracket';
 
-// A bracket of the most teams a tournament takes has one game fewer than teams, and a losers' bracket has two fewer.
 const BRACKET_GAMES_READ_LIMIT = MAX_MAXIMUM_TEAMS;
 
-/** A team reports once for its game, and a game has two teams. */
 export const REPORTS_PER_GAME = 2;
 
 export function refuseBracket(refusal: BracketRefusal, extra: object = {}): never {
-  // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...refusal, ...extra });
 }
 
@@ -48,7 +44,6 @@ export function bracketGames(
   return gamesOfStage(ctx, tournamentId, STAGE);
 }
 
-/** A double-elimination bracket's games by stage; the losers' bracket and the grand final are empty for a single-elimination bracket. */
 export interface PlayoffGames {
   winners: Doc<'tournamentGames'>[];
   losers: Doc<'tournamentGames'>[];
@@ -95,7 +90,6 @@ export function championOf(playoff: PlayoffGames): Id<'teams'> | undefined {
   return gameHasResult(decider) ? decider.winnerTeamId : undefined;
 }
 
-/** The stage of the tournament's first game: the index sorts by stage, so a bracket game comes before a pool game. */
 export async function firstGameStage(
   ctx: ReadCtx,
   tournamentId: Id<'tournaments'>,
@@ -122,12 +116,10 @@ export async function bracketExists(
   return first !== null;
 }
 
-/** True for a bye, which has a winner from the start, and for a tied pool game, which has a score and no winner. */
 export function gameIsDecided(game: Doc<'tournamentGames'>): boolean {
   return game.winnerTeamId !== undefined || game.score !== undefined;
 }
 
-/** A bye has only one team; a result is a winner between two, or the score of a tied pool game. */
 export function gameHasResult(game: Doc<'tournamentGames'>): boolean {
   return gameIsDecided(game) && game.teamIds.every((teamId) => teamId !== null);
 }
@@ -180,7 +172,6 @@ async function placeIn(
 ): Promise<void> {
   const target = gameId && (await ctx.db.get('tournamentGames', gameId));
   if (!target || side === undefined) return;
-  // A report names the score against the opponent the team had, so another team or an emptied place voids it, and an Undo of the feeder's Clear does not bring it back.
   if (target.teamIds.some((placed, index) => index === side && placed !== teamId)) {
     await deleteReportsOfGame(ctx, target._id);
   }
@@ -234,7 +225,6 @@ export async function saveResult(
   game: Doc<'tournamentGames'>,
   result: StoredResult & { winnerTeamId?: Id<'teams'> | undefined; enteredBy: Id<'users'> },
 ): Promise<number> {
-  // Later than the result it replaces, even within one millisecond, so an Undo shown the earlier one is refused.
   const resultEnteredAt = Math.max(Date.now(), (game.resultEnteredAt ?? 0) + 1);
   await ctx.db.patch('tournamentGames', game._id, {
     winnerTeamId: result.winnerTeamId,
@@ -259,7 +249,6 @@ export async function clearResult(ctx: MutationCtx, game: Doc<'tournamentGames'>
 }
 
 export interface TournamentTeams {
-  /** Every confirmed team, in seed order. */
   seeds: Doc<'teams'>[];
   unconfirmed: Doc<'teams'>[];
 }
@@ -295,7 +284,6 @@ export async function replaceBracket(
   return replaceBracketGames(ctx, tournament, seeds, replaced);
 }
 
-/** Never cleared, so making the games again does not let a paid place pass on again. */
 export async function markFirstGame(
   ctx: MutationCtx,
   tournamentId: Id<'tournaments'>,
@@ -305,7 +293,6 @@ export async function markFirstGame(
   await ctx.db.patch('tournaments', tournamentId, { firstGameAt: Date.now() });
 }
 
-/** The bracket's games for the seeds, leaving `teams.seed` as it is. */
 export async function replaceBracketGames(
   ctx: MutationCtx,
   tournament: Doc<'tournaments'>,
@@ -322,7 +309,6 @@ export async function replaceBracketGames(
   const keyOf = (game: Pick<PlayoffGame, 'stage' | 'round' | 'slot'>) =>
     `${game.stage}.${game.round}.${game.slot}`;
   const plan = planPlayoff(seeds.length, tournament.bracketType);
-  // The last game first, so each game knows the ids of the ones its winner and loser join.
   for (const game of [...plan].reverse()) {
     const { winnerTo, loserTo } = game;
     const nextGameId = winnerTo && ids.get(keyOf(winnerTo));

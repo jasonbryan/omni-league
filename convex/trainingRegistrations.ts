@@ -83,7 +83,6 @@ export const register = mutation({
         asked,
         ageConfirmed,
       });
-      // A waiting entry holds the next place, so a place raised or freed goes to the waitlist.
       if (
         trainingClass.registeredCount >= trainingClass.places ||
         (await waitlistHoldsClass(ctx, trainingClass))
@@ -110,7 +109,6 @@ export const register = mutation({
       asked,
       ageConfirmed,
     });
-    // The series takes the place of the participant's single-class rows, so a class they fill alone is not full to them.
     const withWaiting = await classesWithWaitingEntries(ctx, classes, {
       userId: user._id,
       participant,
@@ -145,7 +143,6 @@ export const register = mutation({
 
 const heldValidator = v.union(v.literal('series'), v.literal('class'));
 
-/** `undefined` for an id that is no scheduled class of the program, so nothing says whether it belongs to another one. */
 async function singleClassAnswer(
   ctx: QueryCtx,
   training: Doc<'trainings'>,
@@ -181,12 +178,11 @@ async function singleClassAnswer(
   };
 }
 
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a draft or unknown training program answers null, the caller is read only to say whether they hold a place, and no registrant field is returned.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const getForRegistration = query({
   args: {
     orgSlug: v.string(),
     trainingSlug: v.string(),
-    /** The class asked for, as the page's address gives it: text, which may be no id. */
     classId: v.optional(v.string()),
   },
   returns: v.union(
@@ -209,9 +205,7 @@ export const getForRegistration = query({
       placesLeft: v.number(),
       fullClassDate: v.optional(v.string()),
       registered: v.boolean(),
-      /** The account holder waits for the series; a child's wait is on the training page. */
       waitlisted: v.boolean(),
-      /** Set only while someone waits for the series, so every class counts as full to a new registration. */
       seriesWaitlist: v.optional(v.boolean()),
       singleClass: v.optional(
         v.object({
@@ -222,11 +216,9 @@ export const getForRegistration = query({
           placesLeft: v.number(),
           allowed: v.boolean(),
           held: v.optional(heldValidator),
-          /** The account holder waits for this class. */
           waitlisted: v.optional(v.boolean()),
         }),
       ),
-      /** For the class asked for, or the series. */
       ...placeOfferFields,
       ...classCreditsField,
     }),
@@ -235,7 +227,6 @@ export const getForRegistration = query({
     const organization = await findOrganizationBySlug(ctx, orgSlug);
     if (!organization) return null;
     const found = await findTrainingBySlugs(ctx, organization, trainingSlug);
-    // A draft answers like an unknown training program, so nothing says whether its slug exists.
     const published = found && (await publishedTrainingOf(ctx, found.training._id));
     if (!published) return null;
     const { training, pattern } = published;
@@ -244,8 +235,6 @@ export const getForRegistration = query({
     const series = user
       ? await seriesRegistrationOf(ctx, training._id, user._id, SELF_PARTICIPANT)
       : null;
-    // A series replaces the single-class places of the account, so a class they fill alone is not full to them.
-    // The server's `classFull` answers for a participant who does not hold the place.
     const singles = user ? await singleClassRegistrationsOf(ctx, training._id, user._id) : [];
     const seriesWaits = await seriesEntryWaits(ctx, training._id);
     const withWaiting = await classesWithWaitingEntries(
@@ -306,7 +295,7 @@ export const getForRegistration = query({
   },
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, found from ctx.auth (getCurrentUser); no argument names a user, and a signed-out caller gets an empty list.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMine = query({
   args: {},
   returns: v.array(trainingMineRowValidator),
@@ -316,15 +305,12 @@ export const listMine = query({
   },
 });
 
-/** Set where a payment of the caller's is due, for themselves or a minor. */
 const paymentDueField = { paymentDue: v.optional(v.literal(true)) };
 
 const mineForTrainingValidator = v.object({
   self: v.boolean(),
   minorNames: v.array(v.string()),
-  /** For the series; each class has its own. */
   ...paymentDueField,
-  /** The classes the caller registered for one by one; the series is in `self` and `minorNames`. */
   classes: v.array(
     v.object({
       classId: v.id('trainingClasses'),
@@ -335,7 +321,7 @@ const mineForTrainingValidator = v.object({
   ),
 });
 
-// eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, and a signed-out caller gets nothing.
+// eslint-disable-next-line @convex-dev/require-access-control
 export const listMineForTraining = query({
   args: { orgSlug: v.string(), trainingSlug: v.string() },
   returns: mineForTrainingValidator,
@@ -354,7 +340,6 @@ export const listMineForTraining = query({
     const selfSeries = await seriesRegistrationOf(ctx, trainingId, user._id, SELF_PARTICIPANT);
     const seriesMinors = await minorSeriesRegistrationsOf(ctx, trainingId, user._id);
     const singles = await singleClassRegistrationsOf(ctx, trainingId, user._id);
-    // The index orders by key; the guardian reads them in the order they were registered.
     const byRegistered = (a: Doc<'trainingRegistrations'>, b: Doc<'trainingRegistrations'>) =>
       a._creationTime - b._creationTime;
     const minorNamesOf = (rows: readonly Doc<'trainingRegistrations'>[]) =>

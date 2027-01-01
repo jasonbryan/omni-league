@@ -6,7 +6,6 @@ import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '../ui/alert';
 import { OUTLINE_BUTTON } from '../ui/button/button-classes';
 import type { AlertText } from './admin/alert-text';
 
-/** Why the user cannot open another organization or Stripe account, and what ends it. The caller sets the margin with a class on the element. */
 @Component({
   selector: 'app-limit-alert',
   imports: [HlmAlert, HlmAlertDescription, HlmAlertTitle, NgIcon, RouterLink],

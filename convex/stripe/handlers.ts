@@ -11,18 +11,11 @@ import { applyDisputeEvent, applyRefundEvent } from './adjustmentEvents';
 import { applyCheckoutEvent } from './checkoutEvents';
 import { applyInvoiceEvent } from './invoiceEvents';
 
-/**
- * Runs in the transaction that records the event with the outcome it returns. Stripe does not order its events and can send
- * two for one change, so a handler reads the current state before it writes, and never moves a
- * record back to an earlier state. A follow-up it schedules gets ids only, never event data: a
- * Convex argument rejects some keys Stripe metadata allows.
- */
 export type PlatformEventHandler = (
   ctx: MutationCtx,
   event: Stripe.Event,
 ) => Promise<StripeEventOutcome>;
 
-/** Gets the row of the organization that owns the event's account. */
 export type ConnectEventHandler = (
   ctx: MutationCtx,
   event: Stripe.Event,
@@ -34,7 +27,6 @@ const checkAccount: ConnectEventHandler = async (ctx, _event, { _id }) => {
   return 'applied';
 };
 
-/** The account can be billed only for the fees it already owes, so they are closed now, in this transaction. */
 const disconnectAccount: ConnectEventHandler = async (ctx, _event, account) => {
   const { _id, organizationId, status } = account;
   if (status === 'disconnected') return 'applied';
@@ -54,7 +46,6 @@ const disconnectAccount: ConnectEventHandler = async (ctx, _event, account) => {
   return 'applied';
 };
 
-/** The system never refunds a fee, so this one was refunded by hand in the platform's Dashboard. */
 const flagFeeRefund: PlatformEventHandler = () => Promise.resolve('owner_review');
 
 export const PLATFORM_EVENT_HANDLERS: ReadonlyMap<string, PlatformEventHandler> = new Map([

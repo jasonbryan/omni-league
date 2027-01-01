@@ -73,10 +73,6 @@ interface PublishedSeason {
   slug: string;
 }
 
-/**
- * A draft league has no Publish buttons and no dialog: a note says why, and what to do depends on the role. An owner or admin gets a link to the Leagues page;
- * a manager is told to ask an owner or admin, with no link, because the admin area shows them the no-access view.
- */
 @Component({
   selector: 'app-league-management',
   imports: [
@@ -540,13 +536,11 @@ export class LeagueManagement {
     source: this.leagueId,
     computation: () => null,
   });
-  /** The details were edited over the create panel, which covers the page's own notice. */
   protected readonly createPanelTells = signal(false);
   protected undoneInCreatePanel = false;
   protected readonly undoingDetails = computed(() =>
     this.savedNotices().some((notice) => notice.undoing()),
   );
-  // Someone else's save leaves the league holding neither set of values, and Undo would revert it.
   protected readonly undoOffered = computed(() => {
     const save = this.detailsSave();
     const league = this.league();
@@ -587,13 +581,11 @@ export class LeagueManagement {
     this.createPanel()?.open(opener);
   }
 
-  /** Waits for a running Undo, which would otherwise put back values under the open form. */
   protected startEdit(opener: HTMLElement): void {
     if (!this.clearNotices()) return;
     this.detailsPanel()?.open(opener);
   }
 
-  /** The create panel stays open underneath, so what was typed there is not lost. */
   protected openDetailsOverCreate(event: MouseEvent): void {
     if (!isPlainClick(event)) return;
     event.preventDefault();
@@ -612,7 +604,6 @@ export class LeagueManagement {
     return true;
   }
 
-  /** The page takes over the notice that went with the panel, unless its Undo has run. */
   protected createClosed(): void {
     if (this.undoneInCreatePanel) this.detailsSave.set(null);
     this.undoneInCreatePanel = false;
@@ -645,7 +636,6 @@ export class LeagueManagement {
     });
   }
 
-  /** Waits a frame, because focus going back to the link scrolls first. */
   private showPanelNotice(): void {
     afterNextRender(() => requestAnimationFrame(() => this.panelNotice()?.scrollIntoView()), {
       injector: this.injector,
@@ -679,7 +669,6 @@ export class LeagueManagement {
     });
   }
 
-  /** A published season moves focus to the status, because the button that had it is gone; a dialog that was cancelled puts focus back on the button that opened it. */
   protected publishDismissed(outcome: PublishSeasonOutcome): void {
     const fromNotice = this.publishOpener === 'notice';
     if (outcome.published) {

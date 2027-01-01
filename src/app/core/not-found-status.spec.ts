@@ -3,9 +3,6 @@ import { REQUEST, RESPONSE_INIT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { setNotFoundStatus } from './not-found-status';
 
-// `@angular/ssr` redirects when the request URL and the URL the router left in `PlatformLocation` differ once serialized.
-// The status must then stay unset, so the engine sends a 302 rather than a 404 with a Location (production) or a throw (development).
-
 interface Setup {
   responseInit?: ResponseInit;
   request?: string;

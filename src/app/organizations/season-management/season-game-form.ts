@@ -259,7 +259,6 @@ export class SeasonGameForm implements OnInit {
 
   readonly seasonId = input.required<Id<'seasons'>>();
   readonly source = input.required<GameFormSource>();
-  /** The game to edit, or `null` to add one. */
   readonly row = input.required<ScheduleGame | null>();
   readonly saved = output<GameSaved>();
   readonly cancelled = output<void>();

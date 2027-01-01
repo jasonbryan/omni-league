@@ -83,7 +83,6 @@ describe('committed icon files', () => {
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const at = (y * width + x) * 4;
-        // Anything lighter than the mid-point between indigo and white counts as trophy.
         const white = rgba[at] > 167 && rgba[at + 1] > 162;
         const distance = Math.hypot(x + 0.5 - width / 2, y + 0.5 - height / 2);
         if (white && distance > radius) outside++;
@@ -118,7 +117,6 @@ describe('public/favicon.ico', () => {
 
 describe('re-rendering the SVG sources', () => {
   it('reproduces the committed files within anti-aliasing noise', async (t) => {
-    // Needs Chromium (`npx playwright install --only-shell chromium`); skips where it is missing.
     try {
       await (await chromium.launch()).close();
     } catch {

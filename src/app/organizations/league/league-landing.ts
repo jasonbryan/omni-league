@@ -23,10 +23,6 @@ function targetOfFragment(fragment: string | null): LandingTarget | null {
   }
 }
 
-/**
- * Provided by the league page, so it starts at each arrival and sees a later choice or scroll while the league is still loading,
- * before the management component exists. Angular keeps the page when only the league changes, so a navigation to another path arms it again.
- */
 @Injectable()
 export class LeagueLanding {
   private readonly document = inject(DOCUMENT);
