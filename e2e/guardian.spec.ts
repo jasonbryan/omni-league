@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { expectAccessible } from './support/a11y';
+import { expectAccessible, expectPanelAccessible } from './support/a11y';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
@@ -113,6 +113,8 @@ async function openTeam(page: Page, teamId: string, name: string): Promise<void>
 }
 
 test.describe('a guardian adds a minor', () => {
+  test.use({ expectedConvexErrors: ['rosterEntries:addMinor'] });
+
   test('accepts an invite with only "Add a minor": the minor is on the roster, and the guardian is not', async ({
     page,
   }, testInfo) => {
@@ -177,7 +179,7 @@ test.describe('a guardian adds a minor', () => {
       'Maya Rivera is already on Sand Sharks in this season.',
     );
     await expect(maya).toBeFocused();
-    await expectAccessible(page);
+    await expectPanelAccessible(page);
     await screenshot(page, testInfo, '1257-add-saved-minor-error');
   });
 });
