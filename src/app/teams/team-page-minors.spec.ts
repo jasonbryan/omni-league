@@ -305,7 +305,7 @@ describe('TeamPage: minors', () => {
         'For a child you’re responsible for. Only their name is stored, and you manage their place on the roster. Players on other teams see their first name and last initial.',
       );
       expect(text(addPanel()!.querySelector('legend'))).toBe('Which minor?');
-      expect(personOptions(addPanel()!)).toEqual(['Nora Bell', 'Theo Bell', 'Add a minor']);
+      expect(personOptions(addPanel()!)).toEqual(['Nora Bell', 'Theo Bell', 'A new minor']);
       expect(document.activeElement).toBe(radioOf(addPanel()!, NORA));
     });
 

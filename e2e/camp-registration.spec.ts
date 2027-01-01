@@ -173,7 +173,7 @@ test.describe('a guardian registers a minor', () => {
     await row(page, 'Week 1').getByRole('link', { name: 'Register for Week 1' }).click();
     await expect(page).toHaveURL(`${baseURL}${registerPath(tenant, YOUTH.slug, ids['Week 1'])}`);
 
-    await expect(page.getByRole('radio', { name: 'Add a minor' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'A new minor' })).toBeChecked();
     await expect(page.getByRole('radio', { name: 'Me' })).toHaveCount(0);
     await expect(minorName(page)).toBeVisible();
     await expect(ageBox(page)).toHaveAccessibleName(/^This minor is 9 to 17 years old on /);
@@ -339,7 +339,7 @@ test.describe('the waitlist of a full session', () => {
     await expect(page).toHaveURL(`${baseURL}${path}`);
     await expect(alert(page)).toContainText('This session is full.');
     await expect(registerButton(page)).toHaveCount(0);
-    await expect(page.getByRole('radio', { name: 'Add a minor' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'A new minor' })).toBeChecked();
     await expect(ageBox(page)).toHaveAccessibleName(/^This minor is 9 to 17 years old on /);
     await expectAccessible(page);
     await screenshot(page, testInfo, '358-join-form');

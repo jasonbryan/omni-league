@@ -500,7 +500,7 @@ describe('JoinTeamPage', () => {
       checkbox(page, 'join-minor').click();
       await flush();
       expect(text(picker(page)!.querySelector('legend'))).toBe('Which minor?');
-      expect(personOptions(page)).toEqual(['Lily Park', 'Theo Bell', 'Add a minor']);
+      expect(personOptions(page)).toEqual(['Lily Park', 'Theo Bell', 'A new minor']);
       expect(chosenPerson(page)).toBeNull();
       expect(text(page.querySelector('#join-minor-description'))).toBe(
         'For a child who plays. Only their name is stored, and players on other teams see their first name and last initial.',

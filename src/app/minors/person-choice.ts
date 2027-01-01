@@ -24,7 +24,7 @@ export interface PersonOption {
   minor?: SavedMinor;
 }
 
-const MESSAGES = { self: 'Me', newMinor: 'Add a minor' } as const;
+const MESSAGES = { self: 'Me', newMinor: 'A new minor' } as const;
 
 export class PersonChoice {
   private readonly auth = inject(AuthService);

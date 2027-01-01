@@ -388,7 +388,7 @@ describe('adding a minor in a season with a player price', () => {
     it('offers the saved minors and Add a minor, with nobody chosen, and asks for one', async () => {
       await openWith([LEO_SAVED, MAYA_SAVED]);
       expect(text(panel().querySelector('#participant legend'))).toBe('Which minor?');
-      expect(personOptions(panel())).toEqual(['Leo Ray', 'Maya Ray', 'Add a minor']);
+      expect(personOptions(panel())).toEqual(['Leo Ray', 'Maya Ray', 'A new minor']);
       expect(chosen()).toBeNull();
       submitButton()!.click();
       await o.flush();
