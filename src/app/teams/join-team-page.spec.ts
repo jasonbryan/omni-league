@@ -787,7 +787,7 @@ describe('JoinTeamPage', () => {
       const { title, description } = alertOf(page);
       expect([title, description]).toEqual([
         'Sand Sharks is full.',
-        'Nothing was added. If you chose two entries, there may be room for one; otherwise ask the captain whether a place opens.',
+        'Nobody joined the team. If you chose two entries, there may be room for one; otherwise ask the captain whether a place opens.',
       ]);
       expect(page.querySelector('[role="alert"] ng-icon')?.innerHTML).toContain(
         '<circle cx="9" cy="7" r="4"',

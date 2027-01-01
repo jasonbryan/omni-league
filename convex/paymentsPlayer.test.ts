@@ -678,7 +678,7 @@ describe.each(PARENTS)('payments.playerPayments of a %s team', (parent) => {
 
   describe('of someone rostered again after a removal', () => {
     async function rosteredAgain(
-      who: 'player' | 'minor' | 'renamed minor',
+      who: 'player' | 'minor' | 'renamed minor' | 'minor an organizer renamed',
       newName = who === 'renamed minor' ? 'Leo Stone' : 'leo  ray',
     ) {
       const world = await paymentWorld({ ...PLAYER_PRICED, parent });
@@ -686,6 +686,12 @@ describe.each(PARENTS)('payments.playerPayments of a %s team', (parent) => {
       const first = await world.join(person, who === 'player' ? undefined : 'Leo Ray');
       await world.startPlayer(person, first);
       await deliver(world, checkoutEvent(await world.onlyPayment(), 'completed'));
+      if (who === 'minor an organizer renamed') {
+        await world.as(world.organizer).mutation(api.rosterEntries.renameMinor, {
+          rosterEntryId: first,
+          minorName: 'Leonard Stone',
+        });
+      }
       await world.t.run(async (ctx) =>
         removeRosterEntry(ctx, (await ctx.db.get('rosterEntries', first))!, world.captain.userId),
       );
@@ -699,7 +705,7 @@ describe.each(PARENTS)('payments.playerPayments of a %s team', (parent) => {
       return { world, person, again };
     }
 
-    test.each(['player', 'minor', 'renamed minor'] as const)(
+    test.each(['player', 'minor', 'renamed minor', 'minor an organizer renamed'] as const)(
       'the refund of the payment before it shows beside the price that is due (%s)',
       async (who) => {
         const { world, person, again } = await rosteredAgain(who);

@@ -506,6 +506,25 @@ describe('whose line it may be', () => {
     ]);
   });
 
+  test('a minor an organizer renamed on the roster, then removed and added back by their guardian, has only the one', async () => {
+    const world = await playedToday();
+    await world.enter();
+    const sandstorm = { who: world.captains.Sandstorm, team: 'Sandstorm' } as const;
+    const savedName = (await world.t.run((ctx) => ctx.db.get('rosterEntries', world.leo)))!
+      .minorName!;
+    const first = await world.save([line(world.leo, { kills: 4 })], sandstorm);
+    await world.as(world.admin).mutation(api.rosterEntries.renameMinor, {
+      rosterEntryId: world.leo,
+      minorName: 'Leonardo Ramos',
+    });
+    await world.remove(world.leo);
+    const back = await world.join('Sandstorm', world.guardian, savedName);
+
+    expect(
+      await refusalOf(world.save([line(back)], { ...sandstorm, expected: first.enteredAt })),
+    ).toMatchObject({ code: 'alreadyHasLine', rosterEntryId: back });
+  });
+
   test('a guardian and each of their minors have their own', async () => {
     const world = await playedToday();
     await world.enter();
