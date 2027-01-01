@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { anyApi } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { api } from './_generated/api';
+import { api, components } from './_generated/api';
 import type { Doc, Id, TableNames } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { isForbidden } from './lib/forbidden';
@@ -196,12 +196,16 @@ const canRead = async (caller: Caller, of: Coached, orgSlug?: string) => {
   return values.size === 1 ? [...values][0] : result;
 };
 
-/** Every key and string in a result, at any depth. */
+const GUARDIAN = { name: 'Name guardian', email: emailOf('guardian') };
+
+/** Every key and string in a result, at any depth, but for the guardian's own name and address under `guardian`. */
 function partsOf(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (Array.isArray(value)) return value.flatMap(partsOf);
   if (typeof value !== 'object' || value === null) return [];
-  return Object.entries(value).flatMap(([key, inner]) => [key, ...partsOf(inner)]);
+  return Object.entries(value).flatMap(([key, inner]) =>
+    key === 'guardian' && isDeepStrictEqual(inner, GUARDIAN) ? [] : [key, ...partsOf(inner)],
+  );
 }
 
 const WITHHELD = /payment|price|fee|email|locked|access|@/i;
@@ -216,7 +220,7 @@ describe('what a coach reads', () => {
     expect((await trainingPage(world.asCoach, world.coached.trainingSlug))?.role).toBe('coach');
   });
 
-  test('holds no payment, price, fee, or email at any depth, and a manager’s result holds them', async () => {
+  test('holds a guardian’s email and no other, and no payment, price, or fee at any depth, and a manager’s result holds them', async () => {
     const world = await coachWorld();
     const { as, asAdmin, guardian, player, coached, register, setPlaces } = world;
     const pay = async (registration: Registration) => {
@@ -247,9 +251,16 @@ describe('what a coach reads', () => {
       ...request,
     });
 
+    for (const programId of [coached.campProgram, coached.trainingProgram]) {
+      await world.addCoach(programId, world.admin, 'Ada Lane');
+      await asAdmin.action(api.programCoaches.add, {
+        ...{ programId, name: 'Lee Cole', email: emailOf('newcomer') },
+      });
+    }
+
     const forCoach = await outcomesOf(reads(world.asCoach, coached));
     expect(partsOf(forCoach).filter((part) => WITHHELD.test(part))).toEqual([]);
-    const child = (name: string) => ({ name, guardian: { name: 'Name guardian' } });
+    const child = (name: string) => ({ name, guardian: GUARDIAN });
     const everyone = [child('Ana R.'), child('Ben R.'), child('Cal R.'), { name: 'Name player' }];
     expect(forCoach).toMatchObject({
       registrants: { answer: everyone },
@@ -262,18 +273,17 @@ describe('what a coach reads', () => {
     await world.assign(await membershipIdOf(world, world.assignedOrganizer), {
       programIds: [coached.campProgram, coached.trainingProgram],
     });
-    const guardianOf = { guardian: { name: 'Name guardian', email: emailOf('guardian') } };
     const paid = [
-      { name: 'Ana R.', ...guardianOf, payment: { state: 'paid' } },
-      { name: 'Ben R.', ...guardianOf, payment: { state: 'paid' } },
-      { name: 'Cal R.', ...guardianOf, payment: { state: 'due' } },
+      { ...child('Ana R.'), payment: { state: 'paid' } },
+      { ...child('Ben R.'), payment: { state: 'paid' } },
+      { ...child('Cal R.'), payment: { state: 'due' } },
       { name: 'Name player', payment: { state: 'due' } },
     ];
     expect(await outcomesOf(reads(manager, coached))).toMatchObject({
       camp: { answer: { role: 'manager', priceLimits: {} } },
       sessions: { answer: [{ priceCents: 15_000, priceLocked: true }] },
       registrants: { answer: paid },
-      waitlist: { answer: [{ name: 'Dee R.', ...guardianOf }] },
+      waitlist: { answer: [child('Dee R.')] },
       training: {
         answer: {
           ...{ role: 'manager', seriesPriceCents: 12_000, classPriceCents: 2_000 },
@@ -281,7 +291,30 @@ describe('what a coach reads', () => {
         },
       },
       classRegistrants: { answer: paid },
-      trainingWaitlist: { answer: [{ name: 'Dee R.', ...guardianOf }] },
+      trainingWaitlist: { answer: [child('Dee R.')] },
+    });
+  });
+
+  test('holds the guardian’s name alone once their sign-in account is gone', async () => {
+    const world = await coachWorld();
+    const { t, as, guardian, coached, register, setPlaces } = world;
+    for (const kind of ['camp', 'series'] as const) await register(guardian, minor('Ana R.'), kind);
+    await setPlaces(1);
+    const request = { participant: minor('Dee R.'), ageConfirmed: true };
+    const { sessionId, trainingId } = coached;
+    await as(guardian).mutation(api.campWaitlist.join, { sessionId, ...request });
+    await as(guardian).mutation(api.trainingWaitlist.join, { trainingId, ...request });
+    await t.run(async (ctx) => {
+      await ctx.runMutation(components.betterAuth.adapter.deleteOne, {
+        input: { model: 'user', where: [{ field: '_id', value: guardian.authUserId }] },
+      } as never);
+    });
+    const child = (name: string) => ({ name, guardian: { name: GUARDIAN.name, email: '' } });
+    expect(await outcomesOf(reads(world.asCoach, coached))).toMatchObject({
+      registrants: { answer: [child('Ana R.')] },
+      classRegistrants: { answer: [child('Ana R.')] },
+      waitlist: { answer: [child('Dee R.')] },
+      trainingWaitlist: { answer: [child('Dee R.')] },
     });
   });
 

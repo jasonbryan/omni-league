@@ -35,7 +35,7 @@ describe('the permission table', () => {
       'connectStripe',
       'payPlatformBill',
     ]);
-    expect(PROGRAM_ACTIONS).toEqual(['view', 'viewPaymentState', 'viewGuardianContact', 'manage']);
+    expect(PROGRAM_ACTIONS).toEqual(['view', 'viewPaymentState', 'manage']);
   });
 
   test('gives an owner every action of the organization and of its programs', () => {

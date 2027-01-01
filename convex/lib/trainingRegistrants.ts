@@ -41,7 +41,7 @@ export async function trainingClassRegistrantsOf(
     )
     .take(REGISTRATIONS_OF_ONE_KIND_LIMIT);
   const rows = [...series, ...singles];
-  const named = await namedParticipants(ctx, rows, may);
+  const named = await namedParticipants(ctx, rows);
   const prices = {
     series: trainingPlacePrice(training, 'series'),
     class: trainingPlacePrice(training, 'class'),

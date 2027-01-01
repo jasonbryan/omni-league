@@ -12,8 +12,8 @@ import type { ProgramAction } from './permissions';
 
 export const REMOVED_ACCOUNT_NAME = 'Removed account';
 
-/** The email is there only for a caller with `viewGuardianContact`. */
-export const guardianValidator = v.object({ name: v.string(), email: v.optional(v.string()) });
+/** The email is empty when the guardian's sign-in account is gone. */
+export const guardianValidator = v.object({ name: v.string(), email: v.string() });
 
 export interface NamedParticipant {
   name: string;
@@ -42,7 +42,6 @@ export function byName(
 export async function namedParticipants(
   ctx: Pick<QueryCtx, 'db' | 'runQuery'>,
   rows: readonly { userId: Id<'users'>; participant: Participant }[],
-  may: May,
 ): Promise<NamedParticipant[]> {
   const userIds = [...new Set(rows.map(({ userId }) => userId))];
   const users = new Map<Id<'users'>, Doc<'users'>>();
@@ -54,17 +53,14 @@ export async function namedParticipants(
       participant.kind === 'minor' && users.has(userId) ? [users.get(userId)!.authUserId] : [],
     ),
   );
-  const emails = may('viewGuardianContact') ? await authEmailsOf(ctx, [...guardianIds]) : null;
+  const emails = await authEmailsOf(ctx, [...guardianIds]);
   return rows.map(({ userId, participant }): NamedParticipant => {
     const user = users.get(userId);
     if (participant.kind === 'self') return { name: user?.name ?? REMOVED_ACCOUNT_NAME };
     return {
       name: participant.minorName,
       ...(user && {
-        guardian: {
-          name: user.name,
-          ...(emails && { email: emails.get(user.authUserId) ?? '' }),
-        },
+        guardian: { name: user.name, email: emails.get(user.authUserId) ?? '' },
       }),
     };
   });
@@ -80,7 +76,7 @@ export async function campRegistrantsOf(
     .query('campRegistrations')
     .withIndex('by_sessionId_and_userId_and_participantKey', (q) => q.eq('sessionId', session._id))
     .take(session.places);
-  const named = await namedParticipants(ctx, registrations, may);
+  const named = await namedParticipants(ctx, registrations);
   const price = campPlacePrice(camp, session);
   const payments = may('viewPaymentState')
     ? await Promise.all(
