@@ -127,7 +127,8 @@ const TRY_AGAIN = 'Check your connection and try again.';
           /></span>
           <p class="mt-4 font-medium">No minors saved yet</p>
           <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
-            Add each minor you’re responsible for. Only their name is stored.
+            Add each minor you’re responsible for, and choose them when you register for a camp or
+            training. Only their name is stored.
           </p>
         </div>
       } @else {
@@ -258,7 +259,7 @@ export class SavedMinors {
       question: {
         icon: 'lucideTrash2',
         heading: `Remove ${minor.name}?`,
-        body: 'They leave your account. The teams, camps, and training they are in don’t change.',
+        body: 'They leave your account. Their registrations and their places on teams stay.',
         action: 'Remove minor',
       },
       opener,

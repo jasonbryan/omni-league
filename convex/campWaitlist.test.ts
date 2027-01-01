@@ -6,9 +6,17 @@ import { api, components } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { CAMP_WAITLIST_MESSAGES } from './lib/campWaitlist';
-import { MAX_MINORS_PER_SESSION, type Participant } from './lib/individualRegistration';
+import { MAX_MINORS_PER_SESSION, type ParticipantName } from './lib/individualRegistration';
 import { insertCampSession, insertDraftCamp, insertTenant, publishCamp } from './lib/tenantWrites';
 import { deleteUserRecord } from './lib/users';
+import { participantNamed } from './lib/minors';
+import {
+  asked,
+  MINOR_KEY,
+  participantFields,
+  storedMinor,
+  storedParticipant,
+} from './savedMinors.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -37,8 +45,8 @@ const WEEK = {
   registrationDeadline: '2027-06-28',
 };
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 type Role = 'admin' | 'assigned';
 
@@ -214,12 +222,17 @@ async function withFullSession(s: Setup) {
   return s.junior.sessions['Full'];
 }
 
-const join = (
+const join = async (
   caller: Setup['asGuardian'],
   sessionId: Id<'campSessions'>,
-  participant: Participant,
+  participant: ParticipantName,
   ageConfirmed = true,
-) => caller.mutation(api.campWaitlist.join, { sessionId, participant, ageConfirmed });
+) =>
+  caller.mutation(api.campWaitlist.join, {
+    sessionId,
+    participant: await asked(caller, participant),
+    ageConfirmed,
+  });
 
 async function refusal(call: Promise<unknown>) {
   const error = await call.then(
@@ -261,8 +274,8 @@ describe('campWaitlist.join', () => {
       campId: s.junior.campId,
       organizationId: s.organizationA,
       userId: s.guardian.userId,
-      participant: MINOR('Maya R.'),
-      participantKey: 'minor:maya r.',
+      participant: storedMinor('Maya R.'),
+      participantKey: MINOR_KEY,
       status: 'waiting',
     });
     expect(entries[0]?.requestedAt).toBeGreaterThanOrEqual(NOW);
@@ -305,12 +318,12 @@ describe('campWaitlist.join', () => {
     await expect(join(s.asPat, sessionId, SELF)).resolves.toMatchObject({ position: 2 });
   });
 
-  test('refuses the same participant twice, under the child’s name, and writes nothing', async () => {
+  test('refuses the same participant twice, under the choice, and writes nothing', async () => {
     const s = await setup();
     const sessionId = await withFullSession(s);
     await join(s.asGuardian, sessionId, MINOR('Maya R.'));
     await expectNothingWritten(s, async () => {
-      const data = await refusal(join(s.asGuardian, sessionId, MINOR('  maya   r. ')));
+      const data = await refusal(join(s.asGuardian, sessionId, MINOR('Maya R.')));
       expect(data).toMatchObject({
         code: 'alreadyWaiting',
         field: 'minorName',
@@ -338,7 +351,7 @@ describe('campWaitlist.join', () => {
       const session = (await ctx.db.get('campSessions', sessionId))!;
       await insertCampRegistration(ctx, session, {
         userId: s.guardian.userId,
-        participant: MINOR('Maya R.'),
+        participant: await participantNamed(ctx, s.guardian.userId, MINOR('Maya R.')),
       });
     });
     await expect(refusal(join(s.asGuardian, sessionId, MINOR('Maya R.')))).resolves.toMatchObject({
@@ -439,8 +452,7 @@ describe('campWaitlist.join', () => {
           campId: session.campId,
           organizationId: session.organizationId,
           userId: s.guardian.userId,
-          participant: MINOR(`Child ${i}`),
-          participantKey: `minor:child ${i}`,
+          ...(await participantFields(ctx, s.guardian.userId, MINOR(`Child ${i}`))),
           status: 'waiting',
           requestedAt: NOW + i,
         });
@@ -478,7 +490,7 @@ describe('a session with a waiting entry counts as full', () => {
     });
 
     const [first, second] = (await rowsOf(s)).entries;
-    expect(first?.participant).toEqual(MINOR('Maya R.'));
+    expect(first?.participant).toEqual(storedParticipant(MINOR('Maya R.')));
     const { registrationId } = await s.asAdmin.mutation(api.campWaitlist.promote, {
       campWaitlistEntryId: first._id,
     });
@@ -490,8 +502,8 @@ describe('a session with a waiting entry counts as full', () => {
       campId: s.junior.campId,
       organizationId: s.organizationA,
       userId: s.guardian.userId,
-      participant: MINOR('Maya R.'),
-      participantKey: 'minor:maya r.',
+      participant: storedMinor('Maya R.'),
+      participantKey: MINOR_KEY,
       ageConfirmedAt: first.ageConfirmedAt,
     });
     expect(after.entries.find((row) => row._id === first._id)).toMatchObject({
@@ -759,8 +771,8 @@ describe('campWaitlist.listMineForCamp', () => {
     tick();
     await join(s.asGuardian, sessionId, MINOR('Leo R.'));
     await expect(s.asGuardian.query(api.campWaitlist.listMineForCamp, slugs)).resolves.toEqual([
-      { sessionId, participant: MINOR('Maya R.'), position: 2 },
-      { sessionId, participant: MINOR('Leo R.'), position: 3 },
+      { sessionId, participant: storedParticipant(MINOR('Maya R.')), position: 2 },
+      { sessionId, participant: storedParticipant(MINOR('Leo R.')), position: 3 },
     ]);
     await expect(s.asZed.query(api.campWaitlist.listMineForCamp, slugs)).resolves.toEqual([
       { sessionId, participant: SELF, position: 1 },
@@ -795,7 +807,7 @@ describe('campWaitlist.listMineForCamp', () => {
     await s.asAdmin.mutation(api.campWaitlist.promote, { campWaitlistEntryId: zed._id });
     await expect(s.asZed.query(api.campWaitlist.listMineForCamp, slugs)).resolves.toEqual([]);
     await expect(s.asGuardian.query(api.campWaitlist.listMineForCamp, slugs)).resolves.toEqual([
-      { sessionId, participant: MINOR('Maya R.'), position: 1 },
+      { sessionId, participant: storedParticipant(MINOR('Maya R.')), position: 1 },
     ]);
   });
 });
@@ -958,7 +970,7 @@ describe('the most one guardian may bring', () => {
         const session = (await ctx.db.get('campSessions', sessionId))!;
         await insertCampRegistration(ctx, session, {
           userId: s.guardian.userId,
-          participant: MINOR(`Held ${i}`),
+          participant: await participantNamed(ctx, s.guardian.userId, MINOR(`Held ${i}`)),
         });
       }
     });

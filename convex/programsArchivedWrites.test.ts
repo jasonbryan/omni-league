@@ -26,6 +26,7 @@ import { deleteAccount, refusal, stubPaymentEnv } from './paymentWorld.setup';
 import { SAM } from './registrationWorld.setup';
 import { modules } from './test.setup';
 import { OPEN_NOW } from './tournamentWorld.setup';
+import { participantNamed } from './lib/minors';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: OPEN_NOW });
@@ -149,13 +150,13 @@ async function fullWorld() {
       trainingWaiting: await insertTrainingWaitlistEntry(ctx, training, self),
       campRegistration: await insertCampRegistration(ctx, session, {
         userId: guardian.userId,
-        participant: SAM,
+        participant: await participantNamed(ctx, guardian.userId, SAM),
       }),
       trainingRegistration: await insertTrainingSeriesRegistration(
         ctx,
         training,
         await ctx.db.query('trainingClasses').collect(),
-        { userId: guardian.userId, participant: SAM },
+        { userId: guardian.userId, participant: await participantNamed(ctx, guardian.userId, SAM) },
       ),
       coaches: Object.fromEntries(
         await Promise.all(

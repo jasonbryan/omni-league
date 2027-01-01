@@ -62,7 +62,14 @@ export default defineSchema({
     name: v.string(),
     nameKey: v.string(),
     createdAt: v.number(),
-  }).index('by_guardianUserId_and_nameKey', ['guardianUserId', 'nameKey']),
+    removedAt: v.optional(v.number()),
+  })
+    .index('by_guardianUserId_and_nameKey', ['guardianUserId', 'nameKey'])
+    .index('by_guardianUserId_and_removedAt_and_nameKey', [
+      'guardianUserId',
+      'removedAt',
+      'nameKey',
+    ]),
 
   signInFailures: defineTable({
     email: v.string(),
@@ -345,6 +352,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index('by_sessionId_and_userId_and_participantKey', ['sessionId', 'userId', 'participantKey'])
+    .index('by_participant_minorId', ['participant.minorId'])
     .index('by_userId', ['userId']),
 
   campWaitlistEntries: defineTable({
@@ -362,6 +370,7 @@ export default defineSchema({
   })
     .index('by_sessionId_and_status_and_requestedAt', ['sessionId', 'status', 'requestedAt'])
     .index('by_sessionId_and_userId_and_participantKey', ['sessionId', 'userId', 'participantKey'])
+    .index('by_participant_minorId', ['participant.minorId'])
     .index('by_userId', ['userId']),
 
   programCoaches: defineTable({
@@ -432,6 +441,7 @@ export default defineSchema({
       'userId',
       'participantKey',
     ])
+    .index('by_participant_minorId', ['participant.minorId'])
     .index('by_userId', ['userId'])
     .index('by_trainingId_and_classId', ['trainingId', 'classId']),
 
@@ -459,6 +469,7 @@ export default defineSchema({
       'userId',
       'participantKey',
     ])
+    .index('by_participant_minorId', ['participant.minorId'])
     .index('by_userId', ['userId']),
 
   customLevels: defineTable({

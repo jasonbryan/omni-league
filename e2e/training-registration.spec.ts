@@ -81,7 +81,7 @@ const ageBox = (page: Page) =>
   page.getByRole('checkbox', {
     name: /^(I am|.+ is) (\d+ to \d+ years old|\d+ or (older|younger))/,
   });
-const childName = (page: Page) => page.getByRole('textbox', { name: "Child's name" });
+const minorName = (page: Page) => page.getByRole('textbox', { name: 'Minor’s name' });
 const registerButton = (page: Page) => page.getByRole('button', { name: 'Register', exact: true });
 const alert = (page: Page) => page.locator('main [data-slot="alert"]');
 const overflow = (page: Page) =>
@@ -113,7 +113,7 @@ test.describe('register for a training series', () => {
     await expect(page.getByRole('heading', { level: 1, name: /^Adult Clinic/ })).toBeVisible();
     await expect(page.getByRole('group', { name: "Who's attending" })).toBeVisible();
     await expect(page.getByRole('radio', { name: 'Me' })).toBeChecked();
-    await expect(page.getByRole('radio', { name: 'My child' })).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: 'Add a minor' })).toHaveCount(0);
     await expect(ageBox(page)).not.toBeChecked();
     await expect(page).toHaveTitle(/^Register for a training series \| Adult Clinic/);
     await expectAccessible(page);
@@ -149,7 +149,7 @@ test.describe('register for a training series', () => {
   });
 });
 
-test.describe('a guardian registers a child', () => {
+test.describe('a guardian registers a minor', () => {
   test('registers "Maya R." with the box ticked, which takes one place in every class and reads "Maya R. is registered"', async ({
     page,
   }, testInfo) => {
@@ -157,11 +157,11 @@ test.describe('a guardian registers a child', () => {
     await signUp(page, newUser('Guardian'));
     await page.goto(paths.youth);
     await registerLink(page).click();
-    await expect(page.getByRole('radio', { name: 'My child' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Add a minor' })).toBeChecked();
     await expect(page.getByRole('radio', { name: 'Me' })).toHaveCount(0);
-    await expect(ageBox(page)).toHaveAccessibleName(/^My child is 9 to 17 years old on /);
+    await expect(ageBox(page)).toHaveAccessibleName(/^This minor is 9 to 17 years old on /);
 
-    await childName(page).fill('  Maya   R. ');
+    await minorName(page).fill('  Maya   R. ');
     await expect(ageBox(page)).toHaveAccessibleName(/^Maya R\. is 9 to 17 years old on /);
     await registerButton(page).click();
     await expect(page.locator('#age-confirmed-error')).toHaveText(

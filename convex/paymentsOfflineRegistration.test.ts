@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { FORBIDDEN_CODE } from './lib/forbidden';
-import { SELF_PARTICIPANT, type Participant } from './lib/individualRegistration';
+import { SELF_PARTICIPANT, type ParticipantName } from './lib/individualRegistration';
 import { insertCampSession, insertDraftCamp, publishCamp } from './lib/tenantWrites';
 import { feesOf } from './lib/priceWrites';
 import { deleteUserRecord } from './lib/users';
@@ -32,10 +32,11 @@ import {
   type RegistrationWorldOptions,
 } from './registrationWorld.setup';
 import type { Person } from './tournamentWorld.setup';
+import { asked, storedParticipant } from './savedMinors.setup';
 
 const FEES = { camp: 750, series: 600, class: 200 } as const;
 const UNSETTLED = { session: { payment_status: 'unpaid' } };
-const LEO: Participant = { kind: 'minor', minorName: 'Leo R.' };
+const LEO: ParticipantName = { kind: 'minor', minorName: 'Leo R.' };
 
 type Caller = Pick<Person, 'authUserId' | 'name'>;
 
@@ -503,7 +504,11 @@ test('the marks of two camps, a training program, and a season are in a group ea
   const { registrationId } = await world
     .as(world.guardian)
     .mutation(api.campRegistrations.register, {
-      ...{ sessionId: otherSession, participant: SAM, ageConfirmed: true },
+      ...{
+        sessionId: otherSession,
+        participant: await asked(world.as(world.guardian), SAM),
+        ageConfirmed: true,
+      },
     });
   await mark(world, { kind: 'registration', campRegistrationId: registrationId });
   await mark(world, await world.register(world.guardian, SAM, 'series'));
@@ -554,7 +559,7 @@ describe('a class marked paid offline', () => {
     const { fees: classFees } = await world.billed();
     const charge = { priceCents: 12_000, amountCents: 10_000 };
     expect(await world.registerPage()).toMatchObject({
-      credits: [{ participant: SAM, creditCents: 2_000, payment: charge }],
+      credits: [{ participant: storedParticipant(SAM), creditCents: 2_000, payment: charge }],
     });
 
     const series = await world.register();

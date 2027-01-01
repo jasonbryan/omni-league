@@ -39,7 +39,7 @@ export const FAILED = { ...DUE, state: 'failed' } satisfies CampPayment;
 export const CAMP_ROW: HomeCampRow = {
   rowId: 'camp_reg_1',
   status: 'registered',
-  participant: { kind: 'minor', minorName: 'Sam R.' },
+  participant: { kind: 'minor', minorId: 'minor_sam' as never, minorName: 'Sam R.' },
   organizationName: 'Gulf Coast Sport & Social',
   organizationSlug: 'gulf-coast-sport-social',
   campName: 'Gulf Skills Camp',

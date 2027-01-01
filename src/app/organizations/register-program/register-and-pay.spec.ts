@@ -97,12 +97,12 @@ describe.each(OFFERS)('registering for a priced $kind', (offer: RegisterOffer) =
     expect(label()).toBe('Opening checkout…');
   });
 
-  it('a guardian registers and pays for their child', async () => {
+  it('a guardian registers and pays for a saved minor', async () => {
     await open();
-    await o.nameChild('Sam R.');
+    await o.choose(SAM.minorId);
     await o.press();
     expect(o.callsOf(offer.register).map(({ args }) => args)).toEqual([
-      expect.objectContaining({ participant: { kind: 'minor', minorName: 'Sam R.' } }),
+      expect.objectContaining({ participant: { kind: 'minor', minorId: SAM.minorId } }),
     ]);
     await o.registered();
     expect(o.callsOf(START).map(({ args }) => args)).toEqual([offer.target]);
@@ -112,7 +112,7 @@ describe.each(OFFERS)('registering for a priced $kind', (offer: RegisterOffer) =
     await open();
     await o.press();
     await o.registered();
-    expect(o.page.querySelector<HTMLInputElement>('#participant-self')!.checked).toBe(true);
+    expect(o.radio('self')!.checked).toBe(true);
     expect(o.page.querySelector('#minor-name')).toBeNull();
   });
 
@@ -255,7 +255,7 @@ describe.each(OFFERS)('registering for a priced $kind', (offer: RegisterOffer) =
 
     it('a refused press shows the same card, whose alert takes focus, and the answers come back', async () => {
       await open();
-      await o.nameChild('Sam R.');
+      await o.choose(SAM.minorId);
       await o.press();
       await o.refuse(
         new ConvexError({ code: 'payments_unavailable', organizationName: ORGANIZATION }),
@@ -268,7 +268,7 @@ describe.each(OFFERS)('registering for a priced $kind', (offer: RegisterOffer) =
       expect(text(alert())).toBe(UNAVAILABLE_TEXT);
       await o.answer();
       expect(alert()).toBeNull();
-      expect(o.page.querySelector<HTMLInputElement>('#minor-name')!.value).toBe('Sam R.');
+      expect(o.radio(SAM.minorId)!.checked).toBe(true);
     });
 
     it('still takes a person on the waitlist', async () => {
@@ -346,13 +346,13 @@ describe('registering for a series in place of a class', () => {
     expect(text(o.submitButton())).toBe('Register and pay $120.00');
   });
 
-  it.each(PAYMENTS)('says under the name of a child that it $payment', async ({ refusal }) => {
+  it.each(PAYMENTS)('says under the choice of a minor that it $payment', async ({ refusal }) => {
     o = await openRegisterProgram(SERIES);
-    await o.nameChild('Sam R.');
+    await o.choose(SAM.minorId);
     await o.press();
     await o.refuse(new ConvexError({ ...refusal, field: 'minorName' }));
-    expect(text(o.page.querySelector('#minor-name-error'))).toBe(refusal.message);
-    expect(document.activeElement?.id).toBe('minor-name');
+    expect(text(o.page.querySelector('#participant-error'))).toBe(refusal.message);
+    expect(document.activeElement).toBe(o.radio(SAM.minorId));
   });
 });
 
@@ -365,13 +365,12 @@ describe.each([
     async (code) => {
       const o = await openRegisterProgram(offer, NO_PRICE);
       const alert = () => o.page.querySelector<HTMLElement>('main form [role="alert"]');
-      await o.nameChild('Sam R.');
+      await o.choose(SAM.minorId);
       await o.press();
       await o.refuse(new ConvexError({ code }));
       expect(text(alert())).toBe(`${title} Ask the organizer.`);
       expect(document.activeElement).toBe(alert());
-      expect(o.page.querySelector<HTMLInputElement>('#participant-minor')!.checked).toBe(true);
-      expect(o.page.querySelector<HTMLInputElement>('#minor-name')!.value).toBe('Sam R.');
+      expect(o.radio(SAM.minorId)!.checked).toBe(true);
       expect(o.page.querySelector('#age-confirmed')!.getAttribute('aria-checked')).toBe('true');
 
       o.submitButton()!.click();
@@ -451,23 +450,23 @@ describe('registering for a series after paying for classes of it', () => {
       credits: [{ participant: SAM, creditCents: 0, payment }],
     });
     expect(label()).toBe('Register and pay $4.50');
-    await o.nameChild('Sam R.');
+    await o.choose(SAM.minorId);
     expect(label()).toBe('Register and pay $2.63');
     expect(underButton()).toBe('Includes a $0.13 platform fee.');
   });
 
   it.each(['Sam R.', '  sam   r. '])(
-    'finds the child whose class was paid by the name as typed: "%s"',
+    'finds the minor who was removed and is added again by the name as typed: "%s"',
     async (name) => {
       await open({ credits: [{ ...PART_CREDIT, participant: SAM }] });
       expect(label()).toBe('Register and pay $120.00');
       expect(underButton()).toBeNull();
-      await o.nameChild('Sam');
+      await o.nameMinor('Sam');
       expect(label()).toBe('Register and pay $120.00');
-      await o.nameChild(name);
+      await o.nameMinor(name);
       expect(label()).toBe('Register and pay $100.00');
       expect(underButton()).toBe(CREDIT_LINE);
-      await o.nameChild('Mia R.');
+      await o.nameMinor('Mia R.');
       expect(label()).toBe('Register and pay $120.00');
       expect(underButton()).toBeNull();
     },
@@ -476,7 +475,7 @@ describe('registering for a series after paying for classes of it', () => {
   it('keeps the simulation notice for a person who pays nothing, so it never comes and goes', async () => {
     await open({ credits: [{ ...FULL_CREDIT, participant: SAM }] }, { simulated: true });
     expect(text(o.page)).toContain(SIMULATED);
-    await o.nameChild('Sam R.');
+    await o.choose(SAM.minorId);
     expect(label()).toBe('Register');
     expect(text(o.page)).toContain(SIMULATED);
   });
@@ -511,10 +510,10 @@ describe('registering for a series after paying for classes of it', () => {
       expect(underButton()).toBeNull();
     });
 
-    it('the note follows the child who is named', async () => {
+    it('the note follows the minor who is chosen', async () => {
       await open({ ...SERIES.full, credits: [{ ...FULL_CREDIT, participant: SAM }] });
       expect(waitlistNote()).toBe('If you get a place, the price of $120.00 is due.');
-      await o.nameChild('Sam R.');
+      await o.choose(SAM.minorId);
       expect(waitlistNote()).toBe(
         "If you get a place, there's nothing more to pay. Your classes cover the series.",
       );
@@ -531,7 +530,7 @@ describe('registering for a series after paying for classes of it', () => {
       expect(callNames()).toEqual([SERIES.register]);
     });
 
-    it('a refused press for someone who still owes leads back to the form, for the child whose classes cover it', async () => {
+    it('a refused press for someone who still owes leads back to the form, for the minor whose classes cover it', async () => {
       await open({ ...UNAVAILABLE, credits: [{ ...FULL_CREDIT, participant: SAM }] });
       await o.press();
       await o.refuse(
@@ -546,8 +545,8 @@ describe('registering for a series after paying for classes of it', () => {
       expect(text(back)).toBe('Choose someone else');
       back.click();
       await o.flush();
-      expect(document.activeElement).toBe(o.page.querySelector('#participant-self'));
-      await o.nameChild('Sam R.');
+      expect(document.activeElement).toBe(o.radio('self'));
+      await o.choose(SAM.minorId);
       expect(underButton()).toBe(COVERED_LINE);
       await o.press();
       await o.registered();

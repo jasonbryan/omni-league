@@ -10,7 +10,7 @@ import { checkedRegistrant, refuseRegistration } from './lib/campRegistrationRul
 import { campRegistrantsOf, guardianValidator } from './lib/campRegistrants';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { campSessionPlacesLeft } from './lib/campWaitlist';
-import { SELF_KEY, participantValidator } from './lib/individualRegistration';
+import { SELF_KEY, askedParticipantValidator } from './lib/individualRegistration';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { getCurrentUser } from './lib/users';
 import {
@@ -25,7 +25,7 @@ import {
 export const register = mutation({
   args: {
     sessionId: v.id('campSessions'),
-    participant: participantValidator,
+    participant: askedParticipantValidator,
     ageConfirmed: v.boolean(),
   },
   returns: v.object({ registrationId: v.id('campRegistrations') }),

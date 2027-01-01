@@ -5,9 +5,11 @@ import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { insertCampWaitlistEntry, promoteCampWaitlistEntry } from './lib/campWaitlistWrites';
-import type { Participant } from './lib/individualRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { UPCOMING_ROWS_LIMIT } from './lib/myRegistrations';
 import { insertCampSession, insertDraftCamp, insertTenant, publishCamp } from './lib/tenantWrites';
+import { participantNamed } from './lib/minors';
+import { storedParticipant } from './savedMinors.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -29,8 +31,8 @@ const identity = (authUserId: string) => ({
   sessionId: 's1',
 });
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 const SESSION = {
   places: 12,
@@ -124,11 +126,14 @@ async function register(
   s: Setup,
   sessionId: Id<'campSessions'>,
   who: keyof Setup['users'],
-  participant: Participant,
+  participant: ParticipantName,
 ) {
   await s.t.run(async (ctx) => {
     const session = (await ctx.db.get('campSessions', sessionId))!;
-    await insertCampRegistration(ctx, session, { userId: s.users[who], participant });
+    await insertCampRegistration(ctx, session, {
+      userId: s.users[who],
+      participant: await participantNamed(ctx, s.users[who], participant),
+    });
   });
 }
 
@@ -136,10 +141,13 @@ async function wait(
   s: Setup,
   sessionId: Id<'campSessions'>,
   who: keyof Setup['users'],
-  participant: Participant,
+  participant: ParticipantName,
 ): Promise<Id<'campWaitlistEntries'>> {
-  return s.t.run((ctx) =>
-    insertCampWaitlistEntry(ctx, sessionId, { userId: s.users[who], participant }),
+  return s.t.run(async (ctx) =>
+    insertCampWaitlistEntry(ctx, sessionId, {
+      userId: s.users[who],
+      participant: await participantNamed(ctx, s.users[who], participant),
+    }),
   );
 }
 
@@ -183,7 +191,11 @@ describe('campRegistrations.listMine', () => {
     await register(s, s.junior['Week 1'], 'guardian', MINOR('Maya R.'));
     await register(s, s.junior['Week 1'], 'guardian', MINOR('Sam R.'));
     const rows = await mine(s.guardian);
-    expect(rows.map((row) => row.participant)).toEqual([SELF, MINOR('Maya R.'), MINOR('Sam R.')]);
+    expect(rows.map((row) => row.participant)).toEqual([
+      SELF,
+      storedParticipant(MINOR('Maya R.')),
+      storedParticipant(MINOR('Sam R.')),
+    ]);
     expect(new Set(rows.map((row) => row.rowId)).size).toBe(3);
   });
 
@@ -193,7 +205,12 @@ describe('campRegistrations.listMine', () => {
     await wait(s, s.junior['Week 2'], 'guardian', MINOR('Maya R.'));
     await wait(s, s.junior['Week 2'], 'other', SELF);
     expect(await mine(s.guardian)).toMatchObject([
-      { status: 'waiting', position: 2, participant: MINOR('Maya R.'), sessionName: 'Week 2' },
+      {
+        status: 'waiting',
+        position: 2,
+        participant: storedParticipant(MINOR('Maya R.')),
+        sessionName: 'Week 2',
+      },
     ]);
     expect(await mine(s.other)).toMatchObject([{ status: 'waiting', position: 3 }]);
   });
@@ -261,7 +278,11 @@ describe('campRegistrations.listMine', () => {
       for (let index = 0; index < UPCOMING_ROWS_LIMIT + 5; index++) {
         await insertCampRegistration(ctx, session, {
           userId: s.users['guardian'],
-          participant: MINOR(`Child ${String(index).padStart(2, '0')}`),
+          participant: await participantNamed(
+            ctx,
+            s.users['guardian'],
+            MINOR(`Child ${String(index).padStart(2, '0')}`),
+          ),
         });
       }
       await insertCampRegistration(ctx, past, { userId: s.users['guardian'], participant: SELF });

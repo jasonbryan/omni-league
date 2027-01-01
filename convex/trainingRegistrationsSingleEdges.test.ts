@@ -3,8 +3,7 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import type { Participant } from './lib/individualRegistration';
-import { classParticipantKey } from './lib/trainingRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { deleteUserRecord } from './lib/users';
 import {
   NOW,
@@ -12,6 +11,7 @@ import {
   setup as baseSetup,
   type Setup,
 } from './trainingRegistrations.setup';
+import { asked, participantFields } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -21,8 +21,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 const PROGRAM = 'dropIn';
 
 async function setup() {
@@ -93,16 +93,14 @@ describe('trainingClasses.restore with more rows than one read takes', () => {
         await ctx.db.insert('trainingRegistrations', {
           ...base,
           classId: classOf(s, 2),
-          participant,
-          participantKey: classParticipantKey(classOf(s, 2), participant),
+          ...(await participantFields(ctx, s.users['alice'], participant, classOf(s, 2))),
         });
       }
       for (let index = 0; index < SERIES_ROWS; index++) {
         const name = `Series ${String(index).padStart(3, '0')}`;
         await ctx.db.insert('trainingRegistrations', {
           ...base,
-          participant: MINOR(name),
-          participantKey: `minor:${name.toLowerCase()}`,
+          ...(await participantFields(ctx, s.users['alice'], MINOR(name))),
         });
       }
     });
@@ -132,8 +130,7 @@ describe('deleting an account with more single-class rows than one batch', () =>
           await ctx.db.insert('trainingRegistrations', {
             ...base,
             classId: classOf(s, index),
-            participant,
-            participantKey: classParticipantKey(classOf(s, index), participant),
+            ...(await participantFields(ctx, s.users['alice'], participant, classOf(s, index))),
           });
         }
       };
@@ -159,7 +156,7 @@ describe('the series when a child holds the last place of a class', () => {
     await s.alice.mutation(api.trainingRegistrations.register, {
       trainingId,
       classId,
-      participant: MINOR('Maya R.'),
+      participant: await asked(s.alice, MINOR('Maya R.')),
       ageConfirmed: true,
     });
     expect(await registeredCounts(s, 'dropInLastPlace')).toEqual([0, 1, 0]);
@@ -174,7 +171,7 @@ describe('the series when a child holds the last place of a class', () => {
 
     await s.alice.mutation(api.trainingRegistrations.register, {
       trainingId,
-      participant: MINOR('Maya R.'),
+      participant: await asked(s.alice, MINOR('Maya R.')),
       ageConfirmed: true,
     });
     expect(await registeredCounts(s, 'dropInLastPlace')).toEqual([1, 1, 1]);

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import type { Id } from '../_generated/dataModel';
 import { MINOR_KEY_END, MINOR_KEY_PREFIX, SELF_KEY } from './individualRegistration';
 import {
   CLASS_KEY_END,
@@ -15,16 +16,18 @@ describe('singleClassIsOpen', () => {
   });
 });
 
+const MINOR_ID = 'm1' as Id<'minors'>;
+
 describe('classParticipantKey', () => {
-  test('names the class and the participant, a child by the lower-cased name', () => {
+  test('names the class and the participant, a minor by the saved minor’s id', () => {
     expect(classParticipantKey('c1', { kind: 'self' })).toBe('class:c1:self');
-    expect(classParticipantKey('c1', { kind: 'minor', minorName: ' Maya  R. ' })).toBe(
-      'class:c1:minor:maya r.',
+    expect(classParticipantKey('c1', { kind: 'minor', minorId: MINOR_ID })).toBe(
+      'class:c1:minor:m1',
     );
   });
 
   test('sorts inside its own range and outside the series keys', () => {
-    const key = classParticipantKey('c1', { kind: 'minor', minorName: 'Zed' });
+    const key = classParticipantKey('c1', { kind: 'minor', minorId: MINOR_ID });
     expect(key >= CLASS_KEY_PREFIX && key < CLASS_KEY_END).toBe(true);
     expect(key >= MINOR_KEY_PREFIX && key < MINOR_KEY_END).toBe(false);
     expect(key).not.toBe(SELF_KEY);

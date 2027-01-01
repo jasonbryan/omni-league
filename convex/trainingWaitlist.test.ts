@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { MAX_MINORS_PER_SESSION, type Participant } from './lib/individualRegistration';
+import { MAX_MINORS_PER_SESSION, type ParticipantName } from './lib/individualRegistration';
 import { insertTrainingClassRegistration } from './lib/trainingRegistrationWrites';
 import { TRAINING_WAITLIST_MESSAGES } from './lib/trainingWaitlist';
 import { insertTrainingWaitlistEntry } from './lib/trainingWaitlistWrites';
@@ -14,6 +14,14 @@ import {
   setupWithPeople as setup,
   type SetupWithPeople as Setup,
 } from './trainingRegistrations.setup';
+import { participantNamed } from './lib/minors';
+import {
+  asked,
+  MINOR_KEY,
+  participantFields,
+  storedMinor,
+  storedParticipant,
+} from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -23,47 +31,52 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
-type Caller = Pick<Setup['t'], 'mutation' | 'query'>;
+type Caller = Pick<Setup['t'], 'mutation' | 'query' | 'run'>;
 
 const as = (who: { authUserId: string }, s: Setup): Caller =>
   s.t.withIdentity(identity(who.authUserId));
 
 const trainingOf = (s: Setup, key: string) => s.trainings[key].trainingId;
 
-const register = (caller: Caller, s: Setup, key: string, participant: Participant = SELF) =>
+const register = async (
+  caller: Caller,
+  s: Setup,
+  key: string,
+  participant: ParticipantName = SELF,
+) =>
   caller.mutation(api.trainingRegistrations.register, {
     trainingId: trainingOf(s, key),
-    participant,
+    participant: await asked(caller, participant),
     ageConfirmed: true,
   });
 
-const registerClass = (
+const registerClass = async (
   caller: Caller,
   s: Setup,
   key: string,
   index: number,
-  participant: Participant = SELF,
+  participant: ParticipantName = SELF,
 ) =>
   caller.mutation(api.trainingRegistrations.register, {
     trainingId: trainingOf(s, key),
     classId: s.trainings[key].classIds[index],
-    participant,
+    participant: await asked(caller, participant),
     ageConfirmed: true,
   });
 
-const join = (
+const join = async (
   caller: Caller,
   s: Setup,
   key: string,
-  participant: Participant = SELF,
+  participant: ParticipantName = SELF,
   ageConfirmed = true,
 ) =>
   caller.mutation(api.trainingWaitlist.join, {
     trainingId: trainingOf(s, key),
-    participant,
+    participant: await asked(caller, participant),
     ageConfirmed,
   });
 
@@ -93,12 +106,15 @@ async function seedEntry(
   s: Setup,
   key: string,
   userId: Id<'users'>,
-  participant: Participant = SELF,
+  participant: ParticipantName = SELF,
   requestedAt = NOW,
 ): Promise<Id<'trainingWaitlistEntries'>> {
   return s.t.run(async (ctx) => {
     const training = (await ctx.db.get('trainings', trainingOf(s, key)))!;
-    const id = await insertTrainingWaitlistEntry(ctx, training, { userId, participant });
+    const id = await insertTrainingWaitlistEntry(ctx, training, {
+      userId,
+      participant: await participantNamed(ctx, userId, participant),
+    });
     await ctx.db.patch('trainingWaitlistEntries', id, { requestedAt });
     return id;
   });
@@ -175,8 +191,8 @@ describe('trainingWaitlist.join', () => {
     expect(position).toBe(1);
     const [entry] = await entriesOf(s, 'lastPlace');
     expect(entry).toMatchObject({
-      participant: MINOR('Maya R.'),
-      participantKey: 'minor:maya r.',
+      participant: storedParticipant(MINOR('Maya R.')),
+      participantKey: MINOR_KEY,
       userId: s.guardian.userId,
     });
   });
@@ -215,7 +231,7 @@ describe('trainingWaitlist.join', () => {
     expect(position).toBe(1);
   });
 
-  test('refuses a duplicate entry for the same participant, however the child’s name was typed', async () => {
+  test('refuses a duplicate entry for the same participant', async () => {
     const s = await setup();
     await fillSeries(s);
     await join(s.bob, s, 'lastPlace');
@@ -225,7 +241,7 @@ describe('trainingWaitlist.join', () => {
       message: TRAINING_WAITLIST_MESSAGES.alreadyWaiting(SELF),
     });
     await join(s.bob, s, 'lastPlace', MINOR('Maya R.'));
-    const child = await refusal(join(s.bob, s, 'lastPlace', MINOR('  maya   r. ')));
+    const child = await refusal(join(s.bob, s, 'lastPlace', MINOR('Maya R.')));
     expect(child).toMatchObject({ code: 'alreadyWaiting', field: 'minorName' });
     expect(child.message).toBe(TRAINING_WAITLIST_MESSAGES.alreadyWaiting(MINOR('Maya R.')));
     expect(await entriesOf(s, 'lastPlace')).toHaveLength(2);
@@ -299,8 +315,7 @@ describe('trainingWaitlist.join', () => {
           trainingId: training._id,
           organizationId: training.organizationId,
           userId: s.guardian.userId,
-          participant: MINOR(`Child ${index}`),
-          participantKey: `minor:child ${index}`,
+          ...(await participantFields(ctx, s.guardian.userId, MINOR(`Child ${index}`))),
           createdAt: NOW,
         });
       }
@@ -472,8 +487,8 @@ describe('trainingWaitlist.promote', () => {
     );
     expect(registration).toMatchObject({
       userId: s.guardian.userId,
-      participant: MINOR('Maya R.'),
-      participantKey: 'minor:maya r.',
+      participant: storedMinor('Maya R.'),
+      participantKey: MINOR_KEY,
     });
   });
 
@@ -672,7 +687,7 @@ describe('trainingWaitlist.listMineForTraining', () => {
     await seedEntry(s, 'dropIn', s.guardian.userId, SELF, NOW - 1000);
     const rows = await mine(s.asPlayer, 'dropIn');
     expect(rows).toEqual([
-      { participant: MINOR('Maya R.'), position: 2 },
+      { participant: storedParticipant(MINOR('Maya R.')), position: 2 },
       { participant: SELF, position: 3 },
     ]);
     expect(await mine(as(s.zed, s), 'dropIn')).toEqual([{ participant: SELF, position: 1 }]);

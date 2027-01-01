@@ -1,6 +1,7 @@
 import { ConvexError } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import type { Participant, ParticipantName } from './individualRegistration';
 import {
   MAX_SAVED_MINORS,
   MINOR_MESSAGES,
@@ -13,6 +14,15 @@ type ReadCtx = Pick<QueryCtx, 'db'>;
 type WriteCtx = Pick<MutationCtx, 'db'>;
 
 const DELETION_BATCH = 100;
+
+const TABLES_WITH_COPIES = [
+  'campRegistrations',
+  'campWaitlistEntries',
+  'trainingRegistrations',
+  'trainingWaitlistEntries',
+] as const;
+
+const COPIES_PAGE = 100;
 
 function refuse(code: SavedMinorRefusal['code'], message: string): never {
   throw new ConvexError({ field: 'minorName', code, message } satisfies SavedMinorRefusal);
@@ -30,35 +40,43 @@ export async function savedMinorsOf(
 ): Promise<Doc<'minors'>[]> {
   return ctx.db
     .query('minors')
-    .withIndex('by_guardianUserId_and_nameKey', (q) => q.eq('guardianUserId', guardianUserId))
+    .withIndex('by_guardianUserId_and_removedAt_and_nameKey', (q) =>
+      q.eq('guardianUserId', guardianUserId).eq('removedAt', undefined),
+    )
     .take(MAX_SAVED_MINORS);
 }
 
-async function assertNameFree(
+function minorNamed(
   ctx: ReadCtx,
   guardianUserId: Id<'users'>,
   name: string,
-  renamedId: Id<'minors'> | null,
-): Promise<void> {
-  const same = await ctx.db
+): Promise<Doc<'minors'> | null> {
+  return ctx.db
     .query('minors')
     .withIndex('by_guardianUserId_and_nameKey', (q) =>
       q.eq('guardianUserId', guardianUserId).eq('nameKey', minorNameKey(name)),
     )
     .unique();
-  if (same && same._id !== renamedId) refuse('minorSaved', MINOR_MESSAGES.minorSaved(same.name));
 }
 
 export async function saveMinor(
   ctx: WriteCtx,
   guardianUserId: Id<'users'>,
   enteredName: string,
+  { skipLimit = false }: { skipLimit?: boolean } = {},
 ): Promise<{ minorId: Id<'minors'>; name: string }> {
   const name = checkedName(enteredName);
-  await assertNameFree(ctx, guardianUserId, name, null);
-  const saved = await savedMinorsOf(ctx, guardianUserId);
-  if (saved.length >= MAX_SAVED_MINORS) {
+  const same = await minorNamed(ctx, guardianUserId, name);
+  if (same && same.removedAt === undefined) {
+    refuse('minorSaved', MINOR_MESSAGES.minorSaved(same.name));
+  }
+  if (!skipLimit && (await savedMinorsOf(ctx, guardianUserId)).length >= MAX_SAVED_MINORS) {
     refuse('savedMinorLimit', MINOR_MESSAGES.savedMinorLimit);
+  }
+  if (same) {
+    await ctx.db.patch('minors', same._id, { removedAt: undefined });
+    await setName(ctx, same, name);
+    return { minorId: same._id, name };
   }
   const minorId = await ctx.db.insert('minors', {
     guardianUserId,
@@ -69,14 +87,70 @@ export async function saveMinor(
   return { minorId, name };
 }
 
-async function ownMinor(
+async function findOrSaveMinor(
+  ctx: WriteCtx,
+  guardianUserId: Id<'users'>,
+  name: string,
+): Promise<{ minorId: Id<'minors'>; name: string }> {
+  const same = await minorNamed(ctx, guardianUserId, name);
+  if (same && same.removedAt === undefined) return { minorId: same._id, name: same.name };
+  return saveMinor(ctx, guardianUserId, name, { skipLimit: true });
+}
+
+export async function participantNamed(
+  ctx: WriteCtx,
+  userId: Id<'users'>,
+  participant: ParticipantName,
+): Promise<Participant> {
+  if (participant.kind === 'self') return participant;
+  const { minorId, name } = await findOrSaveMinor(ctx, userId, participant.minorName);
+  return { kind: 'minor', minorId, minorName: name };
+}
+
+export async function ownMinor(
   ctx: ReadCtx,
   guardianUserId: Id<'users'>,
   minorId: Id<'minors'>,
 ): Promise<Doc<'minors'>> {
   const minor = await ctx.db.get('minors', minorId);
-  if (minor?.guardianUserId !== guardianUserId) refuse('minorGone', MINOR_MESSAGES.minorGone);
+  if (minor?.guardianUserId !== guardianUserId || minor.removedAt !== undefined) {
+    refuse('minorGone', MINOR_MESSAGES.minorGone);
+  }
   return minor;
+}
+
+function copiesAfter(
+  ctx: ReadCtx,
+  table: (typeof TABLES_WITH_COPIES)[number],
+  minorId: Id<'minors'>,
+  creationTime: number,
+) {
+  return ctx.db
+    .query(table)
+    .withIndex('by_participant_minorId', (q) =>
+      q.eq('participant.minorId', minorId).gt('_creationTime', creationTime),
+    );
+}
+
+async function hasCopies(ctx: ReadCtx, minorId: Id<'minors'>): Promise<boolean> {
+  for (const table of TABLES_WITH_COPIES) {
+    if ((await copiesAfter(ctx, table, minorId, 0).first()) !== null) return true;
+  }
+  return false;
+}
+
+async function setName(ctx: WriteCtx, minor: Doc<'minors'>, name: string): Promise<void> {
+  if (name === minor.name) return;
+  await ctx.db.patch('minors', minor._id, { name, nameKey: minorNameKey(name) });
+  const participant = { kind: 'minor', minorId: minor._id, minorName: name } as const;
+  for (const table of TABLES_WITH_COPIES) {
+    for (let after = 0; ;) {
+      const page = await copiesAfter(ctx, table, minor._id, after).take(COPIES_PAGE);
+      for (const row of page) await ctx.db.patch(table, row._id, { participant });
+      if (page.length < COPIES_PAGE) break;
+      after = page[page.length - 1]._creationTime;
+    }
+  }
 }
 
 export async function renameSavedMinor(
@@ -85,10 +159,14 @@ export async function renameSavedMinor(
   minorId: Id<'minors'>,
   enteredName: string,
 ): Promise<{ minorId: Id<'minors'>; name: string }> {
-  await ownMinor(ctx, guardianUserId, minorId);
+  const minor = await ownMinor(ctx, guardianUserId, minorId);
   const name = checkedName(enteredName);
-  await assertNameFree(ctx, guardianUserId, name, minorId);
-  await ctx.db.patch('minors', minorId, { name, nameKey: minorNameKey(name) });
+  const same = await minorNamed(ctx, guardianUserId, name);
+  if (same && same._id !== minorId) {
+    if (same.removedAt === undefined) refuse('minorSaved', MINOR_MESSAGES.minorSaved(same.name));
+    refuse('minorRemoved', MINOR_MESSAGES.minorRemoved(same.name));
+  }
+  await setName(ctx, minor, name);
   return { minorId, name };
 }
 
@@ -98,7 +176,11 @@ export async function removeSavedMinor(
   minorId: Id<'minors'>,
 ): Promise<void> {
   await ownMinor(ctx, guardianUserId, minorId);
-  await ctx.db.delete('minors', minorId);
+  if (await hasCopies(ctx, minorId)) {
+    await ctx.db.patch('minors', minorId, { removedAt: Date.now() });
+  } else {
+    await ctx.db.delete('minors', minorId);
+  }
 }
 
 export async function deleteUserMinors(ctx: WriteCtx, guardianUserId: Id<'users'>): Promise<void> {

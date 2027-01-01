@@ -3,6 +3,7 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { components, internal } from './_generated/api';
+import { MINOR_KEY, storedMinor } from './savedMinors.setup';
 import schema from './schema';
 import { MAX_CAMP_SESSION_PLACES } from './lib/campSessionInput';
 import { modules } from './test.setup';
@@ -231,8 +232,8 @@ describe('testing:seedCampRegistration', () => {
     await t.mutation(internal.testing.seedCampRegistration, REGISTRATION);
     expect(await t.run((ctx) => ctx.db.query('campRegistrations').collect())).toEqual([
       expect.objectContaining({
-        participant: { kind: 'minor', minorName: 'Maya R.' },
-        participantKey: 'minor:maya r.',
+        participant: storedMinor('Maya R.'),
+        participantKey: MINOR_KEY,
       }),
     ]);
     expect(
@@ -245,8 +246,8 @@ describe('testing:seedCampRegistration', () => {
     await t.mutation(internal.testing.seedCampWaitlistEntry, REGISTRATION);
     expect(await t.run((ctx) => ctx.db.query('campWaitlistEntries').collect())).toEqual([
       expect.objectContaining({
-        participant: { kind: 'minor', minorName: 'Maya R.' },
-        participantKey: 'minor:maya r.',
+        participant: storedMinor('Maya R.'),
+        participantKey: MINOR_KEY,
         status: 'waiting',
       }),
     ]);
@@ -330,9 +331,12 @@ describe('testing:seedCampRegistrations', () => {
     ).resolves.toEqual({ count: MANY });
     const rows = await registrations(t);
     expect(rows).toHaveLength(MANY + 1);
-    expect(rows.map((row) => row.participantKey).sort()).toEqual(
-      [...minors(MANY).map(({ minorName }) => `minor:${minorName.toLowerCase()}`), 'self'].sort(),
-    );
+    expect(
+      rows.flatMap(({ participant }) =>
+        participant.kind === 'minor' ? [participant.minorName] : [],
+      ),
+    ).toEqual(minors(MANY).map(({ minorName }) => minorName));
+    expect(new Set(rows.map((row) => row.participantKey)).size).toBe(MANY + 1);
     expect(await registeredCount(t)).toBe(MANY + 1);
   });
 

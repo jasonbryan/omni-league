@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, components } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
-import type { Participant } from './lib/individualRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { insertCampSession, insertDraftCamp, insertTenant } from './lib/tenantWrites';
+import { participantNamed } from './lib/minors';
+import { participantFields } from './savedMinors.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -174,18 +176,21 @@ async function register(
   s: Setup,
   sessionId: Id<'campSessions'>,
   userId: Id<'users'>,
-  participant: Participant,
+  participant: ParticipantName,
   at = NOW,
 ) {
   await s.t.run(async (ctx) => {
     const session = (await ctx.db.get('campSessions', sessionId))!;
-    const id = await insertCampRegistration(ctx, session, { userId, participant });
+    const id = await insertCampRegistration(ctx, session, {
+      userId,
+      participant: await participantNamed(ctx, userId, participant),
+    });
     await ctx.db.patch('campRegistrations', id, { createdAt: at });
   });
 }
 
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
-const SELF: Participant = { kind: 'self' };
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
 
 describe('campRegistrations.listForSession', () => {
   test('lists a minor with the guardian’s name and email, and an adult with no guardian', async () => {
@@ -302,8 +307,7 @@ describe('campRegistrations.listForSession', () => {
           campId: session.campId,
           organizationId: session.organizationId,
           userId: s.guardian.userId,
-          participant: MINOR(name),
-          participantKey: `minor:${name.toLowerCase()}`,
+          ...(await participantFields(ctx, s.guardian.userId, MINOR(name))),
           createdAt: NOW,
         });
       }

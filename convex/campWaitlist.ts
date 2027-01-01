@@ -18,7 +18,7 @@ import {
   promoteCampWaitlistEntry,
   waitingEntriesOf,
 } from './lib/campWaitlistWrites';
-import { participantValidator } from './lib/individualRegistration';
+import { askedParticipantValidator, participantValidator } from './lib/individualRegistration';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { getCurrentUser } from './lib/users';
 import { assertPlacePayable, campPlacePrice } from './payments/registration';
@@ -26,7 +26,7 @@ import { assertPlacePayable, campPlacePrice } from './payments/registration';
 export const join = mutation({
   args: {
     sessionId: v.id('campSessions'),
-    participant: participantValidator,
+    participant: askedParticipantValidator,
     ageConfirmed: v.boolean(),
   },
   returns: v.object({ campWaitlistEntryId: v.id('campWaitlistEntries'), position: v.number() }),

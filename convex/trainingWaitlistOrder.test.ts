@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import type { Participant } from './lib/individualRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { deleteUserRecord } from './lib/users';
 import {
   NOW,
@@ -11,6 +11,7 @@ import {
   setupWithPeople as setup,
   type SetupWithPeople as Setup,
 } from './trainingRegistrations.setup';
+import { asked, storedParticipant } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -20,11 +21,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SELF: Participant = { kind: 'self' };
+const SELF = { kind: 'self' } as const;
 const KEY = 'lastPlace';
 const SLUG = 'last-place-clinic';
 
-type Caller = Pick<Setup['t'], 'mutation' | 'query'>;
+type Caller = Pick<Setup['t'], 'mutation' | 'query' | 'run'>;
 
 const trainingId = (s: Setup) => s.trainings[KEY].trainingId;
 
@@ -172,7 +173,7 @@ describe('deleting an account that waits', () => {
 });
 
 describe('a guardian whose child holds a single-class place', () => {
-  const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+  const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
   const DROP_IN = 'dropInLastPlace';
 
   test('reads open for the account, refuses the sibling’s series registration, and lets the sibling join the waitlist', async () => {
@@ -181,7 +182,7 @@ describe('a guardian whose child holds a single-class place', () => {
     await s.asPlayer.mutation(api.trainingRegistrations.register, {
       trainingId: dropInId,
       classId: classIds[0],
-      participant: MINOR('Child A'),
+      participant: await asked(s.asPlayer, MINOR('Child A')),
       ageConfirmed: true,
     });
     const read = await s.asPlayer.query(api.trainingRegistrations.getForRegistration, {
@@ -193,14 +194,14 @@ describe('a guardian whose child holds a single-class place', () => {
     const refused = await refusal(
       s.asPlayer.mutation(api.trainingRegistrations.register, {
         trainingId: dropInId,
-        participant: MINOR('Child B'),
+        participant: await asked(s.asPlayer, MINOR('Child B')),
         ageConfirmed: true,
       }),
     );
     expect(refused.code).toBe('classFull');
     const joined = await s.asPlayer.mutation(api.trainingWaitlist.join, {
       trainingId: dropInId,
-      participant: MINOR('Child B'),
+      participant: await asked(s.asPlayer, MINOR('Child B')),
       ageConfirmed: true,
     });
     expect(joined.position).toBe(1);
@@ -209,6 +210,6 @@ describe('a guardian whose child holds a single-class place', () => {
         orgSlug: 'org-a',
         trainingSlug: 'drop-in-last-place-clinic',
       }),
-    ).toEqual([{ participant: MINOR('Child B'), position: 1 }]);
+    ).toEqual([{ participant: storedParticipant(MINOR('Child B')), position: 1 }]);
   });
 });

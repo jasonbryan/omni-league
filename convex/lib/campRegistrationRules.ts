@@ -1,5 +1,5 @@
 import { ConvexError } from 'convex/values';
-import type { Doc } from '../_generated/dataModel';
+import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { CAMP_REGISTRATION_MESSAGES, type CampRegistrationRefusal } from './campRegistration';
 import { minorRegistrationsOf, minorWaitlistEntriesOf } from './campRegistrationReads';
@@ -7,12 +7,12 @@ import { CAMP_WAITLIST_MESSAGES, type CampWaitlistCode } from './campWaitlist';
 import {
   MAX_MINORS_PER_SESSION,
   adultMayRegister,
-  childNameError,
   minorMayRegister,
   participantKey,
+  type AskedParticipant,
   type Participant,
 } from './individualRegistration';
-import { checkMinorName } from './minorName';
+import { ownMinor } from './minors';
 import { registrationIsOpen } from './registration';
 
 export function refuseRegistration(
@@ -23,11 +23,14 @@ export function refuseRegistration(
   throw new ConvexError({ ...refusal });
 }
 
-export function checkedParticipant(participant: Participant): Participant {
-  if (participant.kind === 'self') return participant;
-  const checked = checkMinorName(participant.minorName);
-  if (!checked.ok) throw new ConvexError({ ...childNameError(checked.error) });
-  return { kind: 'minor', minorName: checked.name };
+export async function checkedParticipant(
+  ctx: Pick<QueryCtx, 'db'>,
+  userId: Id<'users'>,
+  asked: AskedParticipant,
+): Promise<Participant> {
+  if (asked.kind === 'self') return asked;
+  const { _id, name } = await ownMinor(ctx, userId, asked.minorId);
+  return { kind: 'minor', minorId: _id, minorName: name };
 }
 
 export async function checkedRegistrant(
@@ -39,10 +42,10 @@ export async function checkedRegistrant(
     asked,
     ageConfirmed,
   }: {
-    userId: Doc<'users'>['_id'];
+    userId: Id<'users'>;
     session: Doc<'campSessions'>;
     camp: Doc<'camps'>;
-    asked: Participant;
+    asked: AskedParticipant;
     ageConfirmed: boolean;
   },
 ): Promise<Participant> {
@@ -52,7 +55,7 @@ export async function checkedRegistrant(
       message: CAMP_REGISTRATION_MESSAGES.registrationClosed,
     });
   }
-  const participant = checkedParticipant(asked);
+  const participant = await checkedParticipant(ctx, userId, asked);
   const key = participantKey(participant);
   const existing = await ctx.db
     .query('campRegistrations')

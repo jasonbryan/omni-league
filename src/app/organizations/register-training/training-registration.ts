@@ -84,9 +84,9 @@ const MESSAGES = {
   adultNotAllowedDescription: 'An adult cannot register themself for it.',
   minorNotAllowedTitle: (minimumAge: number | undefined) =>
     minimumAge === undefined
-      ? 'This training program is not for children.'
+      ? 'This training program is not for minors.'
       : `This training program is for ages ${minimumAge} and over.`,
-  minorNotAllowedDescription: 'A child cannot be registered for it.',
+  minorNotAllowedDescription: 'A minor cannot be registered for it.',
   classNotOpenTitle: 'This class is not open for registration.',
   classNotOpenDescription: 'It may have passed or been cancelled. Go back to the training page.',
   singleNotAllowedTitle: 'This training program does not take registrations for a single class.',

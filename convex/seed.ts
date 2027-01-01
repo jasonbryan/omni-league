@@ -30,7 +30,7 @@ import {
 } from './lib/leagueGameWrites';
 import { outcomeOfScore } from './lib/leagueResults';
 import { insertMembership } from './lib/memberships';
-import { savedMinorsOf, saveMinor } from './lib/minors';
+import { participantNamed, savedMinorsOf, saveMinor } from './lib/minors';
 import { verifyPassword } from './lib/password';
 import type { Gender, StandardLevel } from './lib/divisions';
 import { newestTeamPayment, PAYMENT_CURRENCY } from './lib/payments';
@@ -3498,7 +3498,7 @@ export const insertDemoCampRegistration = internalMutation({
     if (held) return false;
     const registrationId = await insertCampRegistration(ctx, session, {
       userId: user._id,
-      participant: demo.participant,
+      participant: await participantNamed(ctx, user._id, demo.participant),
       ageConfirmedAt: Date.now(),
     });
     if (account === DEMO_REGISTRATION_PAYMENT.account) {
@@ -3567,7 +3567,7 @@ export const insertDemoPaidClass = internalMutation({
     if (first === undefined || first.registeredCount >= first.places) return false;
     const registrationId = await insertTrainingClassRegistration(ctx, found.training, first, {
       userId: user._id,
-      participant: demo.participant,
+      participant: await participantNamed(ctx, user._id, demo.participant),
     });
     const registration = await ctx.db.get('trainingRegistrations', registrationId);
     await payForDemoRegistration(ctx, registration, demo);
@@ -3616,7 +3616,7 @@ export const insertDemoTrainingWaitlist = internalMutation({
     });
     await insertTrainingWaitlistEntry(ctx, found.training, {
       userId: waiting._id,
-      participant: demo.waiting,
+      participant: await participantNamed(ctx, waiting._id, demo.waiting),
     });
     return { registrations: 1, entries: 1 };
   },
@@ -3646,7 +3646,7 @@ export const insertDemoTrainingClassWaitlist = internalMutation({
     }
     await insertTrainingWaitlistEntry(ctx, found.training, {
       userId: waiting._id,
-      participant: demo.waiting,
+      participant: await participantNamed(ctx, waiting._id, demo.waiting),
       classId: trainingClass._id,
     });
     return 1;
@@ -3689,12 +3689,12 @@ export const insertDemoCampWaitlist = internalMutation({
     if (heldPlace || waiting || session.registeredCount >= session.places) return 0;
     await insertCampRegistration(ctx, session, {
       userId: user._id,
-      participant: demo.holding,
+      participant: await participantNamed(ctx, user._id, demo.holding),
       ageConfirmedAt: Date.now(),
     });
     await insertCampWaitlistEntry(ctx, session._id, {
       userId: user._id,
-      participant: demo.waiting,
+      participant: await participantNamed(ctx, user._id, demo.waiting),
       ageConfirmedAt: Date.now(),
     });
     return 1;

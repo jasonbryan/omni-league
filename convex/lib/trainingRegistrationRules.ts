@@ -8,6 +8,7 @@ import {
   adultMayRegister,
   minorMayRegister,
   participantKey,
+  type AskedParticipant,
   type Participant,
 } from './individualRegistration';
 import { newestRegistrationPayment } from './payments';
@@ -177,12 +178,12 @@ export async function checkedTrainingRegistrant(
     training: Doc<'trainings'>;
     pattern: NonNullable<Doc<'trainings'>['pattern']>;
     scope: RegistrationScope;
-    asked: Participant;
+    asked: AskedParticipant;
     ageConfirmed: boolean;
   },
 ): Promise<{ participant: Participant; replaced: Doc<'trainingRegistrations'>[] }> {
   refuseIfClosed(scope, pattern);
-  const participant = checkedParticipant(asked);
+  const participant = await checkedParticipant(ctx, userId, asked);
   await refuseIfHeld(ctx, { training, userId, scope }, participant);
   const { minimumAge, maximumAge } = training;
   if (participant.kind === 'self' && maximumAge !== undefined && !adultMayRegister(maximumAge)) {

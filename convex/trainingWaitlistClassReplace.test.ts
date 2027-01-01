@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import type { Participant } from './lib/individualRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { insertTrainingWaitlistEntry } from './lib/trainingWaitlistWrites';
 import {
   NOW,
@@ -11,6 +11,8 @@ import {
   setupWithPeople as setup,
   type SetupWithPeople as Setup,
 } from './trainingRegistrations.setup';
+import { participantNamed } from './lib/minors';
+import { asked, storedParticipant } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -20,38 +22,43 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SELF: Participant = { kind: 'self' };
-const SAM: Participant = { kind: 'minor', minorName: 'Sam R.' };
+const SELF = { kind: 'self' } as const;
+const SAM: ParticipantName = { kind: 'minor', minorName: 'Sam R.' };
 const LAST = 'dropInLastPlace';
 const OPEN = 'dropIn';
 const PAST_CLASS = 0;
 const LIVE_CLASS = 1;
 const CANCELLED_CLASS = 2;
 
-type Caller = Pick<Setup['t'], 'mutation' | 'query'>;
+type Caller = Pick<Setup['t'], 'mutation' | 'query' | 'run'>;
 
 const trainingOf = (s: Setup, key: string) => s.trainings[key].trainingId;
 const classOf = (s: Setup, key: string, index: number) => s.trainings[key].classIds[index];
 const later = () => vi.setSystemTime(Date.now() + 1000);
 
-const joinClass = (
+const joinClass = async (
   caller: Caller,
   s: Setup,
   key: string,
   index: number,
-  participant: Participant = SELF,
+  participant: ParticipantName = SELF,
 ) =>
   caller.mutation(api.trainingWaitlist.join, {
     trainingId: trainingOf(s, key),
     classId: classOf(s, key, index),
-    participant,
+    participant: await asked(caller, participant),
     ageConfirmed: true,
   });
 
-const joinSeries = (caller: Caller, s: Setup, key: string, participant: Participant = SELF) =>
+const joinSeries = async (
+  caller: Caller,
+  s: Setup,
+  key: string,
+  participant: ParticipantName = SELF,
+) =>
   caller.mutation(api.trainingWaitlist.join, {
     trainingId: trainingOf(s, key),
-    participant,
+    participant: await asked(caller, participant),
     ageConfirmed: true,
   });
 
@@ -108,13 +115,13 @@ async function seedEntry(
   key: string,
   userId: Id<'users'>,
   classIndex: number | undefined,
-  participant: Participant = SELF,
+  participant: ParticipantName = SELF,
 ): Promise<Id<'trainingWaitlistEntries'>> {
   return s.t.run(async (ctx) => {
     const training = (await ctx.db.get('trainings', trainingOf(s, key)))!;
     return insertTrainingWaitlistEntry(ctx, training, {
       userId,
-      participant,
+      participant: await participantNamed(ctx, userId, participant),
       ...(classIndex !== undefined && { classId: classOf(s, key, classIndex) }),
     });
   });
@@ -229,7 +236,7 @@ describe('a series replaces class entries of classes that have passed or are can
       ].sort(),
     );
     expect(await mine(s.bob, LAST)).toEqual([
-      { classId: classOf(s, LAST, LIVE_CLASS), participant: SAM, position: 1 },
+      { classId: classOf(s, LAST, LIVE_CLASS), participant: storedParticipant(SAM), position: 1 },
     ]);
     expect(await mine(s.carol, LAST)).toEqual([
       { classId: classOf(s, LAST, LIVE_CLASS), participant: SELF, position: 2 },
@@ -297,10 +304,10 @@ describe('another guardian', () => {
     const second = await joinClass(s.carol, s, LAST, LIVE_CLASS, SAM);
     expect([first.position, second.position]).toEqual([1, 2]);
     expect(await mine(s.bob, LAST)).toEqual([
-      { classId: classOf(s, LAST, LIVE_CLASS), participant: SAM, position: 1 },
+      { classId: classOf(s, LAST, LIVE_CLASS), participant: storedParticipant(SAM), position: 1 },
     ]);
     expect(await mine(s.carol, LAST)).toEqual([
-      { classId: classOf(s, LAST, LIVE_CLASS), participant: SAM, position: 2 },
+      { classId: classOf(s, LAST, LIVE_CLASS), participant: storedParticipant(SAM), position: 2 },
     ]);
     await expect(listFor(s.bob, s, LAST)).rejects.toThrow();
     await expect(listFor(s.carol, s, LAST)).rejects.toThrow();

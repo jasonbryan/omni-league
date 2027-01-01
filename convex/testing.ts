@@ -99,7 +99,7 @@ import { MAX_CAMP_SESSION_PLACES } from './lib/campSessionInput';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
 import { insertTrainingWaitlistEntry } from './lib/trainingWaitlistWrites';
-import { participantValidator } from './lib/individualRegistration';
+import { participantNamed } from './lib/minors';
 import { insertDraftGame, publishGames } from './lib/leagueGameWrites';
 import { findTournamentBySlugs } from './lib/tournamentLookup';
 import { findTrainingBySlugs } from './lib/trainingLookup';
@@ -692,20 +692,28 @@ export const seedCampSession = internalMutation({
   },
 });
 
+const seededParticipantValidator = v.union(
+  v.object({ kind: v.literal('self') }),
+  v.object({ kind: v.literal('minor'), minorName: v.string() }),
+);
+
 export const seedCampRegistration = internalMutation({
   args: {
     organizationSlug: v.string(),
     campSlug: v.string(),
     sessionName: v.string(),
     email: v.string(),
-    participant: participantValidator,
+    participant: seededParticipantValidator,
   },
   returns: v.null(),
   handler: async (ctx, { organizationSlug, campSlug, sessionName, email, participant }) => {
     assertTestDeployment();
     const session = await campSessionByName(ctx, organizationSlug, campSlug, sessionName);
     const user = await userByEmail(ctx, email);
-    await insertCampRegistration(ctx, session, { userId: user._id, participant });
+    await insertCampRegistration(ctx, session, {
+      userId: user._id,
+      participant: await participantNamed(ctx, user._id, participant),
+    });
     return null;
   },
 });
@@ -716,7 +724,7 @@ export const seedCampRegistrations = internalMutation({
     campSlug: v.string(),
     sessionName: v.string(),
     email: v.string(),
-    participants: v.array(participantValidator),
+    participants: v.array(seededParticipantValidator),
   },
   returns: v.object({ count: v.number() }),
   handler: async (ctx, { organizationSlug, campSlug, sessionName, email, participants }) => {
@@ -733,7 +741,10 @@ export const seedCampRegistrations = internalMutation({
     const user = await userByEmail(ctx, email);
     for (const participant of participants) {
       const session = await ctx.db.get('campSessions', sessionId);
-      await insertCampRegistration(ctx, session!, { userId: user._id, participant });
+      await insertCampRegistration(ctx, session!, {
+        userId: user._id,
+        participant: await participantNamed(ctx, user._id, participant),
+      });
     }
     return { count: participants.length };
   },
@@ -745,14 +756,17 @@ export const seedCampWaitlistEntry = internalMutation({
     campSlug: v.string(),
     sessionName: v.string(),
     email: v.string(),
-    participant: participantValidator,
+    participant: seededParticipantValidator,
   },
   returns: v.null(),
   handler: async (ctx, { organizationSlug, campSlug, sessionName, email, participant }) => {
     assertTestDeployment();
     const session = await campSessionByName(ctx, organizationSlug, campSlug, sessionName);
     const user = await userByEmail(ctx, email);
-    await insertCampWaitlistEntry(ctx, session._id, { userId: user._id, participant });
+    await insertCampWaitlistEntry(ctx, session._id, {
+      userId: user._id,
+      participant: await participantNamed(ctx, user._id, participant),
+    });
     return null;
   },
 });
@@ -895,11 +909,11 @@ export const seedTrainingRegistration = internalMutation({
     organizationSlug: v.string(),
     trainingSlug: v.string(),
     email: v.string(),
-    participant: participantValidator,
+    participant: seededParticipantValidator,
     date: v.optional(v.string()),
   },
   returns: v.null(),
-  handler: async (ctx, { organizationSlug, trainingSlug, email, participant, date }) => {
+  handler: async (ctx, { organizationSlug, trainingSlug, email, participant: named, date }) => {
     assertTestDeployment();
     const organization = await organizationBySlug(ctx, organizationSlug);
     const found = await findTrainingBySlugs(ctx, organization, trainingSlug);
@@ -911,6 +925,7 @@ export const seedTrainingRegistration = internalMutation({
       .withIndex('by_trainingId_and_date', (q) => q.eq('trainingId', training._id))
       .take(MAX_TRAINING_WEEKS);
     const user = await userByEmail(ctx, email);
+    const participant = await participantNamed(ctx, user._id, named);
     if (date === undefined) {
       await insertTrainingSeriesRegistration(
         ctx,
@@ -935,17 +950,18 @@ export const seedTrainingWaitlistEntry = internalMutation({
     organizationSlug: v.string(),
     trainingSlug: v.string(),
     email: v.string(),
-    participant: participantValidator,
+    participant: seededParticipantValidator,
     date: v.optional(v.string()),
   },
   returns: v.null(),
-  handler: async (ctx, { organizationSlug, trainingSlug, email, participant, date }) => {
+  handler: async (ctx, { organizationSlug, trainingSlug, email, participant: named, date }) => {
     assertTestDeployment();
     const organization = await organizationBySlug(ctx, organizationSlug);
     const found = await findTrainingBySlugs(ctx, organization, trainingSlug);
     if (!found)
       throw new Error(`No training program has the web address ${JSON.stringify(trainingSlug)}`);
     const user = await userByEmail(ctx, email);
+    const participant = await participantNamed(ctx, user._id, named);
     const trainingClass =
       date === undefined
         ? undefined

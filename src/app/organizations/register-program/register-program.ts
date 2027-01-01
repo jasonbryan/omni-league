@@ -23,11 +23,8 @@ import {
 } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
 import {
-  SELF_PARTICIPANT,
   ageConfirmationLabel,
   ageNotConfirmedMessage,
-  childNameError,
-  type Participant,
 } from '../../../../convex/lib/individualRegistration';
 import { isBillingRefusal, isPaymentRefusal } from '../../../../convex/lib/paymentRefusal';
 import { formatUsd } from '../../../../convex/lib/price';
@@ -35,6 +32,8 @@ import { SIGN_IN_PATH } from '../../core/auth/guards';
 import { ConvexOfflineError, injectOnline } from '../../core/data/convex';
 import { ShownUntilValid } from '../../core/forms/shown-errors';
 import { PageTitle } from '../../core/page-title';
+import { PersonChoice } from '../../minors/person-choice';
+import { PersonPicker } from '../../minors/person-picker';
 import { NotFoundView } from '../../not-found/not-found-view';
 import { injectRegistrationNotSavedBody } from '../../offline/not-saved-body';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
@@ -45,8 +44,6 @@ import { NotSavedView } from '../../offline/not-saved-view';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { Shell } from '../../shell';
 import { registeringPausedText } from '../../teams/joining-paused';
-import { MinorNameErrorText } from '../../teams/minor-name-error-text';
-import { MinorNameForm } from '../../teams/minor-name-form';
 import { RegisterSkeleton } from '../../teams/register-card';
 import {
   injectRegisterPayments,
@@ -56,9 +53,7 @@ import {
 import { HlmAlertImports } from '../../ui/alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../../ui/button/button-classes';
 import { Checkbox } from '../../ui/checkbox';
-import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
-import { HlmInputImports } from '../../ui/input';
-import { HlmRadioGroupImports } from '../../ui/radio-group';
+import { HlmFieldImports } from '../../ui/field';
 import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
@@ -76,7 +71,6 @@ import {
 } from './place-cost';
 import {
   ProgramRegistration,
-  type Attending,
   type Notice,
   type NoticeState,
   type RegisteredPlace,
@@ -95,10 +89,9 @@ const MESSAGES = {
   paymentsUnavailable: (organization: string) =>
     `${organization} isn't taking payments right now, so you can't register for this.`,
   chooseSomeoneElse: 'Choose someone else',
-  childNameDescription: 'Only the name is stored. It is never shown on public pages.',
+  attending: "Who's attending",
+  chooseAttending: "Choose who's attending.",
 } as const;
-
-const ATTENDING_LABELS: Readonly<Record<Attending, string>> = { self: 'Me', minor: 'My child' };
 
 type FormAlert = 'offline' | 'paused' | 'failed';
 
@@ -136,14 +129,11 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
     HeldLines,
     HlmAlertImports,
     HlmFieldImports,
-    HlmFieldSetImports,
-    HlmInputImports,
-    HlmRadioGroupImports,
     HlmSpinner,
-    MinorNameErrorText,
     NgIcon,
     NotFoundView,
     NotSavedView,
+    PersonPicker,
     RegisterProgramCard,
     RegisterSkeleton,
     RouterLink,
@@ -266,72 +256,13 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                       }
                     }
                     <div hlmFieldGroup [class]="clearanceClass">
-                      <fieldset #participantField hlmFieldSet id="participant">
-                        <legend hlmFieldLegend id="participant-legend" variant="label">
-                          Who's attending
-                        </legend>
-                        <hlm-radio-group
-                          name="participant"
-                          aria-labelledby="participant-legend"
-                          [value]="attending()"
-                          (valueChange)="choose($event)"
-                        >
-                          @for (option of options(); track option) {
-                            <div hlmField orientation="horizontal">
-                              <hlm-radio [inputId]="'participant-' + option" [value]="option">
-                                <hlm-radio-indicator />
-                              </hlm-radio>
-                              <div hlmFieldContent>
-                                <label hlmFieldLabel [for]="'participant-' + option">{{
-                                  attendingLabels[option]
-                                }}</label>
-                              </div>
-                            </div>
-                          }
-                        </hlm-radio-group>
-                      </fieldset>
-                      @if (attending() === 'minor') {
-                        <div
-                          hlmField
-                          [attr.data-matches-spartan-invalid]="child.error() ? 'true' : null"
-                          [attr.data-invalid]="child.error() ? 'true' : null"
-                        >
-                          <label hlmFieldLabel for="minor-name">Child's name</label>
-                          <input
-                            hlmInput
-                            #nameInput
-                            id="minor-name"
-                            type="text"
-                            autocomplete="off"
-                            [formField]="child.fields.name"
-                            (blur)="child.left()"
-                            [attr.aria-describedby]="
-                              child.error()
-                                ? 'minor-name-description minor-name-error'
-                                : 'minor-name-description'
-                            "
-                            [attr.aria-invalid]="child.error() ? 'true' : null"
-                            [attr.data-invalid]="child.error() ? 'true' : null"
-                            [attr.data-matches-spartan-invalid]="child.error() ? 'true' : null"
-                          />
-                          <p hlmFieldDescription id="minor-name-description">
-                            {{ messages.childNameDescription }}
-                          </p>
-                          @if (child.error(); as nameError) {
-                            <div hlmFieldError id="minor-name-error">
-                              <ng-icon
-                                name="lucideCircleAlert"
-                                class="mt-0.5 shrink-0 text-base"
-                                aria-hidden="true"
-                              />
-                              <span class="min-w-0 wrap-anywhere"
-                                ><app-minor-name-error-text [error]="nameError"
-                              /></span>
-                            </div>
-                          }
-                        </div>
-                      }
-                      @if (hasAgeRange()) {
+                      <app-person-picker
+                        [choice]="choice"
+                        [legend]="messages.attending"
+                        [retryHref]="program.path()"
+                        (changed)="clearAgeBox()"
+                      />
+                      @if (asksAge()) {
                         <div
                           hlmField
                           orientation="horizontal"
@@ -371,8 +302,8 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                         type="submit"
                         data-slot="button"
                         [class]="primaryButton + ' w-full'"
-                        [class.opacity-50]="!online() && !submitting()"
-                        [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
+                        [class.opacity-50]="dimmed()"
+                        [attr.aria-disabled]="submitting() || !canSend() ? 'true' : null"
                         [attr.aria-describedby]="prices()?.lines?.length ? 'price-lines' : null"
                       >
                         @if (submitting()) {
@@ -411,7 +342,6 @@ export class RegisterProgram {
   private readonly openCheckout = injectCheckoutAfterForm();
 
   protected readonly messages = MESSAGES;
-  protected readonly attendingLabels = ATTENDING_LABELS;
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
@@ -423,7 +353,18 @@ export class RegisterProgram {
   private readonly openingCheckout = signal(false);
 
   protected readonly offer = computed(() => this.pressed()?.offer ?? this.program.offer());
-  protected readonly hasAgeRange = computed(() => this.offer()?.hasAgeRange === true);
+
+  protected readonly choice = new PersonChoice(
+    computed(() => this.offer()?.options ?? []),
+    MESSAGES.chooseAttending,
+  );
+  protected readonly canSend = computed(() => this.online() && this.choice.status() === 'ready');
+  protected readonly dimmed = computed(
+    () =>
+      !this.canSend() &&
+      !this.submitting() &&
+      !(this.online() && this.choice.status() === 'loading'),
+  );
 
   private readonly availability = computed(() => this.offer()?.payments);
   private readonly payments = injectRegisterPayments(this.availability);
@@ -466,7 +407,7 @@ export class RegisterProgram {
 
   private readonly everyCost = computed(() => everyPlaceCost(this.offer() ?? {}));
   private readonly cost = computed<PlaceCost>(
-    () => this.pressed()?.cost ?? placeCost(this.offer() ?? {}, this.participant()),
+    () => this.pressed()?.cost ?? placeCost(this.offer() ?? {}, this.choice.person()),
   );
   protected readonly takesPayments = computed(
     () => !this.joining() && this.payments.available() && !!this.offer()?.payment,
@@ -524,24 +465,14 @@ export class RegisterProgram {
     }
   });
 
-  protected readonly options = computed(() => this.offer()?.options ?? []);
-  private readonly chosen = signal<Attending | null>(null);
-  protected readonly attending = computed<Attending>(() => {
-    const chosen = this.chosen();
-    const options = this.options();
-    return chosen !== null && options.includes(chosen) ? chosen : (options[0] ?? 'self');
-  });
-  protected readonly child = new MinorNameForm('', childNameError);
-  private readonly participant = computed<Participant>(() =>
-    this.attending() === 'self'
-      ? SELF_PARTICIPANT
-      : { kind: 'minor', minorName: this.child.model().name },
+  protected readonly asksAge = computed(
+    () => this.offer()?.hasAgeRange === true && this.choice.person() !== null,
   );
-
   protected readonly ageLabel = computed(() => {
     const offer = this.offer();
-    return offer
-      ? ageConfirmationLabel(this.participant(), offer.minimumAge, offer.maximumAge, offer.ageOn)
+    const person = this.choice.person();
+    return offer && person
+      ? ageConfirmationLabel(person, offer.minimumAge, offer.maximumAge, offer.ageOn)
       : '';
   });
 
@@ -549,11 +480,12 @@ export class RegisterProgram {
   protected readonly fields = form(this.model, (path) => {
     required(path.ageConfirmed);
   });
-  private readonly clientError = computed(() =>
-    this.hasAgeRange() && this.fields.ageConfirmed().errors().length > 0
-      ? ageNotConfirmedMessage(this.participant())
-      : null,
-  );
+  private readonly clientError = computed(() => {
+    const person = this.choice.person();
+    return person && this.asksAge() && this.fields.ageConfirmed().errors().length > 0
+      ? ageNotConfirmedMessage(person)
+      : null;
+  });
   protected readonly shown = new ShownUntilValid(
     () => this.clientError() !== null,
     () => this.fields.ageConfirmed().dirty(),
@@ -569,8 +501,7 @@ export class RegisterProgram {
   protected readonly formAlert = signal<FormAlert | null>(null);
 
   private readonly ageBox = viewChild(Checkbox);
-  private readonly participantField = viewChild<ElementRef<HTMLElement>>('participantField');
-  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+  private readonly picker = viewChild(PersonPicker);
   private readonly formAlertBox = viewChild<AdminAlert | AdminOfflineAlert>('formAlertBox');
   private readonly cardAlert = viewChild<ElementRef<HTMLElement>>('cardAlert');
   private readonly focusCardAlert = signal(false);
@@ -604,12 +535,16 @@ export class RegisterProgram {
     const offer = this.offer();
     if (this.submitting() || !offer) return;
     this.formAlert.set(null);
-    const participant = this.participant();
-    const minorName = participant.kind === 'minor' ? this.child.check() : null;
+    const choiceStatus = this.choice.status();
+    if (choiceStatus !== 'ready') {
+      if (choiceStatus !== 'loading') this.picker()?.focus();
+      return;
+    }
+    const someoneChosen = this.choice.check();
     const invalidAge = this.clientError() !== null;
     this.shown.submitted();
-    if (participant.kind === 'minor' && minorName === null) {
-      this.focusNameAfterRender();
+    if (!someoneChosen) {
+      this.focusPickerAfterRender();
       return;
     }
     if (invalidAge) {
@@ -628,16 +563,17 @@ export class RegisterProgram {
       offer,
       cost: this.cost(),
     });
-    const request = {
-      participant: minorName === null ? participant : ({ kind: 'minor', minorName } as const),
-      ageConfirmed: this.model().ageConfirmed,
-    };
+    this.choice.hold();
     let registered: RegisteredPlace | null = null;
     try {
+      const request = {
+        participant: await this.choice.asked(),
+        ageConfirmed: this.model().ageConfirmed,
+      };
       if (joining) await offer.join(request);
       else registered = await offer.register(request);
     } catch (failure) {
-      this.pressed.set(null);
+      this.endPress();
       this.showFailure(failure);
       return;
     }
@@ -646,7 +582,7 @@ export class RegisterProgram {
       const leaving = await this.openCheckout(registered.checkout, payAtHomePath(registered));
       if (leaving) return;
       this.openingCheckout.set(false);
-      this.pressed.set(null);
+      this.endPress();
       return;
     }
     await this.router.navigateByUrl(this.program.programHref(), { replaceUrl: true });
@@ -670,17 +606,17 @@ export class RegisterProgram {
   protected showForm(asksWaitlist: boolean): void {
     this.joinAsked.set(asksWaitlist);
     this.refusal.set(null);
-    afterNextRender(
-      () => this.participantField()?.nativeElement.querySelector<HTMLElement>(':checked')?.focus(),
-      { injector: this.injector },
-    );
+    this.focusPickerAfterRender();
   }
 
-  protected choose(kind: string): void {
-    if (kind !== 'self' && kind !== 'minor') return;
-    this.chosen.set(kind);
+  protected clearAgeBox(): void {
     this.model.set({ ageConfirmed: false });
     this.fields().reset();
+  }
+
+  private endPress(): void {
+    this.pressed.set(null);
+    this.choice.release();
   }
 
   private showFailure(failure: unknown): void {
@@ -704,8 +640,8 @@ export class RegisterProgram {
       return;
     }
     if (data?.['field'] === 'minorName' && typeof data['message'] === 'string') {
-      this.child.showRefusal({ kind: 'text', text: data['message'] });
-      this.focusNameAfterRender();
+      this.choice.showRefusal(data['message']);
+      this.focusPickerAfterRender();
       return;
     }
     const code = data?.['unconfirmed'] === true ? 'classPaymentUnconfirmed' : data?.['code'];
@@ -724,8 +660,8 @@ export class RegisterProgram {
     afterNextRender(() => this.formAlertBox()?.focus(), { injector: this.injector });
   }
 
-  private focusNameAfterRender(): void {
-    afterNextRender(() => this.nameInput()?.nativeElement.focus(), { injector: this.injector });
+  private focusPickerAfterRender(): void {
+    afterNextRender(() => this.picker()?.focus(), { injector: this.injector });
   }
 
   private focusAgeBoxAfterRender(): void {

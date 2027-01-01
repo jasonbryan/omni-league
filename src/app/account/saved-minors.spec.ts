@@ -332,7 +332,7 @@ describe('the Minors section of Account settings', () => {
         () => button('Remove Maya Rivera'),
         {
           heading: 'Remove Maya Rivera?',
-          body: 'They leave your account. The teams, camps, and training they are in don’t change.',
+          body: 'They leave your account. Their registrations and their places on teams stay.',
           action: 'Remove minor',
         },
       );

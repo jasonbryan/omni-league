@@ -3,6 +3,7 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { components, internal } from './_generated/api';
+import { MINOR_KEY, storedMinor } from './savedMinors.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -347,8 +348,8 @@ describe('testing:seedTrainingRegistration', () => {
     await t.mutation(internal.testing.seedTrainingRegistration, REGISTRATION);
     expect(await t.run((ctx) => ctx.db.query('trainingRegistrations').collect())).toEqual([
       expect.objectContaining({
-        participant: { kind: 'minor', minorName: 'Maya R.' },
-        participantKey: 'minor:maya r.',
+        participant: storedMinor('Maya R.'),
+        participantKey: MINOR_KEY,
       }),
     ]);
     expect(await countsByDate(t)).toEqual({ '2020-01-07': 1, '2020-01-14': 1, '2020-01-21': 1 });
@@ -362,7 +363,7 @@ describe('testing:seedTrainingRegistration', () => {
     });
     const [row] = await t.run((ctx) => ctx.db.query('trainingRegistrations').collect());
     expect(row?.classId).toBeDefined();
-    expect(row?.participantKey).toBe(`class:${row?.classId}:minor:maya r.`);
+    expect(row?.participantKey).toMatch(new RegExp(`^class:${row?.classId}:minor:[^:]+$`));
     expect(await countsByDate(t)).toEqual({ '2020-01-07': 0, '2020-01-14': 1, '2020-01-21': 0 });
   });
 
@@ -442,8 +443,8 @@ describe('testing:seedTrainingWaitlistEntry', () => {
     const rows = await t.run((ctx) => ctx.db.query('trainingWaitlistEntries').collect());
     expect(rows).toEqual([
       expect.objectContaining({
-        participant: { kind: 'minor', minorName: 'Maya R.' },
-        participantKey: 'minor:maya r.',
+        participant: storedMinor('Maya R.'),
+        participantKey: MINOR_KEY,
         status: 'waiting',
       }),
     ]);
@@ -470,7 +471,9 @@ describe('testing:seedTrainingWaitlistEntry', () => {
     );
     expect(row).toMatchObject({
       classId: trainingClass?._id,
-      participantKey: `class:${trainingClass?._id}:minor:maya r.`,
+      participantKey: expect.stringMatching(
+        new RegExp(`^class:${trainingClass?._id}:minor:[^:]+$`),
+      ) as string,
       status: 'waiting',
     });
     await expect(

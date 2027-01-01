@@ -57,6 +57,8 @@ const WAITLISTED = { ...OPEN, waitlisted: true, session: { ...SESSION, placesLef
 const FULL = { ...OPEN, session: { ...SESSION, placesLeft: 0 } };
 const YOUTH = { ...OPEN, minimumAge: 9, maximumAge: 17 };
 const BOTH = { ...OPEN, minimumAge: 14, maximumAge: 30 };
+const LIST_MINORS = 'minors:listMine';
+const MAYA = { minorId: 'minor_maya', name: 'Maya R.' };
 
 const text = (element: Element | null | undefined) =>
   element?.textContent?.replace(/\s+/g, ' ').trim();
@@ -82,6 +84,7 @@ describe('RegisterCampPage', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.parse(now));
     convex = new FakeConvexClient();
+    convex.answerEvery(LIST_MINORS, [MAYA]);
     const auth = new FakeAuthClient();
     if (!signedIn) auth.storedCookie = '';
     TestBed.configureTestingModule({
@@ -286,26 +289,13 @@ describe('RegisterCampPage', () => {
     });
   });
 
-  describe('registering a child', () => {
+  describe('registering a minor', () => {
     const radios = () => [...page.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-    const nameInput = () => page.querySelector<HTMLInputElement>('#minor-name');
-    const nameError = () => text(page.querySelector('#minor-name-error'));
+    const maya = () => page.querySelector<HTMLInputElement>('#participant-minor_maya')!;
     const ageLabel = () => text(page.querySelector('label[for="age-confirmed"]'));
 
-    async function typeName(value: string) {
-      const input = nameInput()!;
-      input.value = value;
-      input.dispatchEvent(new Event('input'));
-      await flush();
-    }
-
-    async function leaveName() {
-      nameInput()!.dispatchEvent(new Event('blur'));
-      await flush();
-    }
-
-    async function chooseChild() {
-      page.querySelector<HTMLInputElement>('#participant-minor')!.click();
+    async function chooseMaya() {
+      maya().click();
       await flush();
     }
 
@@ -315,60 +305,19 @@ describe('RegisterCampPage', () => {
         await answer(YOUTH);
       });
 
-      it('offers only My child, chosen, with the form for the child instead of the adult notice', () => {
-        expect(radios().map((radio) => [radio.value, radio.checked])).toEqual([['minor', true]]);
-        expect(text(page.querySelector('label[for="participant-minor"]'))).toBe('My child');
+      it('offers the saved minors and Add a minor instead of the adult notice', () => {
+        expect(radios().map((radio) => radio.value)).toEqual(['minor_maya', 'new']);
         expect(page.querySelector('label[for="participant-self"]')).toBeNull();
         expect(page.querySelector('[data-slot="alert"]')).toBeNull();
-        expect(nameInput()).not.toBeNull();
       });
 
-      it('labels the name and says what is stored', () => {
-        expect(text(page.querySelector('label[for="minor-name"]'))).toBe("Child's name");
-        expect(text(page.querySelector('#minor-name-description'))).toBe(
-          'Only the name is stored. It is never shown on public pages.',
-        );
-        expect(nameInput()?.getAttribute('aria-describedby')).toBe('minor-name-description');
-      });
-
-      it('words the age box for the child, saying My child before a name is typed and the name after', async () => {
-        expect(ageLabel()).toBe('My child is 9 to 17 years old on Jul 5, 2027.');
-        await typeName('  Maya   R. ');
+      it('words the age box for the minor who is chosen', async () => {
+        await chooseMaya();
         expect(ageLabel()).toBe('Maya R. is 9 to 17 years old on Jul 5, 2027.');
       });
 
-      it('checks the name on leaving it, not on the first keystroke, then as it is typed', async () => {
-        await typeName('M');
-        expect(page.querySelector('#minor-name-error')).toBeNull();
-        await typeName('');
-        await leaveName();
-        expect(nameError()).toBe("Enter your child's name.");
-        expect(nameInput()?.getAttribute('aria-invalid')).toBe('true');
-        expect(nameInput()?.getAttribute('aria-describedby')).toBe(
-          'minor-name-description minor-name-error',
-        );
-        await typeName('Maya R.');
-        expect(page.querySelector('#minor-name-error')).toBeNull();
-      });
-
-      it('refuses a name over 60 characters under the name', async () => {
-        await typeName('x'.repeat(61));
-        await leaveName();
-        expect(nameError()).toBe('Use 60 characters or fewer. This name has 61.');
-      });
-
-      it('an empty submit shows both errors, focuses the name first, and sends nothing', async () => {
-        await submit();
-        expect(nameError()).toBe("Enter your child's name.");
-        expect(text(page.querySelector('#age-confirmed-error'))).toBe(
-          "Confirm your child's age to continue.",
-        );
-        expect(document.activeElement).toBe(nameInput());
-        expect(registers()).toEqual([]);
-      });
-
-      it('an unticked submit with a name shows "Confirm <name>\'s age to continue." under the box and focuses it', async () => {
-        await typeName('Maya R.');
+      it('an unticked submit shows "Confirm <name>\'s age to continue." under the box and focuses it', async () => {
+        await chooseMaya();
         await submit();
         expect(text(page.querySelector('#age-confirmed-error'))).toBe(
           "Confirm Maya R.'s age to continue.",
@@ -377,25 +326,26 @@ describe('RegisterCampPage', () => {
         expect(registers()).toEqual([]);
       });
 
-      it('leaving a ticked then cleared box names the child in the error', async () => {
-        await typeName('Maya R.');
-        await tick();
-        await tick();
-        ageBox()!.dispatchEvent(new Event('blur'));
+      it('an empty submit for a new minor shows both errors, focuses the name first, and sends nothing', async () => {
+        page.querySelector<HTMLInputElement>('#participant-new')!.click();
         await flush();
+        await submit();
+        expect(text(page.querySelector('#minor-name-error'))).toBe('Enter the minor’s name.');
         expect(text(page.querySelector('#age-confirmed-error'))).toBe(
-          "Confirm Maya R.'s age to continue.",
+          "Confirm this minor's age to continue.",
         );
+        expect(document.activeElement).toBe(page.querySelector('#minor-name'));
+        expect(convex.calls).toEqual([]);
       });
 
-      it('sends the child under the guardian, with the name trimmed and its spaces collapsed, then opens the camp page', async () => {
-        await typeName('  Maya   R. ');
+      it('sends the saved minor, then opens the camp page', async () => {
+        await chooseMaya();
         await tick();
         await submit();
         expect(registers().map((call) => call.args)).toEqual([
           {
             sessionId: SESSION_ID,
-            participant: { kind: 'minor', minorName: 'Maya R.' },
+            participant: { kind: 'minor', minorId: MAYA.minorId },
             ageConfirmed: true,
           },
         ]);
@@ -405,37 +355,8 @@ describe('RegisterCampPage', () => {
         expect(url()).toBe(CAMP_PATH);
       });
 
-      it.each([
-        [
-          'the name is already registered',
-          {
-            code: 'alreadyRegistered',
-            field: 'minorName',
-            message: 'Maya R. is already registered for this session.',
-          },
-        ],
-        [
-          'the guardian has registered the most children',
-          { code: 'minorLimit', field: 'minorName', message: 'You have registered 20 children.' },
-        ],
-      ])(
-        'the server refusing because %s shows under the name, focuses it, and keeps the input',
-        async (_label, data) => {
-          await typeName('Maya R.');
-          await tick();
-          await submit();
-          registers()[0].reject(new ConvexError(data));
-          await flush();
-          expect(nameError()).toBe(data.message);
-          expect(document.activeElement).toBe(nameInput());
-          expect(nameInput()?.value).toBe('Maya R.');
-          expect(ageBox()?.getAttribute('aria-checked')).toBe('true');
-          expect(page.querySelector('form')).not.toBeNull();
-        },
-      );
-
-      it('the server’s age refusal names the child under the box', async () => {
-        await typeName('Maya R.');
+      it('the server’s age refusal names the minor under the box', async () => {
+        await chooseMaya();
         await tick();
         await submit();
         registers()[0].reject(
@@ -452,8 +373,8 @@ describe('RegisterCampPage', () => {
         expect(document.activeElement).toBe(ageBox());
       });
 
-      it('a camp that turned out to be for adults shows its card when the server refuses the child', async () => {
-        await typeName('Maya R.');
+      it('a camp that turned out to be for adults shows its card when the server refuses the minor', async () => {
+        await chooseMaya();
         await tick();
         await submit();
         registers()[0].reject(new ConvexError({ code: 'minorNotAllowed', message: 'x' }));
@@ -461,79 +382,32 @@ describe('RegisterCampPage', () => {
         const alert = page.querySelector<HTMLElement>('[data-slot="alert"]');
         expect(alert?.getAttribute('role')).toBe('alert');
         expect(alertText(alert)).toBe(
-          'This camp is for ages 9 and over. A child cannot be registered for it.',
+          'This camp is for ages 9 and over. A minor cannot be registered for it.',
         );
         expect(page.querySelector('form')).toBeNull();
         expect(document.activeElement).toBe(alert);
       });
-
-      it('any other failure keeps the name and the ticked box', async () => {
-        await typeName('Maya R.');
-        await tick();
-        await submit();
-        registers()[0].reject(new Error('network'));
-        await flush();
-        expect(text(page.querySelector('form [data-slot="alert"]'))).toContain(
-          'You could not be registered.',
-        );
-        expect(nameInput()?.value).toBe('Maya R.');
-        expect(ageBox()?.getAttribute('aria-checked')).toBe('true');
-      });
     });
 
-    describe('on a camp that admits an adult and a child', () => {
-      beforeEach(async () => {
-        await open();
-        await answer(BOTH);
-      });
-
-      it('offers Me and My child, with Me chosen and no name field', () => {
-        expect(radios().map((radio) => [radio.value, radio.checked])).toEqual([
-          ['self', true],
-          ['minor', false],
-        ]);
-        expect(nameInput()).toBeNull();
-        expect(ageLabel()).toBe('I am 14 to 30 years old on Jul 5, 2027');
-      });
-
-      it('choosing My child shows the name and rewords the box, and choosing Me takes them away', async () => {
-        await chooseChild();
-        expect(nameInput()).not.toBeNull();
-        expect(ageLabel()).toBe('My child is 14 to 30 years old on Jul 5, 2027.');
-        page.querySelector<HTMLInputElement>('#participant-self')!.click();
-        await flush();
-        expect(nameInput()).toBeNull();
-        expect(ageLabel()).toBe('I am 14 to 30 years old on Jul 5, 2027');
-      });
-
-      it('changing who is attending clears the ticked box, which confirmed another statement', async () => {
-        await tick();
-        expect(ageBox()?.getAttribute('aria-checked')).toBe('true');
-        await chooseChild();
-        expect(ageBox()?.getAttribute('aria-checked')).toBe('false');
-        expect(page.querySelector('#age-confirmed-error')).toBeNull();
-      });
-
-      it('sending Me sends the self participant without a name', async () => {
-        await chooseChild();
-        page.querySelector<HTMLInputElement>('#participant-self')!.click();
-        await flush();
-        await tick();
-        await submit();
-        expect(registers().map((call) => call.args)).toEqual([
-          { sessionId: SESSION_ID, participant: { kind: 'self' }, ageConfirmed: true },
-        ]);
-      });
+    it('sends the account holder on a camp that admits adults and minors', async () => {
+      await open();
+      await answer(BOTH);
+      await chooseMaya();
+      page.querySelector<HTMLInputElement>('#participant-self')!.click();
+      await flush();
+      expect(ageLabel()).toBe('I am 14 to 30 years old on Jul 5, 2027');
+      await tick();
+      await submit();
+      expect(registers().map((call) => call.args)).toEqual([
+        { sessionId: SESSION_ID, participant: { kind: 'self' }, ageConfirmed: true },
+      ]);
     });
 
-    describe('for a guardian who already holds their own place', () => {
-      it('offers only My child, chosen', async () => {
-        await open();
-        await answer({ ...BOTH, registered: true });
-        expect(radios().map((radio) => [radio.value, radio.checked])).toEqual([['minor', true]]);
-        expect(nameInput()).not.toBeNull();
-        expect(page.querySelector('[data-slot="alert"]')).toBeNull();
-      });
+    it('offers only minors to a guardian who already holds their own place', async () => {
+      await open();
+      await answer({ ...BOTH, registered: true });
+      expect(radios().map((radio) => radio.value)).toEqual(['minor_maya', 'new']);
+      expect(page.querySelector('[data-slot="alert"]')).toBeNull();
     });
   });
 
@@ -824,19 +698,18 @@ describe('RegisterCampPage', () => {
       expect(text(page.querySelector('button[type="submit"]'))).toBe('Register');
     });
 
-    it('a name already waiting is refused under the name, with the input kept', async () => {
+    it('a minor already waiting is refused under the choice', async () => {
       TestBed.resetTestingModule();
       await open();
       await answer({ ...YOUTH, session: { ...SESSION, placesLeft: 0 } });
-      const input = page.querySelector<HTMLInputElement>('#minor-name')!;
-      input.value = 'Maya R.';
-      input.dispatchEvent(new Event('input'));
+      const maya = page.querySelector<HTMLInputElement>('#participant-minor_maya')!;
+      maya.click();
       await flush();
       await tick();
       await submit();
       expect(joins()[0].args).toEqual({
         sessionId: SESSION_ID,
-        participant: { kind: 'minor', minorName: 'Maya R.' },
+        participant: { kind: 'minor', minorId: MAYA.minorId },
         ageConfirmed: true,
       });
       joins()[0].reject(
@@ -847,11 +720,11 @@ describe('RegisterCampPage', () => {
         }),
       );
       await flush();
-      expect(text(page.querySelector('#minor-name-error'))).toBe(
+      expect(text(page.querySelector('#participant-error'))).toBe(
         'Maya R. is already on the waitlist for this session.',
       );
-      expect(document.activeElement).toBe(input);
-      expect(input.value).toBe('Maya R.');
+      expect(document.activeElement).toBe(maya);
+      expect(maya.checked).toBe(true);
     });
 
     it('the last place taken while registering shows the full card, with a way to the waitlist form', async () => {
