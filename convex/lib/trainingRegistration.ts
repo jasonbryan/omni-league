@@ -3,7 +3,8 @@ import {
   MAX_MINORS_PER_SESSION,
   ageNotConfirmedMessage,
   participantKey,
-  type Participant,
+  type AskedParticipant,
+  type ParticipantName,
 } from './individualRegistration';
 import { addCalendarDays, registrationIsOpen } from './registration';
 import { trainingClassDate } from './trainingPattern';
@@ -34,15 +35,15 @@ export interface TrainingRegistrationRefusal {
 export const TRAINING_REGISTRATION_MESSAGES = {
   trainingNotFound: 'This training program is not open for registration.',
   registrationClosed: 'Registration for this training program is closed.',
-  alreadyRegistered: (participant: Participant) =>
+  alreadyRegistered: (participant: ParticipantName) =>
     participant.kind === 'self'
       ? 'You are already registered for this training program.'
       : `${participant.minorName} is already registered for this training program.`,
   adultNotAllowed: (maximumAge: number) =>
     `This training program is for ages up to ${maximumAge}, so an adult cannot register themself.`,
   minorNotAllowed: (minimumAge: number) =>
-    `This training program is for ages ${minimumAge} and over, so a child cannot be registered for it.`,
-  minorLimit: `You've registered ${MAX_MINORS_PER_SESSION} children for this training program, which is the most one guardian can register.`,
+    `This training program is for ages ${minimumAge} and over, so a minor cannot be registered for it.`,
+  minorLimit: `You've registered ${MAX_MINORS_PER_SESSION} minors for this training program, which is the most one guardian can register.`,
   ageNotConfirmed: ageNotConfirmedMessage,
   classFull: (date: string) => `${trainingClassDate(date)} is full.`,
   classNotFound: 'This class is not open for registration.',
@@ -53,7 +54,7 @@ export const TRAINING_REGISTRATION_MESSAGES = {
     "Your payment for a class can't be confirmed. Ask the organizer if they received it.",
   classRegistrationClosed: (date: string) =>
     `Registration for ${trainingClassDate(date)} is closed.`,
-  alreadyRegisteredForClass: (participant: Participant, date: string) =>
+  alreadyRegisteredForClass: (participant: ParticipantName, date: string) =>
     participant.kind === 'self'
       ? `You are already registered for ${trainingClassDate(date)}.`
       : `${participant.minorName} is already registered for ${trainingClassDate(date)}.`,
@@ -65,7 +66,7 @@ export const CLASS_KEY_PREFIX = 'class:';
 export const CLASS_KEY_END = 'class;';
 
 // Outside `self` and the `minor:` range, so a release that reads only the series' keys never sees a single class's row as the series'.
-export function classParticipantKey(classId: string, participant: Participant): string {
+export function classParticipantKey(classId: string, participant: AskedParticipant): string {
   return `${CLASS_KEY_PREFIX}${classId}:${participantKey(participant)}`;
 }
 

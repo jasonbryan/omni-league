@@ -1,11 +1,11 @@
 // Imports only `convex/values` and other `convex/lib` files that do the same, so the app can import it.
-import type { Participant } from './individualRegistration';
+import type { ParticipantName } from './individualRegistration';
 
 export type CampWaitlistCode =
   'alreadyWaiting' | 'sessionHasPlace' | 'notWaiting' | 'noFreePlace' | 'notNext';
 
 export const CAMP_WAITLIST_MESSAGES = {
-  alreadyWaiting: (participant: Participant) =>
+  alreadyWaiting: (participant: ParticipantName) =>
     participant.kind === 'self'
       ? 'You are already on the waitlist for this session.'
       : `${participant.minorName} is already on the waitlist for this session.`,

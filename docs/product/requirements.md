@@ -54,7 +54,7 @@ Owner answers, 2026-10-09 (chat), as corrected the same day: "I would like a cor
 - **Minors** are always roster entries, or camp and training registrants, under a guardian, with no account.
 - **Guardian** (owner, chat, 2026-10-10: "As proposed", answering [#139](https://github.com/jasonbryan/omni-league/issues/139#issuecomment-6098208263)): an adult account holder who adds and manages a minor's roster entry, or registers a minor for a camp or training (see Program types), and may also play.
   - A captain invites the guardian's email; on accepting, the guardian joins the roster, adds a minor, or both.
-  - A guardian saves their minors on their account, in Account settings, up to 20 (owner, chat, 2027-01-01: "[I] want minors as something users can add to their account and not used as free form text.").
+  - A guardian saves their minors on their account, in Account settings, up to 20 (owner, chat, 2027-01-01: "[I] want minors as something users can add to their account and not used as free form text."). A camp or training registration for a minor is for one of them, saved first when new; a rename shows on their registrations, and removing them leaves the registrations as they are.
   - Only the minor's display name is stored.
   - Opponents see a minor's first name and last initial.
 
@@ -237,7 +237,7 @@ An organization offers **programs** of four **program types**: league, tournamen
   - A tournament is a one-time event with its own page. Running it again means copying it into a new tournament.
   - Its structure is either a bracket only, or pools and then a bracket.
   - Brackets are single elimination first. Double elimination becomes an option later.
-- **Camps and training, minors** (question 4): guardians register minors from the start. Only the child's display name is stored, with the guardian's confirmation that the child fits the age range. No birth date is stored. Adults register themselves where the ages allow.
+- **Camps and training, minors** (question 4): guardians register their saved minors from the start. Only the minor's display name is stored, with the guardian's confirmation that the minor fits the age range. No birth date is stored. Adults register themselves where the ages allow.
 - **Training** (question 5): classes only at first. People register for a weekly series, or for a single class where the organizer allows it. There are no bookable private lessons.
 - **Grand final** (owner, 2026-10-28, "2Organizer chooses either" in "1A 2Organizer chooses either 3A 4A", on #349): in a double-elimination bracket, the organizer chooses per tournament between a deciding second game if the losers' bracket team wins the first, and a single game.
 - **Waitlists** (owner, 2026-10-28, "3A" in the same answer, on #323): full camp sessions and training classes take a waitlist, as full seasons do.

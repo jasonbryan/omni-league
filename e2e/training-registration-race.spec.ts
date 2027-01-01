@@ -60,6 +60,7 @@ test.describe('two accounts register for the last place at once', () => {
         held.push(await holdQueries(racer, [REGISTRATION], { holdFromStart: false }));
         await racer.goto(registerPath);
         await expect(racer.getByRole('button', { name: 'Register', exact: true })).toBeVisible();
+        await racer.getByRole('radio', { name: 'Me' }).check();
       }
       // Each page keeps its form until both presses are sent, so the second press always reaches the server and is refused there.
       for (const hold of held) hold.holdNextAnswer();
@@ -155,6 +156,7 @@ test.describe('two accounts register for the last place of one class at once', (
         held.push(await holdQueries(racer, [REGISTRATION], { holdFromStart: false }));
         await racer.goto(registerPath!);
         await expect(racer.getByRole('button', { name: 'Register', exact: true })).toBeVisible();
+        await racer.getByRole('radio', { name: 'Me' }).check();
       }
       for (const hold of held) hold.holdNextAnswer();
       await Promise.all(

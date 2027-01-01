@@ -7,7 +7,7 @@ import { api, components } from './_generated/api';
 import type { Doc, Id, TableNames } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { isForbidden } from './lib/forbidden';
-import { SELF_PARTICIPANT, type Participant } from './lib/individualRegistration';
+import { SELF_PARTICIPANT, type ParticipantName } from './lib/individualRegistration';
 import { insertMembership } from './lib/memberships';
 import { insertTeamInvite, insertTeamWithCaptain } from './lib/rosterWrites';
 import {
@@ -25,6 +25,7 @@ import {
   type Registration,
 } from './registrationWorld.setup';
 import { emailOf, type Person } from './tournamentWorld.setup';
+import { asked, participantFields } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -36,7 +37,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const minor = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const minor = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 const TUESDAYS = {
   ...{ weekday: 2, startTime: '18:00', endTime: '19:00', firstDate: '2030-06-04', weeks: 3 },
@@ -241,7 +242,10 @@ describe('what a coach reads', () => {
       await register(player, SELF_PARTICIPANT, kind);
     }
     await setPlaces(4);
-    const request = { participant: minor('Dee R.'), ageConfirmed: true };
+    const request = {
+      participant: await asked(as(guardian), minor('Dee R.')),
+      ageConfirmed: true,
+    };
     await as(guardian).mutation(api.campWaitlist.join, {
       sessionId: coached.sessionId,
       ...request,
@@ -300,7 +304,10 @@ describe('what a coach reads', () => {
     const { t, as, guardian, coached, register, setPlaces } = world;
     for (const kind of ['camp', 'series'] as const) await register(guardian, minor('Ana R.'), kind);
     await setPlaces(1);
-    const request = { participant: minor('Dee R.'), ageConfirmed: true };
+    const request = {
+      participant: await asked(as(guardian), minor('Dee R.')),
+      ageConfirmed: true,
+    };
     const { sessionId, trainingId } = coached;
     await as(guardian).mutation(api.campWaitlist.join, { sessionId, ...request });
     await as(guardian).mutation(api.trainingWaitlist.join, { trainingId, ...request });
@@ -694,7 +701,7 @@ async function sampleIds(world: World): Promise<Record<string, string>> {
     const pending = { tokenHash: 'hash', expiresAt: NOW + 86_400_000 };
     const waiting = {
       ...{ organizationId: a, userId: guardian.userId, requestedAt: NOW },
-      ...{ participant: minor('Dee R.'), participantKey: 'minor:dee r.' },
+      ...(await participantFields(ctx, guardian.userId, minor('Dee R.'))),
       status: 'waiting' as const,
     };
     const inserted = {

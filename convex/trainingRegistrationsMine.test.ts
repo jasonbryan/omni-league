@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import type { Participant } from './lib/individualRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { UPCOMING_ROWS_LIMIT } from './lib/myRegistrations';
 import {
   insertTrainingClassRegistration,
@@ -13,6 +13,8 @@ import {
   promoteTrainingWaitlistEntry,
 } from './lib/trainingWaitlistWrites';
 import { CLASS_DATES, NOW, identity, setup, type Setup } from './trainingRegistrations.setup';
+import { participantNamed } from './lib/minors';
+import { storedParticipant } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -22,12 +24,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 type Who = 'alice' | 'bob' | 'carol';
 
-async function registerSeries(s: Setup, key: string, who: Who, participant: Participant) {
+async function registerSeries(s: Setup, key: string, who: Who, participant: ParticipantName) {
   await s.t.run(async (ctx) => {
     const training = (await ctx.db.get('trainings', s.trainings[key].trainingId))!;
     const classes = await Promise.all(
@@ -37,7 +39,7 @@ async function registerSeries(s: Setup, key: string, who: Who, participant: Part
       ctx,
       training,
       classes.map((row) => row!),
-      { userId: s.users[who], participant },
+      { userId: s.users[who], participant: await participantNamed(ctx, s.users[who], participant) },
     );
   });
 }
@@ -47,14 +49,14 @@ async function registerClass(
   key: string,
   index: number,
   who: Who,
-  participant: Participant,
+  participant: ParticipantName,
 ) {
   await s.t.run(async (ctx) => {
     const training = (await ctx.db.get('trainings', s.trainings[key].trainingId))!;
     const row = (await ctx.db.get('trainingClasses', s.trainings[key].classIds[index]))!;
     await insertTrainingClassRegistration(ctx, training, row, {
       userId: s.users[who],
-      participant,
+      participant: await participantNamed(ctx, s.users[who], participant),
     });
   });
 }
@@ -63,14 +65,14 @@ async function wait(
   s: Setup,
   key: string,
   who: Who,
-  participant: Participant,
+  participant: ParticipantName,
   classIndex?: number,
 ): Promise<Id<'trainingWaitlistEntries'>> {
   return s.t.run(async (ctx) => {
     const training = (await ctx.db.get('trainings', s.trainings[key].trainingId))!;
     return insertTrainingWaitlistEntry(ctx, training, {
       userId: s.users[who],
-      participant,
+      participant: await participantNamed(ctx, s.users[who], participant),
       ...(classIndex !== undefined && { classId: s.trainings[key].classIds[classIndex] }),
     });
   });
@@ -140,7 +142,7 @@ describe('trainingRegistrations.listMine', () => {
     await registerClass(s, 'dropIn', 1, 'alice', SELF);
     await registerClass(s, 'dropIn', 0, 'alice', MINOR('Sam R.'));
     expect(await mine(s.alice)).toMatchObject([
-      { kind: 'class', classDate: CLASS_DATES[0], participant: MINOR('Sam R.') },
+      { kind: 'class', classDate: CLASS_DATES[0], participant: storedParticipant(MINOR('Sam R.')) },
       { kind: 'class', classDate: CLASS_DATES[1], participant: SELF },
     ]);
     vi.setSystemTime(Date.UTC(2027, 1, 5, 12));
@@ -160,7 +162,12 @@ describe('trainingRegistrations.listMine', () => {
     await wait(s, 'dropIn', 'alice', MINOR('Maya R.'));
     await wait(s, 'dropIn', 'alice', MINOR('Sam R.'), 1);
     expect(await mine(s.alice)).toMatchObject([
-      { kind: 'series', status: 'waiting', position: 3, participant: MINOR('Maya R.') },
+      {
+        kind: 'series',
+        status: 'waiting',
+        position: 3,
+        participant: storedParticipant(MINOR('Maya R.')),
+      },
       { kind: 'class', status: 'waiting', position: 3, classDate: CLASS_DATES[1] },
     ]);
     expect(await mine(s.carol)).toMatchObject([{ status: 'waiting', position: 2 }]);

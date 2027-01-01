@@ -270,6 +270,17 @@ const FORMS: Record<string, Parts> = {
     descriptions: 1,
     errors: 1,
   },
+  'src/app/minors/person-picker.ts': {
+    inputs: 1,
+    fields: 2,
+    labels: 2,
+    descriptions: 1,
+    errors: 2,
+    contents: 1,
+    fieldSets: 1,
+    legends: 1,
+    horizontal: 1,
+  },
   'src/app/teams/add-minor-panel.ts': {
     inputs: 1,
     fields: 1,

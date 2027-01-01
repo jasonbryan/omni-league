@@ -3,7 +3,7 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import type { Participant } from './lib/individualRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { classParticipantKey } from './lib/trainingRegistration';
 import { deleteUserRecord } from './lib/users';
 import {
@@ -13,6 +13,7 @@ import {
   setup as baseSetup,
   type Setup,
 } from './trainingRegistrations.setup';
+import { asked } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -22,8 +23,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 async function setup() {
   const s = await baseSetup();
@@ -31,10 +32,14 @@ async function setup() {
   return s;
 }
 
-const register = (s: Setup, caller: 'alice' | 'bob' | 'carol', participant: Participant) =>
+const register = async (
+  s: Setup,
+  caller: 'alice' | 'bob' | 'carol',
+  participant: ParticipantName,
+) =>
   s[caller].mutation(api.trainingRegistrations.register, {
     trainingId: s.trainings['open'].trainingId,
-    participant,
+    participant: await asked(s[caller], participant),
     ageConfirmed: false,
   });
 

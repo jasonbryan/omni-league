@@ -36,10 +36,10 @@ export interface MinorLimitRefusal {
   message: string;
 }
 
-/** `minorGone` covers another guardian's minor too, so its id reads like an unknown one. */
+/** `minorGone` covers another guardian's minor and a removed one too, so their ids read like an unknown one. */
 export interface SavedMinorRefusal {
   field: 'minorName';
-  code: 'minorSaved' | 'savedMinorLimit' | 'minorGone';
+  code: 'minorSaved' | 'minorRemoved' | 'savedMinorLimit' | 'minorGone';
   message: string;
 }
 
@@ -60,6 +60,8 @@ export const MINOR_MESSAGES = {
   minorLimit: `You’ve added ${MAX_MINORS_PER_GUARDIAN_IN_SEASON} minors in this season, removed ones included, which is the most one guardian can add.`,
   minorLimitInTournament: `You’ve added ${MAX_MINORS_PER_GUARDIAN_IN_SEASON} minors in this tournament, removed ones included, which is the most one guardian can add.`,
   minorSaved: (name: string) => `You’ve already saved ${name}.`,
+  minorRemoved: (name: string) =>
+    `You’ve removed ${name} from your account. To bring them back, add that name again instead.`,
   savedMinorLimit: `You’ve saved ${MAX_SAVED_MINORS} minors, which is the most one account can have. Remove one to add another.`,
   minorGone: 'This minor is no longer on your account.',
   nothingChosen: 'Choose at least one: join yourself, add a minor, or both.',

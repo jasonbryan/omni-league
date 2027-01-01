@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import type { Participant } from './lib/individualRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { deleteUserRecord } from './lib/users';
 import {
   NOW,
@@ -10,6 +10,7 @@ import {
   setupWithPeople as setup,
   type SetupWithPeople as Setup,
 } from './trainingRegistrations.setup';
+import { asked, participantFields } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -19,13 +20,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
-const join = (caller: Setup['alice'], s: Setup, participant: Participant = SELF) =>
+const join = async (caller: Setup['alice'], s: Setup, participant: ParticipantName = SELF) =>
   caller.mutation(api.trainingWaitlist.join, {
     trainingId: s.trainings['lastPlace'].trainingId,
-    participant,
+    participant: await asked(caller, participant),
     ageConfirmed: true,
   });
 
@@ -155,8 +156,7 @@ describe('deleting an account removes its training waitlist entries', () => {
           trainingId: training._id,
           organizationId: training.organizationId,
           userId: s.users['bob'],
-          participant: MINOR(`Child ${index}`),
-          participantKey: `minor:child ${index}`,
+          ...(await participantFields(ctx, s.users['bob'], MINOR(`Child ${index}`))),
           status: 'waiting',
           requestedAt: NOW + index,
         });

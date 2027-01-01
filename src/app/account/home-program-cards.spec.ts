@@ -5,7 +5,7 @@ const NOW = Date.UTC(2027, 5, 1, 15);
 const CAMP: HomeCampRow = {
   rowId: 'c1',
   status: 'registered',
-  participant: { kind: 'minor', minorName: 'Maya R.' },
+  participant: { kind: 'minor', minorId: 'minor_maya' as never, minorName: 'Maya R.' },
   organizationName: 'Gulf Coast Sport & Social',
   organizationSlug: 'gulf-coast',
   campName: 'Junior Beach Volleyball Camp',

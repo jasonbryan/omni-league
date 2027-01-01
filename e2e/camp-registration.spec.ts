@@ -96,7 +96,7 @@ const row = (page: Page, name: string) =>
   page.locator('#sessions li').filter({ has: page.getByRole('heading', { name, exact: true }) });
 const ageBox = (page: Page) =>
   page.getByRole('checkbox', { name: /^(I am|.+ is) \d+ to \d+ years old/ });
-const childName = (page: Page) => page.getByRole('textbox', { name: "Child's name" });
+const minorName = (page: Page) => page.getByRole('textbox', { name: 'Minor’s name' });
 const registerButton = (page: Page) => page.getByRole('button', { name: 'Register', exact: true });
 const joinButton = (page: Page) =>
   page.getByRole('button', { name: 'Join the waitlist', exact: true });
@@ -161,7 +161,9 @@ test.describe('register for a camp session', () => {
   });
 });
 
-test.describe('a guardian registers a child', () => {
+test.describe('a guardian registers a minor', () => {
+  test.use({ expectedConvexErrors: ['campRegistrations:register'] });
+
   test('registers "Maya R." with the box ticked, which takes one place and reads "Maya R. is registered"', async ({
     page,
   }, testInfo) => {
@@ -172,14 +174,14 @@ test.describe('a guardian registers a child', () => {
     await row(page, 'Week 1').getByRole('link', { name: 'Register for Week 1' }).click();
     await expect(page).toHaveURL(`${baseURL}${registerPath(tenant, YOUTH.slug, ids['Week 1'])}`);
 
-    await expect(page.getByRole('radio', { name: 'My child' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Add a minor' })).toBeChecked();
     await expect(page.getByRole('radio', { name: 'Me' })).toHaveCount(0);
-    await expect(childName(page)).toBeVisible();
-    await expect(ageBox(page)).toHaveAccessibleName(/^My child is 9 to 17 years old on /);
+    await expect(minorName(page)).toBeVisible();
+    await expect(ageBox(page)).toHaveAccessibleName(/^This minor is 9 to 17 years old on /);
     await expectAccessible(page);
     await screenshot(page, testInfo, '356-register-child-form');
 
-    await childName(page).fill('Maya R.');
+    await minorName(page).fill('Maya R.');
     await expect(ageBox(page)).toHaveAccessibleName(/^Maya R\. is 9 to 17 years old on .+\.$/);
     await registerButton(page).click();
     await expect(page.locator('#age-confirmed-error')).toHaveText(
@@ -201,6 +203,17 @@ test.describe('a guardian registers a child', () => {
     ).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, testInfo, '356-camp-child-registered');
+
+    await row(page, 'Week 1').getByRole('link', { name: 'Register for Week 1' }).click();
+    await page.getByRole('radio', { name: 'Maya R.' }).check();
+    await ageBox(page).click();
+    await registerButton(page).click();
+    await expect(page.locator('#participant-error')).toHaveText(
+      'Maya R. is already registered for this session.',
+    );
+    await expect(page.getByRole('radio', { name: 'Maya R.' })).toBeFocused();
+    await expectAccessible(page);
+    await screenshot(page, testInfo, 'register-saved-minor-refused');
   });
 });
 
@@ -212,7 +225,7 @@ interface StripeCall {
   fee?: number;
 }
 
-test('a guardian registers a child for a priced session and pays in one press, and Home reads "Paid" once Stripe says so', async ({
+test('a guardian registers a minor for a priced session and pays in one press, and Home reads "Paid" once Stripe says so', async ({
   page,
   browser,
 }, testInfo) => {
@@ -247,7 +260,7 @@ test('a guardian registers a child for a priced session and pays in one press, a
     await signUp(page, newUser('Guardian'));
     await page.goto(camp);
     await row(page, 'Week 1').getByRole('link', { name: 'Register for Week 1' }).click();
-    await childName(page).fill('Maya R.');
+    await minorName(page).fill('Maya R.');
     await ageBox(page).click();
     await screenshot(page, testInfo, 'camp-register-and-pay');
     await page.getByRole('button', { name: 'Register and pay $150.00' }).click();
@@ -329,12 +342,12 @@ test.describe('the waitlist of a full session', () => {
     await expect(page).toHaveURL(`${baseURL}${path}`);
     await expect(alert(page)).toContainText('This session is full.');
     await expect(registerButton(page)).toHaveCount(0);
-    await expect(page.getByRole('radio', { name: 'My child' })).toBeChecked();
-    await expect(ageBox(page)).toHaveAccessibleName(/^My child is 9 to 17 years old on /);
+    await expect(page.getByRole('radio', { name: 'Add a minor' })).toBeChecked();
+    await expect(ageBox(page)).toHaveAccessibleName(/^This minor is 9 to 17 years old on /);
     await expectAccessible(page);
     await screenshot(page, testInfo, '358-join-form');
 
-    await childName(page).fill('Maya R.');
+    await minorName(page).fill('Maya R.');
     await joinButton(page).click();
     await expect(page.locator('#age-confirmed-error')).toHaveText(
       "Confirm Maya R.'s age to continue.",

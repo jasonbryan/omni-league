@@ -113,7 +113,7 @@ export async function deleteUserTrainingRegistrations(
       .query('trainingRegistrations')
       .withIndex('by_userId', (q) => q.eq('userId', userId))
       .take(USER_REGISTRATIONS_BATCH);
-    // One write per class, so a guardian with many children in a long series stays inside a mutation's write limit.
+    // One write per class, so a guardian with many minors in a long series stays inside a mutation's write limit.
     const freedByTraining = new Map<Id<'trainings'>, number>();
     const freedByClass = new Map<Id<'trainingClasses'>, number>();
     for (const registration of batch) {

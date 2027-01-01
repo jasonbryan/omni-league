@@ -63,10 +63,18 @@ export default defineSchema({
   minors: defineTable({
     guardianUserId: v.id('users'),
     name: v.string(),
-    /** `minorNameKey` of `name`. */
+    /** `minorNameKey` of `name`, which no other row of the guardian has, a removed one included. */
     nameKey: v.string(),
     createdAt: v.number(),
-  }).index('by_guardianUserId_and_nameKey', ['guardianUserId', 'nameKey']),
+    /** Set on a minor the guardian removed who has a registration or a waitlist entry, which points at this row. */
+    removedAt: v.optional(v.number()),
+  })
+    .index('by_guardianUserId_and_nameKey', ['guardianUserId', 'nameKey'])
+    .index('by_guardianUserId_and_removedAt_and_nameKey', [
+      'guardianUserId',
+      'removedAt',
+      'nameKey',
+    ]),
 
   // A row exists for unknown addresses too, so a throttled sign-in cannot reveal which addresses
   // have accounts.
@@ -407,12 +415,13 @@ export default defineSchema({
     /** The account holder, who is the participant for `self` and the guardian for `minor`. */
     userId: v.id('users'),
     participant: participantValidator,
-    /** `self`, or `minor:` and the lower-cased minor's name, so the one-per-participant check is an index read. */
+    /** `self`, or `minor:` and the saved minor's id, so the one-per-participant check is an index read. */
     participantKey: v.string(),
     ageConfirmedAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index('by_sessionId_and_userId_and_participantKey', ['sessionId', 'userId', 'participantKey'])
+    .index('by_participant_minorId', ['participant.minorId'])
     .index('by_userId', ['userId']),
 
   // People waiting for a place in a full camp session, written only by `convex/lib/campWaitlistWrites.ts`, which keeps `campSessions.waitlistCount`.
@@ -434,6 +443,7 @@ export default defineSchema({
   })
     .index('by_sessionId_and_status_and_requestedAt', ['sessionId', 'status', 'requestedAt'])
     .index('by_sessionId_and_userId_and_participantKey', ['sessionId', 'userId', 'participantKey'])
+    .index('by_participant_minorId', ['participant.minorId'])
     .index('by_userId', ['userId']),
 
   // The people who lead a camp or training program. The name is public; `userId` gives that account a coach's access. Written by `convex/programCoaches.ts` and `convex/lib/programCoaches.ts`.
@@ -512,7 +522,7 @@ export default defineSchema({
     /** The account holder, who is the participant for `self` and the guardian for `minor`. */
     userId: v.id('users'),
     participant: participantValidator,
-    /** `self`, or `minor:` and the lower-cased minor's name; for one class, `class:<classId>:` before that. The one-per-participant check is an index read. */
+    /** `self`, or `minor:` and the saved minor's id; for one class, `class:<classId>:` before that. The one-per-participant check is an index read. */
     participantKey: v.string(),
     /** Absent when the program has no age range, which asks no age box. */
     ageConfirmedAt: v.optional(v.number()),
@@ -527,6 +537,7 @@ export default defineSchema({
       'userId',
       'participantKey',
     ])
+    .index('by_participant_minorId', ['participant.minorId'])
     .index('by_userId', ['userId'])
     // `classId` absent reads the series rows and `classId` set reads one class's, so neither count is cut short by rows of the other kind.
     .index('by_trainingId_and_classId', ['trainingId', 'classId']),
@@ -560,6 +571,7 @@ export default defineSchema({
       'userId',
       'participantKey',
     ])
+    .index('by_participant_minorId', ['participant.minorId'])
     .index('by_userId', ['userId']),
 
   // A level an organization names for one sport (a letter class such as "D"), mapped to the

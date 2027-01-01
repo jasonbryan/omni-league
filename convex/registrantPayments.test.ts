@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { SELF_PARTICIPANT, type Participant } from './lib/individualRegistration';
+import { SELF_PARTICIPANT, type ParticipantName } from './lib/individualRegistration';
 import { insertCampSession } from './lib/tenantWrites';
 import {
   checkoutEvent,
@@ -24,7 +24,7 @@ import {
 
 type Caller = Parameters<RegistrationWorld['as']>[0];
 
-const minor = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const minor = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });

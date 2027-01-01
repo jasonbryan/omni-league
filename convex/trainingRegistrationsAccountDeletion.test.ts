@@ -3,7 +3,7 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import type { Participant } from './lib/individualRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { deleteUserRecord } from './lib/users';
 import {
   NOW,
@@ -11,6 +11,7 @@ import {
   setup as baseSetup,
   type Setup,
 } from './trainingRegistrations.setup';
+import { asked, participantFields } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -20,8 +21,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 async function setup() {
   const s = await baseSetup();
@@ -29,10 +30,15 @@ async function setup() {
   return s;
 }
 
-const register = (s: Setup, caller: 'alice' | 'bob' | 'carol', key: string, who: Participant) =>
+const register = async (
+  s: Setup,
+  caller: 'alice' | 'bob' | 'carol',
+  key: string,
+  who: ParticipantName,
+) =>
   s[caller].mutation(api.trainingRegistrations.register, {
     trainingId: s.trainings[key].trainingId,
-    participant: who,
+    participant: await asked(s[caller], who),
     ageConfirmed: true,
   });
 
@@ -130,8 +136,7 @@ describe('deleting an account removes its training registrations', () => {
             trainingId: training.trainingId,
             organizationId: s.organization,
             userId: s.users['alice'],
-            participant: MINOR(`Minor ${index}`),
-            participantKey: `minor:minor ${index}`,
+            ...(await participantFields(ctx, s.users['alice'], MINOR(`Minor ${index}`))),
             createdAt: NOW,
           });
         }
@@ -147,16 +152,16 @@ describe('deleting an account removes its training registrations', () => {
 });
 
 describe('deleting an account removes its single-class registrations', () => {
-  const registerClass = (
+  const registerClass = async (
     s: Setup,
     caller: 'alice' | 'bob',
     index: number,
-    who: Participant = SELF,
+    who: ParticipantName = SELF,
   ) =>
     s[caller].mutation(api.trainingRegistrations.register, {
       trainingId: s.trainings['dropIn'].trainingId,
       classId: s.trainings['dropIn'].classIds[index],
-      participant: who,
+      participant: await asked(s[caller], who),
       ageConfirmed: true,
     });
 

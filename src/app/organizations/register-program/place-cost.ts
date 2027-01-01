@@ -1,7 +1,8 @@
 import type { FunctionReturnType } from 'convex/server';
-import { participantKey, type Participant } from '../../../../convex/lib/individualRegistration';
+import { minorNameKey } from '../../../../convex/lib/minorName';
 import { formatUsd } from '../../../../convex/lib/price';
 import type { api } from '../../core/data/convex';
+import type { Person } from '../../minors/person-choice';
 import { CLASSES_COVER_SERIES, classCreditText } from '../../payments/class-credit-text';
 import { ownWaitlistPriceLine, type ShownCharge } from '../../teams/register-payments';
 
@@ -28,13 +29,22 @@ const creditedCost = ({ payment, creditCents }: ClassCredit): PlaceCost => ({
   creditCents,
 });
 
+/** A minor who is being added can be one the guardian removed, whose paid classes still count, so only the name can tell. */
+function isFor(credit: ClassCredit, person: Person): boolean {
+  const { participant } = credit;
+  if (participant.kind === 'self' || person.kind === 'self') {
+    return participant.kind === person.kind;
+  }
+  return person.minorId === undefined
+    ? minorNameKey(participant.minorName) === minorNameKey(person.minorName)
+    : participant.minorId === person.minorId;
+}
+
 export function placeCost(
   { payment, credits = [] }: PricedOffer,
-  participant: Participant,
+  person: Person | null,
 ): PlaceCost {
-  // The server's own key, so a child's name finds its credit in any case and spacing.
-  const key = participantKey(participant);
-  const credit = credits.find((other) => participantKey(other.participant) === key);
+  const credit = person && credits.find((other) => isFor(other, person));
   return credit ? creditedCost(credit) : { payment: payment ?? null, creditCents: 0 };
 }
 

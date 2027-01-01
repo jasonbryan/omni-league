@@ -1,5 +1,5 @@
 // Imports only `convex/values` and other `convex/lib` files that do the same, so the app can import it.
-import type { Participant } from './individualRegistration';
+import type { ParticipantName } from './individualRegistration';
 import { trainingClassDate } from './trainingPattern';
 
 export type TrainingWaitlistCode =
@@ -15,7 +15,7 @@ export type TrainingWaitlistCode =
   | 'classGone';
 
 export const TRAINING_WAITLIST_MESSAGES = {
-  alreadyWaiting: (participant: Participant) =>
+  alreadyWaiting: (participant: ParticipantName) =>
     participant.kind === 'self'
       ? 'You are already on the waitlist for this training program.'
       : `${participant.minorName} is already on the waitlist for this training program.`,
@@ -33,7 +33,7 @@ export const TRAINING_WAITLIST_MESSAGES = {
     `${name}'s payment for a class isn't finished. Try again once it's done.`,
   classPaymentUnconfirmed: (name: string) =>
     `${name}'s payment for a class can't be confirmed, because its Stripe account is disconnected. Contact support to settle it.`,
-  alreadyWaitingForClass: (participant: Participant, classDate: string) =>
+  alreadyWaitingForClass: (participant: ParticipantName, classDate: string) =>
     participant.kind === 'self'
       ? `You are already on the waitlist for ${trainingClassDate(classDate)}.`
       : `${participant.minorName} is already on the waitlist for ${trainingClassDate(classDate)}.`,

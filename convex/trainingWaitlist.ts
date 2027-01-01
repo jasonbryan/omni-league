@@ -5,7 +5,7 @@ import { requireTrainingOrganizer, requireTrainingReader, requireUser } from './
 import { requireNotArchived } from './lib/archived';
 import { withFeeLimit } from './lib/billingRestrictions';
 import { guardianValidator, namedParticipants } from './lib/campRegistrants';
-import { participantValidator } from './lib/individualRegistration';
+import { askedParticipantValidator, participantValidator } from './lib/individualRegistration';
 import { dateAtUtcMinus12 } from './lib/registration';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { findTrainingBySlugs } from './lib/trainingLookup';
@@ -56,7 +56,7 @@ export const join = mutation({
     trainingId: v.id('trainings'),
     /** Set to wait for one full class; absent for the series. */
     classId: v.optional(v.id('trainingClasses')),
-    participant: participantValidator,
+    participant: askedParticipantValidator,
     ageConfirmed: v.boolean(),
   },
   returns: v.object({

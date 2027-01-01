@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { MAX_MINORS_PER_SESSION, type Participant } from './lib/individualRegistration';
+import { MAX_MINORS_PER_SESSION, type ParticipantName } from './lib/individualRegistration';
 import { classParticipantKey } from './lib/trainingRegistration';
 import {
   CLASS_DATES,
@@ -12,6 +12,7 @@ import {
   setup,
   type Setup,
 } from './trainingRegistrations.setup';
+import { asked, participantFields, storedMinor } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -21,32 +22,41 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 type Caller = 'alice' | 'bob' | 'carol';
 
+interface RegistrationOver {
+  participant?: ParticipantName;
+  ageConfirmed?: boolean;
+}
+
 const classOf = (s: Setup, key: string, index: number) => s.trainings[key].classIds[index];
 
-const registerClass = (
+const registerClass = async (
   s: Setup,
   caller: Caller | 't' | 'ghost',
   key: string,
   index: number,
-  over: { participant?: Participant; ageConfirmed?: boolean } = {},
+  { participant = SELF, ageConfirmed = true }: RegistrationOver = {},
 ) =>
   s[caller].mutation(api.trainingRegistrations.register, {
     trainingId: s.trainings[key].trainingId,
     classId: classOf(s, key, index),
-    participant: SELF,
-    ageConfirmed: true,
-    ...over,
+    participant: await asked(s[caller], participant),
+    ageConfirmed,
   });
 
-const registerSeries = (s: Setup, caller: Caller, key: string, participant: Participant = SELF) =>
+const registerSeries = async (
+  s: Setup,
+  caller: Caller,
+  key: string,
+  participant: ParticipantName = SELF,
+) =>
   s[caller].mutation(api.trainingRegistrations.register, {
     trainingId: s.trainings[key].trainingId,
-    participant,
+    participant: await asked(s[caller], participant),
     ageConfirmed: true,
   });
 
@@ -102,9 +112,9 @@ describe('trainingRegistrations.register for one class', () => {
     const [row] = await registrations(s);
     expect(row).toMatchObject({
       classId: classOf(s, 'dropInYouth', 0),
-      participant: { kind: 'minor', minorName: 'Maya R.' },
-      participantKey: `class:${classOf(s, 'dropInYouth', 0)}:minor:maya r.`,
-      ageConfirmedAt: NOW,
+      participant: storedMinor('Maya R.'),
+      participantKey: expect.stringMatching(/^class:[^:]+:minor:[^:]+$/) as string,
+      ageConfirmedAt: expect.closeTo(NOW, -1) as number,
     });
     expect(await registeredCounts(s, 'dropInYouth')).toEqual([1, 0, 0]);
   });
@@ -112,7 +122,7 @@ describe('trainingRegistrations.register for one class', () => {
   test('lets the same child take another class but not the same class twice', async () => {
     const s = await setup();
     await registerClass(s, 'alice', 'dropInYouth', 0, { participant: MINOR('Maya R.') });
-    await registerClass(s, 'alice', 'dropInYouth', 1, { participant: MINOR('maya  r.') });
+    await registerClass(s, 'alice', 'dropInYouth', 1, { participant: MINOR('Maya R.') });
     const data = await refusal(
       registerClass(s, 'alice', 'dropInYouth', 1, { participant: MINOR('Maya R.') }),
     );
@@ -286,15 +296,6 @@ describe('trainingRegistrations.register for one class: the age rules of the pro
     expect(row).not.toHaveProperty('ageConfirmedAt');
   });
 
-  test('refuses an empty name for a child under the name', async () => {
-    const s = await setup();
-    const data = await refusal(
-      registerClass(s, 'alice', 'dropInYouth', 0, { participant: MINOR('  ') }),
-    );
-    expect(data).toMatchObject({ field: 'minorName' });
-    expect(await registrations(s)).toEqual([]);
-  });
-
   test('counts a child once however many classes, and refuses a new child past the most one guardian can register', async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
@@ -306,8 +307,7 @@ describe('trainingRegistrations.register for one class: the age rules of the pro
           classId,
           organizationId: s.organization,
           userId: s.users['alice'],
-          participant,
-          participantKey: classParticipantKey(classId, participant),
+          ...(await participantFields(ctx, s.users['alice'], participant, classId)),
           createdAt: NOW,
         });
       }
@@ -370,7 +370,7 @@ describe('trainingRegistrations.register for the series after single-class regis
     expect(mine.map((row) => [row.participantKey, row.classId ?? null])).toEqual(
       expect.arrayContaining([
         ['self', null],
-        [`class:${classOf(s, 'dropIn', 1)}:minor:maya r.`, classOf(s, 'dropIn', 1)],
+        [expect.stringMatching(/^class:[^:]+:minor:[^:]+$/) as string, classOf(s, 'dropIn', 1)],
       ]),
     );
     expect(mine).toHaveLength(2);
@@ -615,8 +615,7 @@ describe('trainingClasses.restore with single-class registrations', () => {
           ...base,
           classId,
           userId: s.users['alice'],
-          participant: MINOR(name),
-          participantKey: classParticipantKey(classId, MINOR(name)),
+          ...(await participantFields(ctx, s.users['alice'], MINOR(name), classId)),
         });
       }
       for (const user of ['alice', 'bob', 'carol']) {

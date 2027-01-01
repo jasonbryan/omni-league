@@ -21,7 +21,10 @@ import {
   ORGANIZATION,
   PART_CREDIT,
   PART_CREDIT_WITH_FEE,
+  LIST_MINORS,
   SAM,
+  SAM_SAVED,
+  savedMinor,
   SERIES,
   UNAVAILABLE,
   type OpenedRegisterProgram,
@@ -38,15 +41,15 @@ async function openingCheckout(): Promise<OpenedRegisterProgram> {
   return o;
 }
 
-async function forChild(): Promise<OpenedRegisterProgram> {
+async function forMinor(): Promise<OpenedRegisterProgram> {
   const o = await openRegisterProgram(CAMP, CAMP.feeShown, { simulated: true });
-  await o.nameChild('Sam R.');
+  await o.nameMinor('Sam R.');
   return o;
 }
 
 async function withErrors(): Promise<OpenedRegisterProgram> {
   const o = await openRegisterProgram(CAMP, CAMP.feeShown, { simulated: true });
-  await o.nameChild('');
+  await o.nameMinor('');
   await userEvent.click(o.submitButton()!);
   await o.flush();
   expect(o.page.querySelector('#minor-name-error')).not.toBeNull();
@@ -62,7 +65,7 @@ async function refused(): Promise<OpenedRegisterProgram> {
 
 async function paused(): Promise<OpenedRegisterProgram> {
   const o = await openRegisterProgram(CAMP, { payment: undefined, payments: undefined });
-  await o.nameChild('Sam R.');
+  await o.choose(SAM.minorId);
   await o.confirmAge();
   await userEvent.click(o.submitButton()!);
   await o.flush();
@@ -76,7 +79,7 @@ async function paused(): Promise<OpenedRegisterProgram> {
   return o;
 }
 
-async function refusedWithCoveredChild(): Promise<OpenedRegisterProgram> {
+async function refusedWithCoveredMinor(): Promise<OpenedRegisterProgram> {
   const o = await openRegisterProgram(SERIES, {
     ...UNAVAILABLE,
     credits: [{ ...FULL_CREDIT, participant: SAM }],
@@ -96,19 +99,39 @@ async function classPaymentOpen(unconfirmed = false): Promise<OpenedRegisterProg
 const openSeries = (changes: object) => () =>
   openRegisterProgram(SERIES, changes, { simulated: true });
 
-/** One child whose classes cover the series, and one with something left, whose lines are the longest. */
-const CHILDREN = {
+/** One minor whose classes cover the series, and one with something left, whose lines are the longest. */
+const MINORS = {
   ...SERIES.feeShown,
   credits: [
     { ...FULL_CREDIT, participant: SAM },
-    { ...PART_CREDIT_WITH_FEE, participant: { kind: 'minor', minorName: 'Mia R.' } },
+    {
+      ...PART_CREDIT_WITH_FEE,
+      participant: { kind: 'minor', minorId: 'minor_mia_r_' as never, minorName: 'Mia R.' },
+    },
   ],
 };
 
-async function childWithCredit(): Promise<OpenedRegisterProgram> {
-  const o = await openSeries(CHILDREN)();
-  await o.nameChild('Mia R.');
+async function minorWithCredit(): Promise<OpenedRegisterProgram> {
+  const o = await openSeries(MINORS)();
+  await o.nameMinor('Mia R.');
   expect(o.submitButton()!.textContent).toContain('Register and pay $105.00');
+  return o;
+}
+
+const LONG_NAMES = [savedMinor('Maximiliana'.repeat(5)), SAM_SAVED, savedMinor('Mia R.')];
+
+async function nobodyChosen(): Promise<OpenedRegisterProgram> {
+  const o = await openRegisterProgram(CAMP, {}, {}, { minors: LONG_NAMES, chosen: null });
+  await userEvent.click(o.submitButton()!);
+  await o.flush();
+  expect(o.page.querySelector('#participant-error')).not.toBeNull();
+  return o;
+}
+
+async function minorsFailed(): Promise<OpenedRegisterProgram> {
+  const o = await openRegisterProgram(CAMP, {}, {}, { minors: null });
+  o.subscription(LIST_MINORS)!.fail(new Error('Server Error'));
+  await o.flush();
   return o;
 }
 
@@ -121,7 +144,9 @@ const STATES = [
     show: openCamp(CAMP.feeShown, { simulated: true }),
     stops: 4,
   },
-  { state: 'pay for a child', show: forChild, stops: 5 },
+  { state: 'pay for a minor', show: forMinor, stops: 5 },
+  { state: 'nobody chosen among the saved minors', show: nobodyChosen, stops: 3 },
+  { state: 'saved minors that failed to load', show: minorsFailed, stops: 3 },
   { state: 'errors', show: withErrors, stops: 5 },
   { state: 'opening Checkout', show: openingCheckout, stops: 4 },
   {
@@ -133,7 +158,7 @@ const STATES = [
   { state: 'refused while unavailable', show: refused, stops: 2 },
   {
     state: 'refused while unavailable, with a way back to the form',
-    show: refusedWithCoveredChild,
+    show: refusedWithCoveredMinor,
     stops: 3,
   },
   { state: 'a class credit', show: openSeries({ credits: [PART_CREDIT] }), stops: 4 },
@@ -142,7 +167,7 @@ const STATES = [
     show: openSeries({ credits: [FULL_CREDIT] }),
     stops: 4,
   },
-  { state: 'a class credit for a child, with a shown fee', show: childWithCredit, stops: 5 },
+  { state: 'a class credit for a minor, with a shown fee', show: minorWithCredit, stops: 5 },
   {
     state: 'waitlist with a class credit',
     show: openSeries({ ...SERIES.full, credits: [PART_CREDIT] }),
@@ -154,7 +179,7 @@ const STATES = [
     show: () => classPaymentOpen(true),
     stops: 3,
   },
-  { state: 'free, while billed additions are paused', show: paused, stops: 5 },
+  { state: 'free, while billed additions are paused', show: paused, stops: 4 },
 ];
 
 describe('the register page of a priced camp or training program in a browser', () => {
@@ -198,13 +223,13 @@ describe('the register page of a priced camp or training program in a browser', 
     });
 
     it.each([
-      { form: 'register', changes: CHILDREN },
-      { form: 'waitlist', changes: { ...CHILDREN, ...SERIES.full } },
-    ])('typing a child’s name moves nothing on the $form form', async ({ changes }) => {
+      { form: 'register', changes: MINORS },
+      { form: 'waitlist', changes: { ...MINORS, ...SERIES.full } },
+    ])('typing a minor’s name moves nothing on the $form form', async ({ changes }) => {
       await setScreen(size);
-      // The age statement names the child too, and wraps by the length of the name.
+      // The age statement names the minor too, and wraps by the length of the name.
       const o = await openSeries({ ...changes, minimumAge: undefined, maximumAge: undefined })();
-      await o.nameChild('');
+      await o.nameMinor('');
       const boxes = () =>
         [
           o.page.querySelector('form')!,
@@ -217,7 +242,7 @@ describe('the register page of a priced camp or training program in a browser', 
       await settleLayout();
       const before = boxes();
       for (const name of ['Sam', 'Sam R.', 'Mia R.', 'mia  r.', 'Ana B.']) {
-        await o.nameChild(name);
+        await o.nameMinor(name);
         await settleLayout();
         expect(boxes(), name).toEqual(before);
       }

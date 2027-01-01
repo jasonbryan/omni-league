@@ -153,7 +153,18 @@ export const SERIES: RegisterOffer = {
 
 type ClassCredit = NonNullable<TrainingAnswer['credits']>[number];
 
-export const SAM = { kind: 'minor', minorName: 'Sam R.' } as const;
+type SavedMinor = FunctionReturnType<typeof api.minors.listMine>[number];
+
+export const LIST_MINORS = 'minors:listMine';
+export const ADD_MINOR = 'minors:add';
+
+export const savedMinor = (name: string): SavedMinor => ({
+  minorId: `minor_${name.toLowerCase().replace(/\W+/g, '_')}` as never,
+  name,
+});
+/** As the account's list answers them. */
+export const SAM_SAVED = savedMinor('Sam R.');
+export const SAM = { kind: 'minor', minorId: SAM_SAVED.minorId, minorName: 'Sam R.' } as const;
 
 /** One $20.00 class of the series, paid for the account holder. */
 export const PART_CREDIT: ClassCredit = {
@@ -188,12 +199,20 @@ const registeredAnswer = (answer: RegisterOffer['answer']) =>
     ? { ...answer, singleClass: { ...answer.singleClass, held: 'class' } }
     : { ...answer, registered: true, credits: undefined };
 
+/** `minors` are the saved ones, `null` while the list has not answered. `chosen` is the radio the form opens with. */
+interface Who {
+  minors?: readonly SavedMinor[] | null;
+  chosen?: string | null;
+}
+
 /** The page with its first answer. `replaced` collects the addresses that take its place. */
 export async function openRegisterProgram(
   offer: RegisterOffer,
   first: object = {},
   payments: Partial<Payments> | null = {},
+  who: Who = {},
 ) {
+  const { minors = [SAM_SAVED], chosen = 'self' } = who;
   vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2027-05-01T18:00:00Z') });
   onTestFinished(() => {
     vi.useRealTimers();
@@ -218,14 +237,20 @@ export async function openRegisterProgram(
     await o.flush();
   };
   if (payments !== null) o.convex.answerEvery(CONFIGURED, { ...PAYMENTS, ...payments });
+  if (minors !== null) o.convex.answerEvery(LIST_MINORS, minors);
   await answer(first);
 
   const submitButton = () => o.page.querySelector<HTMLButtonElement>('button[type="submit"]');
   const ageBox = () => o.page.querySelector<HTMLButtonElement>('#age-confirmed');
   const callsOf = (name: string) => o.convex.calls.filter((call) => call.name === name);
-  const nameChild = async (name: string) => {
-    o.page.querySelector<HTMLInputElement>('#participant-minor')!.click();
+  const radio = (key: string) => o.page.querySelector<HTMLInputElement>(`#participant-${key}`);
+  /** By the key of the option, such as the id of a saved minor. */
+  const choose = async (key: string) => {
+    radio(key)!.click();
     await o.flush();
+  };
+  const nameMinor = async (name: string) => {
+    await choose('new');
     const input = o.page.querySelector<HTMLInputElement>('#minor-name')!;
     input.value = name;
     input.dispatchEvent(new Event('input'));
@@ -245,6 +270,14 @@ export async function openRegisterProgram(
     callsOf(name).at(-1)!.reject(error);
     await o.flush();
   };
+  /** The server saves the minor whom the form adds. */
+  const savesMinor = async () => {
+    const add = callsOf(ADD_MINOR).at(-1)!;
+    const minor = savedMinor((add.args as { name: string }).name);
+    add.resolve(minor);
+    await o.flush();
+    return minor;
+  };
   const answerRegistered = async () => {
     o.subscription(offer.get)?.emit(registeredAnswer({ ...offer.answer, ...first }));
     await o.flush();
@@ -255,13 +288,17 @@ export async function openRegisterProgram(
     callsOf(offer.register).at(-1)!.resolve({ registrationId: REGISTRATION_ID });
     await o.flush();
   };
+  if (chosen !== null && radio(chosen)) await choose(chosen);
   return {
     ...o,
     replaced,
     answer,
     submitButton,
     confirmAge,
-    nameChild,
+    radio,
+    choose,
+    nameMinor,
+    savesMinor,
     press,
     callsOf,
     refuse,

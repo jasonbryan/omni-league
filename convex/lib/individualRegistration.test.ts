@@ -1,28 +1,24 @@
 import { describe, expect, test } from 'vitest';
+import type { Id } from '../_generated/dataModel';
 import {
   MAX_MINORS_PER_SESSION,
   adultMayRegister,
   ageConfirmationLabel,
-  childNameError,
   ageNotConfirmedMessage,
   minorMayRegister,
   participantKey,
   participantsOffered,
 } from './individualRegistration';
-import { checkMinorName } from './minorName';
+
+const MINOR_ID = 'm1' as Id<'minors'>;
 
 describe('participantKey', () => {
   test('is self for the account holder', () => {
     expect(participantKey({ kind: 'self' })).toBe('self');
   });
 
-  test('is the lower-cased name for a minor, so names that differ in case are one participant', () => {
-    expect(participantKey({ kind: 'minor', minorName: 'Ava Lane' })).toBe('minor:ava lane');
-    expect(participantKey({ kind: 'minor', minorName: 'AVA LANE' })).toBe('minor:ava lane');
-  });
-
-  test('collapses spacing, so names that differ in spacing are one participant', () => {
-    expect(participantKey({ kind: 'minor', minorName: '  Ava   Lane ' })).toBe('minor:ava lane');
+  test('is the saved minor’s id for a minor, so it stays the same when the name changes', () => {
+    expect(participantKey({ kind: 'minor', minorId: MINOR_ID })).toBe('minor:m1');
   });
 });
 
@@ -83,7 +79,7 @@ describe('ageConfirmationLabel', () => {
     );
   });
 
-  test('names the child for a minor', () => {
+  test('names the minor', () => {
     expect(ageConfirmationLabel(MAYA, 9, 14, '2027-07-05')).toBe(
       'Maya R. is 9 to 14 years old on Jul 5, 2027.',
     );
@@ -92,9 +88,9 @@ describe('ageConfirmationLabel', () => {
     );
   });
 
-  test('says the child before a name is entered', () => {
+  test('says this minor before a name is entered', () => {
     expect(ageConfirmationLabel({ kind: 'minor', minorName: '' }, 9, 14, '2027-07-05')).toBe(
-      'My child is 9 to 14 years old on Jul 5, 2027.',
+      'This minor is 9 to 14 years old on Jul 5, 2027.',
     );
   });
 
@@ -122,39 +118,19 @@ describe('ageNotConfirmedMessage', () => {
     expect(ageNotConfirmedMessage({ kind: 'self' })).toBe('Confirm your age to continue.');
   });
 
-  test('names the child', () => {
+  test('names the minor', () => {
     expect(ageNotConfirmedMessage({ kind: 'minor', minorName: 'Maya R.' })).toBe(
       "Confirm Maya R.'s age to continue.",
     );
   });
 
-  test('says your child before a name is entered', () => {
+  test('says this minor before a name is entered', () => {
     expect(ageNotConfirmedMessage({ kind: 'minor', minorName: ' ' })).toBe(
-      "Confirm your child's age to continue.",
+      "Confirm this minor's age to continue.",
     );
   });
 });
 
 test('one guardian can register as many children for a session as a guardian can add to a season', () => {
   expect(MAX_MINORS_PER_SESSION).toBe(20);
-});
-
-describe('childNameError', () => {
-  test('words an empty name for a child and keeps the field and code', () => {
-    const checked = checkMinorName('   ');
-    if (checked.ok) throw new Error('an empty name passes');
-    expect(childNameError(checked.error)).toEqual({
-      field: 'minorName',
-      code: 'minorNameEmpty',
-      message: "Enter your child's name.",
-    });
-  });
-
-  test('leaves the other name errors as they are', () => {
-    for (const name of ['x'.repeat(61), 'Maya\u200bR.']) {
-      const checked = checkMinorName(name);
-      if (checked.ok) throw new Error('the name passes');
-      expect(childNameError(checked.error)).toBe(checked.error);
-    }
-  });
 });

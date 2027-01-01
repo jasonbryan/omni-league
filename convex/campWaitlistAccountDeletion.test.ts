@@ -5,10 +5,11 @@ import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
-import type { Participant } from './lib/individualRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { insertMembership } from './lib/memberships';
 import { insertCampSession, insertDraftCamp, insertTenant, publishCamp } from './lib/tenantWrites';
 import { deleteUserRecord } from './lib/users';
+import { participantNamed } from './lib/minors';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -37,8 +38,8 @@ const WEEK = {
   registrationDeadline: '2027-06-28',
 };
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -95,9 +96,14 @@ function wait(
   s: Setup,
   sessionId: Id<'campSessions'>,
   userId: Id<'users'>,
-  participant: Participant,
+  participant: ParticipantName,
 ) {
-  return s.t.run((ctx) => insertCampWaitlistEntry(ctx, sessionId, { userId, participant }));
+  return s.t.run(async (ctx) =>
+    insertCampWaitlistEntry(ctx, sessionId, {
+      userId,
+      participant: await participantNamed(ctx, userId, participant),
+    }),
+  );
 }
 
 const deleteAccount = (s: Setup, authUserId: string) =>

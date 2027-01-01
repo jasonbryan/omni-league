@@ -44,7 +44,7 @@ const WAITING_FREE_AGENT = {
 const WEEK_1: HomeCampRow = {
   rowId: 'k1c1',
   status: 'registered',
-  participant: { kind: 'minor', minorName: 'Maya R.' },
+  participant: { kind: 'minor', minorId: 'minor_maya' as never, minorName: 'Maya R.' },
   organizationName: 'Gulf Coast Sport & Social',
   organizationSlug: 'gulf-coast',
   campName: 'Junior Beach Volleyball Camp',
@@ -84,7 +84,7 @@ const SERIES_WAITING: HomeTrainingRow = {
   rowId: 'k1t2',
   status: 'waiting',
   position: 2,
-  participant: { kind: 'minor', minorName: 'Maya R.' },
+  participant: { kind: 'minor', minorId: 'minor_maya' as never, minorName: 'Maya R.' },
   trainingName: 'Thursday Drop-in Clinic',
   trainingSlug: 'thursday-drop-in-clinic',
 };

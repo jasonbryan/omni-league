@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, components } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import type { Participant } from './lib/individualRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { setTrainingClassStatus } from './lib/tenantWrites';
 import {
   insertTrainingClassRegistration,
@@ -14,6 +14,8 @@ import {
   type Setup as BaseSetup,
   type SetupWithPeople as Setup,
 } from './trainingRegistrations.setup';
+import { participantNamed } from './lib/minors';
+import { asked } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -23,8 +25,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 const classOf = (s: BaseSetup, key: string, index: number) => s.trainings[key].classIds[index];
 
@@ -35,7 +37,7 @@ async function registerSeries(
   s: Setup,
   key: string,
   userId: Id<'users'>,
-  participant: Participant,
+  participant: ParticipantName,
   at = NOW,
 ) {
   await s.t.run(async (ctx) => {
@@ -47,7 +49,7 @@ async function registerSeries(
       ctx,
       training,
       classes.map((row) => row!),
-      { userId, participant },
+      { userId, participant: await participantNamed(ctx, userId, participant) },
     );
     await ctx.db.patch('trainingRegistrations', id, { createdAt: at });
   });
@@ -58,7 +60,7 @@ async function registerClass(
   key: string,
   index: number,
   userId: Id<'users'>,
-  participant: Participant,
+  participant: ParticipantName,
   at = NOW,
 ) {
   await s.t.run(async (ctx) => {
@@ -66,7 +68,7 @@ async function registerClass(
     const trainingClass = (await ctx.db.get('trainingClasses', classOf(s, key, index)))!;
     const id = await insertTrainingClassRegistration(ctx, training, trainingClass, {
       userId,
-      participant,
+      participant: await participantNamed(ctx, userId, participant),
     });
     await ctx.db.patch('trainingRegistrations', id, { createdAt: at });
   });
@@ -195,7 +197,7 @@ describe('trainingRegistrations.listForClass', () => {
     for (let index = 1; index <= 12; index++) {
       await s.alice.mutation(api.trainingRegistrations.register, {
         trainingId,
-        participant: MINOR(`Child ${String(index).padStart(2, '0')}`),
+        participant: await asked(s.alice, MINOR(`Child ${String(index).padStart(2, '0')}`)),
         ageConfirmed: true,
       });
     }

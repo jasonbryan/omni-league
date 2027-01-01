@@ -34,6 +34,7 @@ import {
   type RegistrationWorld,
   type RegistrationWorldOptions,
 } from './registrationWorld.setup';
+import { storedMinor, storedParticipant } from './savedMinors.setup';
 import { stripeGateway } from './stripe/gateway';
 
 vi.mock('./stripe/gateway', async (importOriginal) => {
@@ -326,7 +327,7 @@ describe.each(REGISTRATIONS)('the payment of a %s registration', (kind) => {
     expect(page).not.toHaveProperty('payments');
   });
 
-  test('a guardian pays once for each child', async () => {
+  test('a guardian pays once for each minor', async () => {
     const { world, registration } = await registered({ kind });
     const mia = await world.register(world.guardian, { kind: 'minor', minorName: 'Mia R.' });
 
@@ -336,8 +337,8 @@ describe.each(REGISTRATIONS)('the payment of a %s registration', (kind) => {
     const [first, second] = await world.payments();
     await deliver(world, checkoutEvent(first, 'completed'));
     expect((await world.homeRows()).map((row) => [row.participant, row.payment?.state])).toEqual([
-      [SAM, 'paid'],
-      [{ kind: 'minor', minorName: 'Mia R.' }, 'pending'],
+      [storedParticipant(SAM), 'paid'],
+      [storedMinor('Mia R.'), 'pending'],
     ]);
     expect(second.checkoutSuccessUrl).toBe(`${SITE_URL}/app?registrationPayment=${second._id}`);
     expect(second.checkoutCancelUrl).toContain(registrationIdOf(mia));

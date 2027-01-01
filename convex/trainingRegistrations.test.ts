@@ -11,6 +11,7 @@ import {
   setup,
   type Setup,
 } from './trainingRegistrations.setup';
+import { asked, MINOR_KEY, participantFields, storedMinor } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -29,14 +30,15 @@ const args = (s: Setup, key: string, over: { ageConfirmed?: boolean } = {}) => (
   ...over,
 });
 
-const childArgs = (
+const childArgs = async (
+  caller: Setup['alice'],
   s: Setup,
   key: string,
   minorName = 'Maya R.',
   over: { ageConfirmed?: boolean } = {},
 ) => ({
   trainingId: s.trainings[key].trainingId,
-  participant: { kind: 'minor', minorName } as const,
+  participant: await asked(caller, { kind: 'minor', minorName }),
   ageConfirmed: true,
   ...over,
 });
@@ -303,7 +305,7 @@ describe('trainingRegistrations.register for a child', () => {
     const s = await setup();
     const { registrationId } = await s.alice.mutation(
       api.trainingRegistrations.register,
-      childArgs(s, 'youth'),
+      await childArgs(s.alice, s, 'youth'),
     );
     const { registrations } = await rows(s);
     expect(registrations).toEqual([
@@ -313,40 +315,34 @@ describe('trainingRegistrations.register for a child', () => {
         trainingId: s.trainings['youth'].trainingId,
         organizationId: s.organization,
         userId: s.users['alice'],
-        participant: { kind: 'minor', minorName: 'Maya R.' },
-        participantKey: 'minor:maya r.',
-        ageConfirmedAt: NOW,
-        createdAt: NOW,
+        participant: storedMinor('Maya R.'),
+        participantKey: MINOR_KEY,
+        ageConfirmedAt: expect.closeTo(NOW, -1) as number,
+        createdAt: expect.closeTo(NOW, -1) as number,
       },
     ]);
-    expect(Object.keys(registrations[0].participant).sort()).toEqual(['kind', 'minorName']);
+    expect(Object.keys(registrations[0].participant).sort()).toEqual([
+      'kind',
+      'minorId',
+      'minorName',
+    ]);
     expect(await registeredCounts(s, 'youth')).toEqual([1, 1, 1]);
   });
 
-  test('stores the name trimmed and with inner spaces collapsed, keeping its case', async () => {
+  test('refuses the same minor again and writes nothing more', async () => {
     const s = await setup();
     await s.alice.mutation(
       api.trainingRegistrations.register,
-      childArgs(s, 'youth', '  Maya    Rivera '),
+      await childArgs(s.alice, s, 'youth'),
     );
-    const { registrations } = await rows(s);
-    expect(registrations[0].participant).toEqual({ kind: 'minor', minorName: 'Maya Rivera' });
-    expect(registrations[0].participantKey).toBe('minor:maya rivera');
-  });
-
-  test('refuses the same name again, also with another case or spacing, and writes nothing more', async () => {
-    const s = await setup();
-    await s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'youth'));
-    for (const again of ['Maya R.', 'MAYA R.', 'maya r.', ' Maya   R. ']) {
-      const data = await refusal(
-        s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'youth', again)),
-      );
-      expect(data).toEqual({
-        code: 'alreadyRegistered',
-        field: 'minorName',
-        message: 'Maya R. is already registered for this training program.',
-      });
-    }
+    const data = await refusal(
+      s.alice.mutation(api.trainingRegistrations.register, await childArgs(s.alice, s, 'youth')),
+    );
+    expect(data).toEqual({
+      code: 'alreadyRegistered',
+      field: 'minorName',
+      message: 'Maya R. is already registered for this training program.',
+    });
     expect((await rows(s)).registrations).toHaveLength(1);
     expect(await registeredCounts(s, 'youth')).toEqual([1, 1, 1]);
   });
@@ -354,7 +350,10 @@ describe('trainingRegistrations.register for a child', () => {
   test('lets one guardian register several children and themself where the ages admit both', async () => {
     const s = await setup();
     for (const name of ['Maya R.', 'Leo R.']) {
-      await s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'mixed', name));
+      await s.alice.mutation(
+        api.trainingRegistrations.register,
+        await childArgs(s.alice, s, 'mixed', name),
+      );
     }
     await s.alice.mutation(api.trainingRegistrations.register, args(s, 'mixed'));
     expect(await registeredCounts(s, 'mixed')).toEqual([3, 3, 3]);
@@ -362,9 +361,15 @@ describe('trainingRegistrations.register for a child', () => {
 
   test('lets the same name register under another guardian and for another program', async () => {
     const s = await setup();
-    await s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'youth'));
-    await s.bob.mutation(api.trainingRegistrations.register, childArgs(s, 'youth'));
-    await s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'mixed'));
+    await s.alice.mutation(
+      api.trainingRegistrations.register,
+      await childArgs(s.alice, s, 'youth'),
+    );
+    await s.bob.mutation(api.trainingRegistrations.register, await childArgs(s.bob, s, 'youth'));
+    await s.alice.mutation(
+      api.trainingRegistrations.register,
+      await childArgs(s.alice, s, 'mixed'),
+    );
     expect(await registeredCounts(s, 'youth')).toEqual([2, 2, 2]);
     expect(await registeredCounts(s, 'mixed')).toEqual([1, 1, 1]);
   });
@@ -374,7 +379,7 @@ describe('trainingRegistrations.register for a child', () => {
     const data = await refusal(
       s.alice.mutation(
         api.trainingRegistrations.register,
-        childArgs(s, 'youth', 'Maya R.', { ageConfirmed: false }),
+        await childArgs(s.alice, s, 'youth', 'Maya R.', { ageConfirmed: false }),
       ),
     );
     expect(data).toEqual({
@@ -389,7 +394,7 @@ describe('trainingRegistrations.register for a child', () => {
     const s = await setup();
     await s.alice.mutation(
       api.trainingRegistrations.register,
-      childArgs(s, 'open', 'Maya R.', { ageConfirmed: false }),
+      await childArgs(s.alice, s, 'open', 'Maya R.', { ageConfirmed: false }),
     );
     expect((await rows(s)).registrations).toHaveLength(1);
   });
@@ -397,7 +402,7 @@ describe('trainingRegistrations.register for a child', () => {
   test('refuses a child when the minimum age is 18 or more, writing nothing', async () => {
     const s = await setup();
     const data = await refusal(
-      s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'adults')),
+      s.alice.mutation(api.trainingRegistrations.register, await childArgs(s.alice, s, 'adults')),
     );
     expect(data).toEqual({
       code: 'minorNotAllowed',
@@ -410,32 +415,18 @@ describe('trainingRegistrations.register for a child', () => {
   test('refuses an unauthenticated caller, writing nothing', async () => {
     const s = await setup();
     await expect(
-      s.t.mutation(api.trainingRegistrations.register, childArgs(s, 'youth')),
+      s.t.mutation(api.trainingRegistrations.register, await childArgs(s.alice, s, 'youth')),
     ).rejects.toThrow('Sign in required');
-    expect((await rows(s)).registrations).toEqual([]);
-  });
-
-  test('refuses an empty, an over-long, and a hidden-character name under the name', async () => {
-    const s = await setup();
-    const cases = [
-      ['   ', 'minorNameEmpty'],
-      ['x'.repeat(61), 'minorNameTooLong'],
-      ['Maya\u200bR.', 'minorNameInvisible'],
-    ] as const;
-    for (const [name, code] of cases) {
-      const data = await refusal(
-        s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'youth', name)),
-      );
-      expect(data).toMatchObject({ field: 'minorName', code });
-      if (code === 'minorNameEmpty') expect(data.message).toBe("Enter your child's name.");
-    }
     expect((await rows(s)).registrations).toEqual([]);
   });
 
   test('refuses a closed, a full, and a draft series for a child, writing nothing', async () => {
     const s = await setup();
     const closed = await refusal(
-      s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'pastDeadline')),
+      s.alice.mutation(
+        api.trainingRegistrations.register,
+        await childArgs(s.alice, s, 'pastDeadline'),
+      ),
     );
     expect(closed).toMatchObject({ code: 'registrationClosed' });
     await s.t.run((ctx) =>
@@ -445,11 +436,11 @@ describe('trainingRegistrations.register for a child', () => {
       }),
     );
     const full = await refusal(
-      s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'youth')),
+      s.alice.mutation(api.trainingRegistrations.register, await childArgs(s.alice, s, 'youth')),
     );
     expect(full).toMatchObject({ code: 'classFull' });
     const draft = await refusal(
-      s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'draft')),
+      s.alice.mutation(api.trainingRegistrations.register, await childArgs(s.alice, s, 'draft')),
     );
     expect(draft).toMatchObject({ code: 'trainingNotFound' });
     expect((await rows(s)).registrations).toEqual([]);
@@ -463,24 +454,34 @@ describe('trainingRegistrations.register for a child', () => {
           trainingId: s.trainings['youth'].trainingId,
           organizationId: s.organization,
           userId: s.users['alice'],
-          participant: { kind: 'minor', minorName: `Child ${index}` },
-          participantKey: `minor:child ${index}`,
+          ...(await participantFields(ctx, s.users['alice'], {
+            kind: 'minor',
+            minorName: `Child ${index}`,
+          })),
           createdAt: NOW,
         });
       }
     });
     const data = await refusal(
-      s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'youth', 'One More')),
+      s.alice.mutation(
+        api.trainingRegistrations.register,
+        await childArgs(s.alice, s, 'youth', 'One More'),
+      ),
     );
     expect(data).toMatchObject({ code: 'minorLimit', field: 'minorName' });
-    await s.bob.mutation(api.trainingRegistrations.register, childArgs(s, 'youth', 'One More'));
+    await s.bob.mutation(
+      api.trainingRegistrations.register,
+      await childArgs(s.bob, s, 'youth', 'One More'),
+    );
   });
 
   test('gives exactly one of a child and a stranger racing for the last places', async () => {
     const s = await setup();
+    const first = await childArgs(s.alice, s, 'lastPlace');
+    const second = await childArgs(s.bob, s, 'lastPlace', 'Sam T.');
     const results = await Promise.allSettled([
-      s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'lastPlace')),
-      s.bob.mutation(api.trainingRegistrations.register, childArgs(s, 'lastPlace', 'Sam T.')),
+      s.alice.mutation(api.trainingRegistrations.register, first),
+      s.bob.mutation(api.trainingRegistrations.register, second),
     ]);
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     expect(await registeredCounts(s, 'lastPlace')).toEqual([1, 1, 1]);
@@ -558,7 +559,10 @@ describe('trainingRegistrations.getForRegistration', () => {
 
   test('does not say a guardian who registered only a child is registered themself', async () => {
     const s = await setup();
-    await s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'mixed'));
+    await s.alice.mutation(
+      api.trainingRegistrations.register,
+      await childArgs(s.alice, s, 'mixed'),
+    );
     expect((await ask(s.alice, 'mixed-clinic'))?.registered).toBe(false);
   });
 
@@ -583,8 +587,14 @@ describe('trainingRegistrations.getForRegistration', () => {
 
   test('returns no registrant field', async () => {
     const s = await setup();
-    await s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'mixed'));
-    await s.bob.mutation(api.trainingRegistrations.register, childArgs(s, 'mixed', 'Sam T.'));
+    await s.alice.mutation(
+      api.trainingRegistrations.register,
+      await childArgs(s.alice, s, 'mixed'),
+    );
+    await s.bob.mutation(
+      api.trainingRegistrations.register,
+      await childArgs(s.bob, s, 'mixed', 'Sam T.'),
+    );
     const serialised = JSON.stringify(await ask(s.t, 'mixed-clinic'));
     expect(serialised).not.toContain('Maya');
     expect(serialised).not.toContain('Sam');
@@ -602,9 +612,18 @@ describe('trainingRegistrations.listMineForTraining', () => {
   test('lists the caller’s own registration and children, in the order registered, and no one else’s', async () => {
     const s = await setup();
     await s.alice.mutation(api.trainingRegistrations.register, args(s, 'mixed'));
-    await s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'mixed', 'Zoe R.'));
-    await s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'mixed', 'Amy R.'));
-    await s.bob.mutation(api.trainingRegistrations.register, childArgs(s, 'mixed', 'Sam T.'));
+    await s.alice.mutation(
+      api.trainingRegistrations.register,
+      await childArgs(s.alice, s, 'mixed', 'Zoe R.'),
+    );
+    await s.alice.mutation(
+      api.trainingRegistrations.register,
+      await childArgs(s.alice, s, 'mixed', 'Amy R.'),
+    );
+    await s.bob.mutation(
+      api.trainingRegistrations.register,
+      await childArgs(s.bob, s, 'mixed', 'Sam T.'),
+    );
     expect(await list(s.alice)).toEqual({
       self: true,
       minorNames: ['Zoe R.', 'Amy R.'],
@@ -627,7 +646,10 @@ describe('trainingRegistrations.listMineForTraining', () => {
 describe('trainings.getPublicPage with registrations', () => {
   test('shows places left for each class and no registrant field', async () => {
     const s = await setup();
-    await s.alice.mutation(api.trainingRegistrations.register, childArgs(s, 'mixed'));
+    await s.alice.mutation(
+      api.trainingRegistrations.register,
+      await childArgs(s.alice, s, 'mixed'),
+    );
     const page = await s.t.query(api.trainings.getPublicPage, {
       orgSlug: 'org-a',
       trainingSlug: 'mixed-clinic',

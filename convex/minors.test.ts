@@ -183,6 +183,7 @@ describe('minors.remove', () => {
     const { minorId } = await add(w.ana, 'Maya Rivera');
     await remove(w.ana, minorId);
     expect(await namesOf(w.ana)).toEqual(['Leo Rivera']);
+    expect(await w.rows()).toHaveLength(1);
   });
 });
 

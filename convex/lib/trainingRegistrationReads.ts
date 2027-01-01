@@ -116,7 +116,7 @@ export async function minorSeriesRegistrationsOf(
     .take(MAX_MINORS_PER_SESSION);
 }
 
-// Each of the account holder and 20 children holds at most one registration of each class.
+// Each of the account holder and 20 minors holds at most one registration of each class.
 const SINGLE_CLASS_REGISTRATIONS_LIMIT = (MAX_MINORS_PER_SESSION + 1) * MAX_TRAINING_WEEKS;
 
 export function singleClassRegistrationsOf(

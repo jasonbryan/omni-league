@@ -38,7 +38,7 @@ const FREE_AGENT = {
 const CAMP_ROW = {
   rowId: 'cr_1',
   status: 'registered',
-  participant: { kind: 'minor', minorName: 'Maya R.' },
+  participant: { kind: 'minor', minorId: 'minor_maya' as never, minorName: 'Maya R.' },
   organizationName: GULF_NAME,
   organizationSlug: GULF,
   campName: 'Junior Beach Volleyball Camp',

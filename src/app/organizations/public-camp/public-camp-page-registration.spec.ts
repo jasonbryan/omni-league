@@ -397,7 +397,7 @@ describe('PublicCampPage waitlist', () => {
     participant,
     position,
   });
-  const MAYA = { kind: 'minor', minorName: 'Maya R.' };
+  const MAYA = { kind: 'minor', minorId: 'minor_maya' as never, minorName: 'Maya R.' };
 
   beforeEach(async () => {
     await open({ signedIn: true, now: '2027-07-03' });

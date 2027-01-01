@@ -1,6 +1,6 @@
 import { computed, inject, signal, type Signal } from '@angular/core';
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
-import type { Participant } from '../../../../convex/lib/individualRegistration';
+import type { AskedParticipant } from '../../../../convex/lib/individualRegistration';
 import { formatUsd } from '../../../../convex/lib/price';
 import { AuthService } from '../../core/auth/auth.service';
 import type { api } from '../../core/data/convex';
@@ -47,7 +47,7 @@ export interface RegisterProgramHeading {
 }
 
 export interface RegistrationRequest {
-  participant: Participant;
+  participant: AskedParticipant;
   ageConfirmed: boolean;
 }
 

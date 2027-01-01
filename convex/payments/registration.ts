@@ -149,7 +149,7 @@ const classCreditValidator = v.object({
   payment: v.optional(shownChargeValidator),
 });
 
-/** The caller and each of their children whose classes change what the series would cost them. Absent with none. */
+/** The caller and each of their minors whose classes change what the series would cost them. Absent with none. */
 export const classCreditsField = { credits: v.optional(v.array(classCreditValidator)) };
 
 /** `singles` are the caller's own single-class registrations: the caller has checked that. */

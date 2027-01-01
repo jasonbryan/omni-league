@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { FORBIDDEN_CODE } from './lib/forbidden';
-import { SELF_PARTICIPANT, type Participant } from './lib/individualRegistration';
+import { SELF_PARTICIPANT, type ParticipantName } from './lib/individualRegistration';
 import {
   checkoutEvent,
   deliver,
@@ -21,13 +21,14 @@ import {
   type RegistrationWorld,
   type RegistrationWorldOptions,
 } from './registrationWorld.setup';
+import { asked, storedParticipant } from './savedMinors.setup';
 
 const SERIES_CENTS = 12_000;
 const CLASS_CENTS = 2_000;
 
 type Caller = Parameters<RegistrationWorld['as']>[0];
 
-const minor = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const minor = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 async function refusal(call: Promise<unknown>): Promise<unknown> {
   const failure: unknown = await call.then(
@@ -126,7 +127,7 @@ describe('a series in place of a paid class', () => {
     const charge = { priceCents: SERIES_CENTS, amountCents: 10_000 };
     expect(await world.registerPage()).toMatchObject({
       payment: { priceCents: SERIES_CENTS, amountCents: SERIES_CENTS },
-      credits: [{ participant: SAM, creditCents: CLASS_CENTS, payment: charge }],
+      credits: [{ participant: storedParticipant(SAM), creditCents: CLASS_CENTS, payment: charge }],
     });
 
     const series = await world.register();
@@ -216,7 +217,9 @@ describe('a series in place of a paid class', () => {
   ])('owes nothing when the class covers $covers', async ({ classPriceCents }) => {
     const world = await clinic({ classPriceCents });
     await payClass(world);
-    expect(await creditsOf(world)).toEqual([{ participant: SAM, creditCents: classPriceCents }]);
+    expect(await creditsOf(world)).toEqual([
+      { participant: storedParticipant(SAM), creditCents: classPriceCents },
+    ]);
     const callsBefore = await world.calls();
 
     const series = await world.register();
@@ -249,7 +252,7 @@ describe('a series in place of a paid class', () => {
     expect(await payClass(world)).toMatchObject({ base: 2_000, amount: 2_200 });
     const charge = { priceCents: SERIES_CENTS, amountCents: 10_500, platformFeeCents: 500 };
     expect(await creditsOf(world)).toEqual([
-      { participant: SAM, creditCents: 2_000, payment: charge },
+      { participant: storedParticipant(SAM), creditCents: 2_000, payment: charge },
     ]);
 
     await world.start(await world.register());
@@ -286,7 +289,7 @@ describe('a series in place of a paid class', () => {
 
     const answer = await as(guardian).mutation(api.trainingRegistrations.register, {
       trainingId,
-      participant: SAM,
+      participant: await asked(as(guardian), SAM),
       ageConfirmed: true,
     });
     expect(Object.keys(answer)).toEqual(['registrationId']);
@@ -338,7 +341,11 @@ describe('the credit of a class whose payment changed', () => {
       expect(await deliver(world, event)).toMatchObject({ text: 'applied' });
     }
     expect(await creditsOf(world)).toEqual([
-      { participant: SAM, creditCents, payment: { priceCents: SERIES_CENTS, amountCents: amount } },
+      {
+        participant: storedParticipant(SAM),
+        creditCents,
+        payment: { priceCents: SERIES_CENTS, amountCents: amount },
+      },
     ]);
 
     await world.start(await world.register());
@@ -407,7 +414,7 @@ describe('whose credit it is', () => {
   test('one child’s class gives nothing to another child or to the guardian', async () => {
     const world = await clinic();
     const paid = await payClass(world);
-    expect(await creditsOf(world)).toMatchObject([{ participant: SAM }]);
+    expect(await creditsOf(world)).toMatchObject([{ participant: storedParticipant(SAM) }]);
 
     for (const participant of [minor('Mia R.'), SELF_PARTICIPANT]) {
       await world.start(await world.register(undefined, participant));
@@ -418,20 +425,25 @@ describe('whose credit it is', () => {
     expect(await paymentOf(world, paid._id)).not.toHaveProperty('creditedToRegistrationId');
   });
 
-  test('a child is the same one in another case or spacing', async () => {
+  test('a minor keeps their credit after the guardian renames them', async () => {
     const world = await clinic();
     await payClass(world);
+    const guardian = world.as(world.guardian);
+    const [{ minorId }] = await guardian.query(api.minors.listMine, {});
+    await guardian.mutation(api.minors.rename, { minorId, name: 'Sam Rivera' });
+    const renamed = { kind: 'minor', minorId, minorName: 'Sam Rivera' } as const;
+    expect(await creditsOf(world)).toMatchObject([{ participant: renamed, creditCents: 2_000 }]);
 
-    await world.start(await world.register(undefined, minor('  sam   R. ')));
+    await world.start(await world.register(undefined, renamed));
 
     expect((await world.calls()).at(-1)).toMatchObject({ amount: 10_000 });
   });
 
-  test('each of the account holder and their children has their own', async () => {
+  test('each of the account holder and their minors has their own', async () => {
     const world = await clinic();
     await payClass(world, { participant: SELF_PARTICIPANT });
     await payClass(world, { participant: SAM, index: 0 });
-    await payClass(world, { participant: minor('SAM R.'), index: 1 });
+    await payClass(world, { participant: SAM, index: 1 });
 
     const credits = (await creditsOf(world))!;
     expect(

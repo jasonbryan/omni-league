@@ -2,7 +2,7 @@
 import {
   MAX_MINORS_PER_SESSION,
   ageNotConfirmedMessage,
-  type Participant,
+  type ParticipantName,
 } from './individualRegistration';
 
 export type CampRegistrationCode =
@@ -26,15 +26,15 @@ export interface CampRegistrationRefusal {
 export const CAMP_REGISTRATION_MESSAGES = {
   campNotFound: 'This camp session is not open for registration.',
   registrationClosed: 'Registration for this session is closed.',
-  alreadyRegistered: (participant: Participant) =>
+  alreadyRegistered: (participant: ParticipantName) =>
     participant.kind === 'self'
       ? 'You are already registered for this session.'
       : `${participant.minorName} is already registered for this session.`,
   adultNotAllowed: (maximumAge: number) =>
     `This camp is for ages up to ${maximumAge}, so an adult cannot register themself.`,
   minorNotAllowed: (minimumAge: number) =>
-    `This camp is for ages ${minimumAge} and over, so a child cannot be registered for it.`,
-  minorLimit: `You've registered ${MAX_MINORS_PER_SESSION} children for this session, which is the most one guardian can register.`,
+    `This camp is for ages ${minimumAge} and over, so a minor cannot be registered for it.`,
+  minorLimit: `You've registered ${MAX_MINORS_PER_SESSION} minors for this session, which is the most one guardian can register.`,
   ageNotConfirmed: ageNotConfirmedMessage,
   sessionFull: 'This session is full.',
 } as const;

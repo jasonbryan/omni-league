@@ -30,7 +30,7 @@ import {
 } from './lib/leagueGameWrites';
 import { outcomeOfScore } from './lib/leagueResults';
 import { insertMembership } from './lib/memberships';
-import { savedMinorsOf, saveMinor } from './lib/minors';
+import { participantNamed, savedMinorsOf, saveMinor } from './lib/minors';
 import { verifyPassword } from './lib/password';
 import type { Gender, StandardLevel } from './lib/divisions';
 import { newestTeamPayment, PAYMENT_CURRENCY } from './lib/payments';
@@ -2265,7 +2265,7 @@ const DEMO_REGISTRATION_PAYMENT = {
 } as const;
 
 /**
- * guardian@'s child "Maya R." has paid for the first class of the Tuesday Serving Clinic, so the series would cost them what is left of its
+ * guardian@'s minor "Maya R." has paid for the first class of the Tuesday Serving Clinic, so the series would cost them what is left of its
  * price. Inserted once: any registration of the account in the program means it was.
  */
 const DEMO_PAID_CLASS = {
@@ -2280,7 +2280,7 @@ const DEMO_PAID_CLASS = {
 const CAMP_REGISTRATION_ACCOUNTS = ['player', 'guardian', 'mayaChen'] as const;
 
 /**
- * Week 4 of the Junior Beach Volleyball Camp has one place, held by guardian@'s child "Sam R.", so the session reads Full and
+ * Week 4 of the Junior Beach Volleyball Camp has one place, held by guardian@'s minor "Sam R.", so the session reads Full and
  * "Maya R." (guardian@) waits at position 1. Inserted once: any registration or entry of the account in the session means it was.
  */
 const DEMO_CAMP_WAITLIST = {
@@ -2314,7 +2314,7 @@ const DEMO_TRAINING_REGISTRATION = {
 } as const;
 
 /**
- * player@ holds the one place in every class of the Thursday Drop-in Clinic series, so each class reads Full, and guardian@'s child
+ * player@ holds the one place in every class of the Thursday Drop-in Clinic series, so each class reads Full, and guardian@'s minor
  * "Maya R." waits for the series at position 1. Inserted once: any registration of player@ in the series, or any entry of guardian@, means it was.
  */
 const DEMO_TRAINING_WAITLIST = {
@@ -2327,7 +2327,7 @@ const DEMO_TRAINING_WAITLIST = {
 } as const;
 
 /**
- * guardian@'s child "Sam R." waits for the third class of the Thursday Drop-in Clinic, which player@'s series registration fills.
+ * guardian@'s minor "Sam R." waits for the third class of the Thursday Drop-in Clinic, which player@'s series registration fills.
  * Inserted once: any class entry of guardian@ in the program means it was.
  */
 const DEMO_TRAINING_CLASS_WAITLIST = {
@@ -3699,7 +3699,7 @@ export const insertDemoCampRegistration = internalMutation({
     if (held) return false;
     const registrationId = await insertCampRegistration(ctx, session, {
       userId: user._id,
-      participant: demo.participant,
+      participant: await participantNamed(ctx, user._id, demo.participant),
       ageConfirmedAt: Date.now(),
     });
     if (account === DEMO_REGISTRATION_PAYMENT.account) {
@@ -3768,7 +3768,7 @@ export const insertDemoPaidClass = internalMutation({
     if (first === undefined || first.registeredCount >= first.places) return false;
     const registrationId = await insertTrainingClassRegistration(ctx, found.training, first, {
       userId: user._id,
-      participant: demo.participant,
+      participant: await participantNamed(ctx, user._id, demo.participant),
     });
     const registration = await ctx.db.get('trainingRegistrations', registrationId);
     await payForDemoRegistration(ctx, registration, demo);
@@ -3817,7 +3817,7 @@ export const insertDemoTrainingWaitlist = internalMutation({
     });
     await insertTrainingWaitlistEntry(ctx, found.training, {
       userId: waiting._id,
-      participant: demo.waiting,
+      participant: await participantNamed(ctx, waiting._id, demo.waiting),
     });
     return { registrations: 1, entries: 1 };
   },
@@ -3847,7 +3847,7 @@ export const insertDemoTrainingClassWaitlist = internalMutation({
     }
     await insertTrainingWaitlistEntry(ctx, found.training, {
       userId: waiting._id,
-      participant: demo.waiting,
+      participant: await participantNamed(ctx, waiting._id, demo.waiting),
       classId: trainingClass._id,
     });
     return 1;
@@ -3890,12 +3890,12 @@ export const insertDemoCampWaitlist = internalMutation({
     if (heldPlace || waiting || session.registeredCount >= session.places) return 0;
     await insertCampRegistration(ctx, session, {
       userId: user._id,
-      participant: demo.holding,
+      participant: await participantNamed(ctx, user._id, demo.holding),
       ageConfirmedAt: Date.now(),
     });
     await insertCampWaitlistEntry(ctx, session._id, {
       userId: user._id,
-      participant: demo.waiting,
+      participant: await participantNamed(ctx, user._id, demo.waiting),
       ageConfirmedAt: Date.now(),
     });
     return 1;

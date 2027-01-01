@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { MAX_MINORS_PER_SESSION, type Participant } from './lib/individualRegistration';
+import { MAX_MINORS_PER_SESSION, type ParticipantName } from './lib/individualRegistration';
 import { TRAINING_PATTERN_MESSAGES } from './lib/trainingPattern';
 import { TRAINING_WAITLIST_MESSAGES } from './lib/trainingWaitlist';
 import { insertTrainingWaitlistEntry } from './lib/trainingWaitlistWrites';
@@ -15,6 +15,8 @@ import {
   setupWithPeople as setup,
   type SetupWithPeople as Setup,
 } from './trainingRegistrations.setup';
+import { participantNamed } from './lib/minors';
+import { asked, storedMinor, storedParticipant } from './savedMinors.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -24,10 +26,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
-type Caller = Pick<Setup['t'], 'mutation' | 'query'>;
+type Caller = Pick<Setup['t'], 'mutation' | 'query' | 'run'>;
 
 const LAST = 'dropInLastPlace';
 const OPEN = 'dropIn';
@@ -39,45 +41,55 @@ const SLUGS: Record<string, string> = {
 const trainingOf = (s: Setup, key: string) => s.trainings[key].trainingId;
 const classOf = (s: Setup, key: string, index: number) => s.trainings[key].classIds[index];
 
-const registerClass = (
+const registerClass = async (
   caller: Caller,
   s: Setup,
   key: string,
   index: number,
-  participant: Participant = SELF,
+  participant: ParticipantName = SELF,
 ) =>
   caller.mutation(api.trainingRegistrations.register, {
     trainingId: trainingOf(s, key),
     classId: classOf(s, key, index),
-    participant,
+    participant: await asked(caller, participant),
     ageConfirmed: true,
   });
 
-const registerSeries = (caller: Caller, s: Setup, key: string, participant: Participant = SELF) =>
+const registerSeries = async (
+  caller: Caller,
+  s: Setup,
+  key: string,
+  participant: ParticipantName = SELF,
+) =>
   caller.mutation(api.trainingRegistrations.register, {
     trainingId: trainingOf(s, key),
-    participant,
+    participant: await asked(caller, participant),
     ageConfirmed: true,
   });
 
-const joinClass = (
+const joinClass = async (
   caller: Caller,
   s: Setup,
   key: string,
   index: number,
-  participant: Participant = SELF,
+  participant: ParticipantName = SELF,
 ) =>
   caller.mutation(api.trainingWaitlist.join, {
     trainingId: trainingOf(s, key),
     classId: classOf(s, key, index),
-    participant,
+    participant: await asked(caller, participant),
     ageConfirmed: true,
   });
 
-const joinSeries = (caller: Caller, s: Setup, key: string, participant: Participant = SELF) =>
+const joinSeries = async (
+  caller: Caller,
+  s: Setup,
+  key: string,
+  participant: ParticipantName = SELF,
+) =>
   caller.mutation(api.trainingWaitlist.join, {
     trainingId: trainingOf(s, key),
-    participant,
+    participant: await asked(caller, participant),
     ageConfirmed: true,
   });
 
@@ -122,13 +134,13 @@ async function seedEntry(
   key: string,
   userId: Id<'users'>,
   classIndex: number | undefined,
-  participant: Participant = SELF,
+  participant: ParticipantName = SELF,
 ): Promise<Id<'trainingWaitlistEntries'>> {
   return s.t.run(async (ctx) => {
     const training = (await ctx.db.get('trainings', trainingOf(s, key)))!;
     return insertTrainingWaitlistEntry(ctx, training, {
       userId,
-      participant,
+      participant: await participantNamed(ctx, userId, participant),
       ...(classIndex !== undefined && { classId: classOf(s, key, classIndex) }),
     });
   });
@@ -183,8 +195,8 @@ describe('joining the waitlist of one class', () => {
     const result = await joinClass(s.bob, s, LAST, 2, MINOR('Sam R.'));
     expect(await entry(s, result.trainingWaitlistEntryId)).toMatchObject({
       userId: s.users['bob'],
-      participant: MINOR('Sam R.'),
-      participantKey: `class:${classOf(s, LAST, 2)}:minor:sam r.`,
+      participant: storedMinor('Sam R.'),
+      participantKey: expect.stringMatching(/^class:[^:]+:minor:[^:]+$/) as string,
     });
   });
 
@@ -223,7 +235,7 @@ describe('joining the waitlist of one class', () => {
     await registerClass(s.alice, s, LAST, 0);
     await registerClass(s.alice, s, LAST, 1);
     await joinClass(s.bob, s, LAST, 0, MINOR('Sam R.'));
-    const again = await refusal(joinClass(s.bob, s, LAST, 0, MINOR('  sam   R. ')));
+    const again = await refusal(joinClass(s.bob, s, LAST, 0, MINOR('Sam R.')));
     expect(again).toMatchObject({ code: 'alreadyWaitingForClass', field: 'minorName' });
     await expect(joinClass(s.bob, s, LAST, 1, MINOR('Sam R.'))).resolves.toMatchObject({});
     expect(await entriesOf(s, LAST)).toHaveLength(2);
@@ -443,7 +455,7 @@ describe('trainingWaitlist.promote with class entries', () => {
       await s.t.run((ctx) => ctx.db.get('trainingRegistrations', registrationId)),
     ).toMatchObject({
       userId: s.users['bob'],
-      participant: MINOR('Sam R.'),
+      participant: storedMinor('Sam R.'),
     });
   });
 
@@ -667,7 +679,11 @@ describe('trainingWaitlist.listMineForClasses', () => {
     await joinClass(s.carol, s, LAST, 2, MINOR('Sam R.'));
     expect(await mine(s.carol, LAST)).toEqual([
       { classId: classOf(s, LAST, 1), participant: SELF, position: 2 },
-      { classId: classOf(s, LAST, 2), participant: MINOR('Sam R.'), position: 1 },
+      {
+        classId: classOf(s, LAST, 2),
+        participant: storedParticipant(MINOR('Sam R.')),
+        position: 1,
+      },
     ]);
     expect(await mine(s.bob, LAST)).toEqual([
       { classId: classOf(s, LAST, 1), participant: SELF, position: 1 },
@@ -894,11 +910,15 @@ describe('a series replaces the participant’s class waitlist entries', () => {
       ].sort(),
     );
     expect(await classEntriesOf(s, LAST, s.users['bob'])).toMatchObject([
-      { participant: MINOR('Sam R.') },
+      { participant: storedParticipant(MINOR('Sam R.')) },
     ]);
     expect(await mineSeries(s.bob, LAST)).toEqual([{ participant: SELF, position: 4 }]);
     expect(await mineClasses(s.bob, LAST)).toEqual([
-      { classId: classOf(s, LAST, 1), participant: MINOR('Sam R.'), position: 2 },
+      {
+        classId: classOf(s, LAST, 1),
+        participant: storedParticipant(MINOR('Sam R.')),
+        position: 2,
+      },
     ]);
     expect(await registeredCounts(s, LAST)).toEqual([1, 1, 1]);
   });

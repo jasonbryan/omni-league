@@ -5,10 +5,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
-import type { Participant } from './lib/individualRegistration';
+import type { ParticipantName } from './lib/individualRegistration';
 import { insertMembership } from './lib/memberships';
 import { insertCampSession, insertDraftCamp, insertTenant, publishCamp } from './lib/tenantWrites';
 import { deleteUserRecord } from './lib/users';
+import { participantNamed } from './lib/minors';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -37,8 +38,8 @@ const WEEK = {
   registrationDeadline: '2027-06-28',
 };
 
-const SELF: Participant = { kind: 'self' };
-const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
+const SELF = { kind: 'self' } as const;
+const MINOR = (minorName: string): ParticipantName => ({ kind: 'minor', minorName });
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -98,11 +99,14 @@ function register(
   s: Setup,
   sessionId: Id<'campSessions'>,
   userId: Id<'users'>,
-  participant: Participant = SELF,
+  participant: ParticipantName = SELF,
 ) {
   return s.t.run(async (ctx) => {
     const session = (await ctx.db.get('campSessions', sessionId))!;
-    await insertCampRegistration(ctx, session, { userId, participant });
+    await insertCampRegistration(ctx, session, {
+      userId,
+      participant: await participantNamed(ctx, userId, participant),
+    });
   });
 }
 

@@ -52,7 +52,7 @@ const MESSAGES = {
     `This camp is for ages ${minimumAge} to ${maximumAge}.`,
   adultNotAllowedDescription: 'An adult cannot register themself for it.',
   minorNotAllowedTitle: (minimumAge: number) => `This camp is for ages ${minimumAge} and over.`,
-  minorNotAllowedDescription: 'A child cannot be registered for it.',
+  minorNotAllowedDescription: 'A minor cannot be registered for it.',
 } as const;
 
 function campFacts(camp: NonNullable<CampRegistrationAnswer>): Fact[] {

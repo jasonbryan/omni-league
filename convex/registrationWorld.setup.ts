@@ -2,7 +2,7 @@
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
-import { SELF_PARTICIPANT, type Participant } from './lib/individualRegistration';
+import { SELF_PARTICIPANT, type ParticipantName } from './lib/individualRegistration';
 import { feesOf } from './lib/priceWrites';
 import {
   insertCampSession,
@@ -21,6 +21,7 @@ import {
   startFreeAgent,
 } from './paymentWorld.setup';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
+import { asked } from './savedMinors.setup';
 import { tournamentWorld, type Person } from './tournamentWorld.setup';
 
 /** What one registration pays for. */
@@ -38,7 +39,7 @@ export const ITEMS = {
 
 export const CAMP_SLUGS = { orgSlug: 'org-a', campSlug: 'gulf-skills-camp' };
 export const TRAINING_SLUGS = { orgSlug: 'org-a', trainingSlug: 'serving-clinic' };
-export const SAM: Participant = { kind: 'minor', minorName: 'Sam R.' };
+export const SAM: ParticipantName = { kind: 'minor', minorName: 'Sam R.' };
 
 type Caller = Pick<Person, 'authUserId' | 'name'>;
 
@@ -68,11 +69,11 @@ export async function registrationWorld({
 
   const register = async (
     who: Caller = guardian,
-    participant: Participant = SAM,
+    participant: ParticipantName = SAM,
     of: RegistrationKind = kind,
     classId = classIds[0],
   ): Promise<Registration> => {
-    const request = { participant, ageConfirmed: true };
+    const request = { participant: await asked(as(who), participant), ageConfirmed: true };
     if (of === 'camp') {
       const { registrationId } = await as(who).mutation(api.campRegistrations.register, {
         sessionId,
@@ -132,8 +133,8 @@ export async function registrationWorld({
         for (const id of classIds) await ctx.db.patch('trainingClasses', id, { places: count });
       }),
     /** Joins the waitlist of what `kind` is, which must be full. */
-    wait: async (who: Caller, participant: Participant = SELF_PARTICIPANT): Promise<Entry> => {
-      const request = { participant, ageConfirmed: true };
+    wait: async (who: Caller, participant: ParticipantName = SELF_PARTICIPANT): Promise<Entry> => {
+      const request = { participant: await asked(as(who), participant), ageConfirmed: true };
       if (kind === 'camp') {
         const joined = await as(who).mutation(api.campWaitlist.join, { sessionId, ...request });
         return { campWaitlistEntryId: joined.campWaitlistEntryId };

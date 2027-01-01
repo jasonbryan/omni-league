@@ -3,7 +3,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
 import { requireTrainingClassReader, requireUser } from './lib/access';
 import { guardianValidator } from './lib/campRegistrants';
-import { SELF_PARTICIPANT, participantValidator } from './lib/individualRegistration';
+import { SELF_PARTICIPANT, askedParticipantValidator } from './lib/individualRegistration';
 import { dateAtUtcMinus12 } from './lib/registration';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { findTrainingBySlugs } from './lib/trainingLookup';
@@ -58,7 +58,7 @@ export const register = mutation({
   args: {
     trainingId: v.id('trainings'),
     classId: v.optional(v.id('trainingClasses')),
-    participant: participantValidator,
+    participant: askedParticipantValidator,
     ageConfirmed: v.boolean(),
   },
   returns: v.object({ registrationId: v.id('trainingRegistrations') }),
@@ -209,7 +209,7 @@ export const getForRegistration = query({
       placesLeft: v.number(),
       fullClassDate: v.optional(v.string()),
       registered: v.boolean(),
-      /** The account holder waits for the series; a child's wait is on the training page. */
+      /** The account holder waits for the series; a minor's wait is on the training page. */
       waitlisted: v.boolean(),
       /** Set only while someone waits for the series, so every class counts as full to a new registration. */
       seriesWaitlist: v.optional(v.boolean()),

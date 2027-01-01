@@ -16,6 +16,7 @@ import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { addCalendarDays, dateAtUtcMinus12, registrationIsOpen } from './lib/registration';
 import { planRoundRobin, startingRoundRobin } from './lib/roundRobin';
 import { removeRosterEntry } from './lib/rosterWrites';
+import { asked, MINOR_KEY, storedMinor } from './savedMinors.setup';
 import schema from './schema';
 import seedSource from './seed.ts?raw';
 import { DEMO_TOURNAMENT } from './seed';
@@ -1124,7 +1125,7 @@ describe('seed:demo accounts: the demo guardian', () => {
       const t = setup();
       await run(t);
       await run(t);
-      const { placed, saved } = await t.run(async (ctx) => {
+      const { placed, participants, saved } = await t.run(async (ctx) => {
         const rosterMinors = (await ctx.db.query('rosterEntries').collect()).flatMap(
           ({ userId, minorName }) => (minorName === undefined ? [] : [{ userId, minorName }]),
         );
@@ -1134,16 +1135,23 @@ describe('seed:demo accounts: the demo guardian', () => {
           ...(await ctx.db.query('trainingRegistrations').collect()),
           ...(await ctx.db.query('trainingWaitlistEntries').collect()),
         ].flatMap(({ userId, participant }) =>
-          participant.kind === 'minor' ? [{ userId, minorName: participant.minorName }] : [],
+          participant.kind === 'minor'
+            ? [{ userId, minorId: participant.minorId, minorName: participant.minorName }]
+            : [],
         );
         return {
           placed: [...rosterMinors, ...participants],
+          participants,
           saved: await ctx.db.query('minors').collect(),
         };
       });
       const names = saved.map(({ name }) => name).sort();
       expect(names).toEqual(['Ava Lane', 'Leo R.', 'Maya R.', 'Sam R.']);
       expect([...new Set(placed.map(({ minorName }) => minorName))].sort()).toEqual(names);
+      expect(participants).toHaveLength(6);
+      for (const { minorId, minorName } of participants) {
+        expect(saved.find(({ _id }) => _id === minorId)?.name).toBe(minorName);
+      }
       const guardianIds = [...placed.map(({ userId }) => userId)].concat(
         saved.map(({ guardianUserId }) => guardianUserId),
       );
@@ -2319,7 +2327,7 @@ describe('seed:demo accounts: registration payments', () => {
       vi.stubEnv('SITE_URL', STAGING_ORIGIN);
       vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
       const guardian = await as(t, EMAILS.guardian);
-      const maya = { kind: 'minor' as const, minorName: 'Maya R.' };
+      const maya = { kind: 'minor', minorName: 'Maya R.' } as const;
       const clinic = { orgSlug: GULF_COAST, trainingSlug: 'tuesday-serving-clinic' };
       const page = await guardian.query(api.trainingRegistrations.getForRegistration, clinic);
       expect(page).toMatchObject({
@@ -2327,7 +2335,11 @@ describe('seed:demo accounts: registration payments', () => {
       });
 
       await guardian.mutation(api.trainingRegistrations.register, {
-        ...{ trainingId: page!.trainingId, participant: maya, ageConfirmed: true },
+        ...{
+          trainingId: page!.trainingId,
+          participant: await asked(guardian, maya),
+          ageConfirmed: true,
+        },
       });
       const homeRows = await guardian.query(api.trainingRegistrations.listMine, {});
       expect(
@@ -2425,8 +2437,8 @@ describe('seed:demo accounts: camp registration', () => {
       const guardianRow = rows.find((row) => row.sessionId === junior._id)!;
       expect(junior.registeredCount).toBe(1);
       expect(guardianRow).toMatchObject({
-        participant: { kind: 'minor', minorName: 'Maya R.' },
-        participantKey: 'minor:maya r.',
+        participant: storedMinor('Maya R.'),
+        participantKey: MINOR_KEY,
         userId: users.find((user) => user.name === 'Demo Guardian')!._id,
       });
       expect(typeof guardianRow.ageConfirmedAt).toBe('number');
@@ -2478,15 +2490,15 @@ describe('seed:demo accounts: camp registration', () => {
       expect(entries[0]).toMatchObject({
         sessionId: week4._id,
         status: 'waiting',
-        participant: { kind: 'minor', minorName: 'Maya R.' },
-        participantKey: 'minor:maya r.',
+        participant: storedMinor('Maya R.'),
+        participantKey: MINOR_KEY,
         userId: users.find((user) => user.name === 'Demo Guardian')!._id,
       });
       expect(typeof entries[0]?.ageConfirmedAt).toBe('number');
 
       const guardian = await as(t, EMAILS.guardian);
       expect(await guardian.query(api.campWaitlist.listMineForCamp, JUNIOR_CAMP)).toEqual([
-        { sessionId: week4._id, participant: { kind: 'minor', minorName: 'Maya R.' }, position: 1 },
+        { sessionId: week4._id, participant: storedMinor('Maya R.'), position: 1 },
       ]);
       const page = await guardian.query(api.camps.getPublicPage, JUNIOR_CAMP);
       expect(page?.sessions.find((row) => row.sessionId === week4._id)?.placesLeft).toBe(0);
@@ -2536,7 +2548,7 @@ describe('seed:demo accounts: training registration', () => {
       expect(classes).toHaveLength(8);
       expect(rows.find((row) => row.classId !== undefined)).toMatchObject({
         classId: classes[0]._id,
-        participant: { kind: 'minor', minorName: 'Maya R.' },
+        participant: storedMinor('Maya R.'),
         userId: users.find((user) => user.name === 'Demo Guardian')!._id,
       });
       expect(classes.map((row) => row.registeredCount)).toEqual([2, ...Array<number>(7).fill(1)]);
@@ -2608,8 +2620,8 @@ describe('seed:demo accounts: training waitlist', () => {
       expect(seriesEntry).toMatchObject({
         trainingId: training._id,
         status: 'waiting',
-        participant: { kind: 'minor', minorName: 'Maya R.' },
-        participantKey: 'minor:maya r.',
+        participant: storedMinor('Maya R.'),
+        participantKey: MINOR_KEY,
         userId: guardianId,
       });
       const classEntry = entries.find((row) => row.classId !== undefined)!;
@@ -2617,20 +2629,22 @@ describe('seed:demo accounts: training waitlist', () => {
         trainingId: training._id,
         classId: classes[2]._id,
         status: 'waiting',
-        participant: { kind: 'minor', minorName: 'Sam R.' },
-        participantKey: `class:${classes[2]._id}:minor:sam r.`,
+        participant: storedMinor('Sam R.'),
+        participantKey: expect.stringMatching(
+          new RegExp(`^class:${classes[2]._id}:minor:[^:]+$`),
+        ) as string,
         userId: guardianId,
       });
       expect(classEntry.requestedAt).toBeGreaterThanOrEqual(seriesEntry.requestedAt);
 
       const guardian = await as(t, EMAILS.guardian);
       expect(await guardian.query(api.trainingWaitlist.listMineForTraining, DROP_IN)).toEqual([
-        { participant: { kind: 'minor', minorName: 'Maya R.' }, position: 1 },
+        { participant: storedMinor('Maya R.'), position: 1 },
       ]);
       expect(await guardian.query(api.trainingWaitlist.listMineForClasses, DROP_IN)).toEqual([
         {
           classId: classes[2]._id,
-          participant: { kind: 'minor', minorName: 'Sam R.' },
+          participant: storedMinor('Sam R.'),
           position: 2,
         },
       ]);

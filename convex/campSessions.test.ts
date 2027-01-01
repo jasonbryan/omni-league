@@ -7,6 +7,7 @@ import type { Id } from './_generated/dataModel';
 import { CAMP_SESSION_MESSAGES, MAX_CAMP_SESSIONS } from './lib/campSessionInput';
 import { insertCampSession, insertDraftCamp, insertTenant } from './lib/tenantWrites';
 import { isForbidden } from './lib/forbidden';
+import { asked } from './savedMinors.setup';
 import schema from './schema';
 import { insertTournamentProgram, modules } from './test.setup';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
@@ -552,7 +553,7 @@ describe('campSessions.updatePlaces', () => {
     const results = await Promise.allSettled([
       parent.mutation(api.campRegistrations.register, {
         sessionId: campSessionId,
-        participant: { kind: 'minor', minorName: 'Maya R.' },
+        participant: await asked(parent, { kind: 'minor', minorName: 'Maya R.' }),
         ageConfirmed: true,
       }),
       s.adminA.mutation(api.campSessions.updatePlaces, { campSessionId, places: 4 }),

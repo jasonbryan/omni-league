@@ -122,7 +122,7 @@ export async function waitingSeriesEntryOf(
   return entry?.status === 'waiting' ? entry : null;
 }
 
-/** Leaves out a promoted entry: it is already a registration, which the guardian's children count includes. */
+/** Leaves out a promoted entry: it is already a registration, which the guardian's minors count includes. */
 export async function waitingMinorEntriesOf(
   ctx: Pick<QueryCtx, 'db'>,
   trainingId: Id<'trainings'>,
@@ -141,7 +141,7 @@ export async function waitingMinorEntriesOf(
   return entries.filter((entry) => entry.status === 'waiting');
 }
 
-// Each of the account holder and 20 children waits for at most one entry of each class.
+// Each of the account holder and 20 minors waits for at most one entry of each class.
 const CLASS_ENTRIES_LIMIT = (MAX_MINORS_PER_SESSION + 1) * MAX_TRAINING_WEEKS;
 
 export async function waitingClassEntriesOfUser(

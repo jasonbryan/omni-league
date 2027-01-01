@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { FORBIDDEN_CODE } from './lib/forbidden';
-import { SELF_PARTICIPANT, type Participant } from './lib/individualRegistration';
+import { SELF_PARTICIPANT, type ParticipantName } from './lib/individualRegistration';
 import { insertTrainingSeriesRegistration } from './lib/trainingRegistrationWrites';
 import { deleteUserRecord } from './lib/users';
 import {
@@ -30,12 +30,14 @@ import {
   type RegistrationWorldOptions,
 } from './registrationWorld.setup';
 import { fieldsOf } from './test.setup';
+import { participantNamed } from './lib/minors';
+import { storedParticipant } from './savedMinors.setup';
 
 const FLOOR = 200;
 const NOTHING = { fees: [], groups: [] };
 const PAUSED = { code: 'platform_bill_past_due' };
 const NAMES = { camp: 'Gulf Skills Camp', series: 'Serving Clinic', class: 'Serving Clinic' };
-const LEO: Participant = { kind: 'minor', minorName: 'Leo R.' };
+const LEO: ParticipantName = { kind: 'minor', minorName: 'Leo R.' };
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -415,7 +417,7 @@ describe('a series in place of single classes', () => {
       const billed = await world.billed();
       const payment = { priceCents: 250, amountCents: amount, ...item };
       expect(await world.registerPage()).toMatchObject({
-        credits: [{ participant: SAM, creditCents: 0, payment }],
+        credits: [{ participant: storedParticipant(SAM), creditCents: 0, payment }],
       });
 
       const series = await world.register();
@@ -471,7 +473,10 @@ describe('a series in place of single classes', () => {
           ctx,
           training,
           classes,
-          { userId: world.guardian.userId, participant: SAM },
+          {
+            userId: world.guardian.userId,
+            participant: await participantNamed(ctx, world.guardian.userId, SAM),
+          },
           replaced,
         );
       });
@@ -488,7 +493,10 @@ describe('a series in place of single classes', () => {
     const billed = await world.billed();
     await world.register(world.guardian, LEO);
     expect(await world.billed()).toEqual(billed);
-    expect(await seriesRow(world)).toMatchObject({ participant: LEO, floorCovered: true });
+    expect(await seriesRow(world)).toMatchObject({
+      participant: storedParticipant(LEO),
+      floorCovered: true,
+    });
   });
 
   test('someone in the series takes no class after it, so nothing more is billed', async () => {
