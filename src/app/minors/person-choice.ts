@@ -76,8 +76,7 @@ export class PersonChoice {
 
   private readonly key = linkedSignal<readonly PersonOption[], string | null>({
     source: this.options,
-    computation: (options, previous) =>
-      previous?.value ?? (options.length === 1 ? options[0].key : null),
+    computation: (options, previous) => previous?.value ?? this.preselected(options),
   });
   private readonly chosen = computed(
     () => this.options().find(({ key }) => key === this.key()) ?? null,
@@ -102,6 +101,11 @@ export class PersonChoice {
     private readonly offered: Signal<readonly Person['kind'][]>,
     private readonly nobodyChosenText: string,
   ) {}
+
+  private preselected(options: readonly PersonOption[]): string | null {
+    const hasSavedMinor = options.some(({ minor }) => minor !== undefined);
+    return options.length === 1 || !hasSavedMinor ? (options[0]?.key ?? null) : null;
+  }
 
   choose(key: string | null): boolean {
     const option = this.options().find((other) => other.key === key);

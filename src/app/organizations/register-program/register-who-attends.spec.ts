@@ -88,6 +88,12 @@ describe.each(OFFERS)("who's attending a $kind", (offer: RegisterOffer) => {
       expect(ageLabel()).toMatch(/^This minor is /);
     });
 
+    it('chooses the account holder when the account has no saved minors', async () => {
+      await open({}, { minors: [] });
+      expect(options()).toEqual(['Me', 'Add a minor']);
+      expect(chosen()).toEqual(['self']);
+    });
+
     it('a submit with nobody chosen says so under the choice, focuses it, and sends nothing', async () => {
       await open();
       await submit();
